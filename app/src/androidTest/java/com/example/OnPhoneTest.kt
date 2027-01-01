@@ -124,14 +124,11 @@ class OnPhoneTest {
           activity.setContentView(FrameLayout(activity).apply { addView(frame, 400, 486) })
         }
         popups.waitUntil("$style has a place on the screen", 60) { frame.isLaidOut && frame.width == 400 }
-        var picture: Bitmap? = null
         popups.waitUntil("$style is drawn", 60) {
           scenario.onActivity { frame.update(0.05f, null) }
-          picture = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-          picture!!.copy(Bitmap.Config.ARGB_8888, false).let { screen ->
-            picture = screen
-            screen.count { Color.red(it) > 90 && Color.red(it) > Color.green(it) * 2 } > 800 && screen.count { Color.red(it) < 60 && Color.green(it) < 60 && Color.blue(it) < 70 } > 8_000
-          }
+          // His red scarf and his dark clothes.
+          val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+          screen.count { Color.red(it) > 90 && Color.red(it) > Color.green(it) * 2 } > 800 && screen.count { Color.red(it) < 60 && Color.green(it) < 60 && Color.blue(it) < 70 } > 8_000
         }
       }
     }
