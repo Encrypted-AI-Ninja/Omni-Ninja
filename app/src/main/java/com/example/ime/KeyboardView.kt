@@ -1,0 +1,242 @@
+package com.example.ime
+
+import android.view.inputmethod.EditorInfo
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
+import androidx.compose.material.icons.automirrored.filled.KeyboardTab
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.round
+import com.example.ui.shrinkToFit
+import com.example.ui.theme.Inconsolata
+
+private val STRIP = 48.dp
+
+/** The whole keyboard: the strip with the tools, and the keys. It is as tall as the user wants it. */
+@Composable
+fun KeyboardView(keyboard: Keyboard) {
+    val typist = keyboard.typist ?: return
+    val settings = keyboard.settings
+    val look = remember(settings, keyboard.isStealth) { KeyLook(settings, keyboard.isStealth) }
+    // Most of a phone that is held sideways would be keyboard otherwise.
+    val most = LocalConfiguration.current.screenHeightDp.dp * 0.55f
+    val height = min(settings.heightIn(typist.field.app).dp, most)
+
+    Column(Modifier.fillMaxWidth().then(look.frame()).navigationBarsPadding()) {
+        Strip(keyboard, typist, look)
+        Keys(keyboard, look, Modifier.fillMaxWidth().height(height - STRIP).padding(start = 3.dp, end = 3.dp, bottom = 4.dp))
+    }
+}
+
+@Composable
+private fun Strip(keyboard: Keyboard, typist: Typist, look: KeyLook) {
+    Row(Modifier.fillMaxWidth().height(STRIP), verticalAlignment = Alignment.CenterVertically) {
+        Tool(Icons.AutoMirrored.Filled.Undo, "Undo", look, keyboard::undo, isEnabled = typist.canUndo)
+        Tool(Icons.AutoMirrored.Filled.Redo, "Redo", look, keyboard::redo, isEnabled = typist.canRedo)
+        Tool(Icons.Filled.Settings, "Keyboard settings", look, keyboard::openSettings)
+        Tool(Icons.Filled.Language, "Other keyboards", look, keyboard::chooseKeyboard)
+    }
+}
+
+@Composable
+private fun RowScope.Tool(icon: ImageVector, name: String, look: KeyLook, onClick: () -> Unit, isEnabled: Boolean = true) {
+    Box(
+        Modifier.weight(1f).fillMaxHeight().clickable(isEnabled, role = Role.Button, onClick = onClick),
+        Alignment.Center,
+    ) {
+        Icon(icon, name, Modifier.size(22.dp).alpha(if (isEnabled) 1f else 0.35f), tint = look.letters)
+    }
+}
+
+// --- Keys ---
+
+@Composable
+private fun Keys(keyboard: Keyboard, look: KeyLook, modifier: Modifier) {
+    val rows = keyboard.rows
+    BoxWithConstraints(modifier) {
+        val map = remember(rows, constraints) { KeyMap(rows, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())) }
+        val now by rememberUpdatedState(map)
+        val scope = rememberCoroutineScope()
+        val swipeLength = with(LocalDensity.current) { 90.dp.toPx() }
+        val touches = remember(keyboard, swipeLength) { Touches(scope, { now.at(it) }, swipeLength, keyboard) }
+        val rowHeight = maxHeight / rows.size
+
+        Layout(
+            { for (placed in map.keys) key(placed) { KeyFace(placed, keyboard, look, rowHeight) } },
+            Modifier.fillMaxSize().fingersOn(touches),
+        ) { faces, room ->
+            val placed = faces.zip(map.keys) { face, key ->
+                val start = key.bounds.topLeft.round()
+                val end = key.bounds.bottomRight.round()
+                start to face.measure(Constraints.fixed(end.x - start.x, end.y - start.y))
+            }
+            layout(room.maxWidth, room.maxHeight) { for ((start, face) in placed) face.place(start) }
+        }
+    }
+}
+
+/** One handler for all keys, so that a finger between two keys still types one of them. */
+private fun Modifier.fingersOn(touches: Touches) = pointerInput(touches) {
+    awaitPointerEventScope {
+        while (true) {
+            for (finger in awaitPointerEvent().changes) {
+                val id = finger.id.value
+                when {
+                    finger.changedToDown() -> touches.down(id, finger.position, finger.uptimeMillis)
+                    finger.changedToUp() -> touches.up(id)
+                    finger.changedToUpIgnoreConsumed() -> touches.cancel() // Android took the touch back.
+                    else -> touches.move(id, finger.position, finger.uptimeMillis)
+                }
+                finger.consume()
+            }
+        }
+    }
+}
+
+/** What stands on a key: a text or an icon. */
+private class Face(val text: String, val icon: ImageVector? = null, val name: String? = null)
+
+@Composable
+private fun KeyFace(placed: PlacedKey, keyboard: Keyboard, look: KeyLook, rowHeight: Dp) {
+    val key = placed.key
+    val face = faceOf(key, keyboard)
+    val ink = look.ink(key)
+    Box(
+        look.plate(key) { placed.isPressed }.semantics(mergeDescendants = true) {
+            role = Role.Button
+            if (face.name != null) contentDescription = face.name
+            if (key == Key.Shift) selected = keyboard.shift == Shift.Locked
+            onClick { keyboard.press(key); true }
+        },
+        Alignment.Center,
+    ) {
+        val isSign = key is Key.Sign
+        when {
+            face.icon != null -> Icon(face.icon, null, Modifier.size(min(rowHeight * 0.44f, 26.dp)), tint = ink)
+            key is Key.Macro -> KeyText(face.text, rowHeight * 0.34f, ink, look, Modifier.padding(horizontal = 6.dp))
+            else -> KeyText(face.text, rowHeight * if (isSign) 0.44f else 0.3f, ink, look, Modifier.padding(horizontal = 4.dp).shrinkToFit())
+        }
+        if (isSign) Hint(key, keyboard, look, rowHeight)
+    }
+}
+
+@Composable
+private fun faceOf(key: Key, keyboard: Keyboard): Face = when (key) {
+    is Key.Sign -> Face(if (keyboard.shift == Shift.Off) key.text else key.text.uppercase())
+    is Key.Macro -> Face(keyboard.macroText(key.number))
+    is Key.Turn -> when (key.page) {
+        Page.Letters -> Face("ABC", name = "Letters")
+        Page.Symbols -> Face("?123", name = "Symbols")
+        Page.MoreSymbols -> Face("=\\<", name = "More symbols")
+        Page.Emoji -> Face("", Icons.Outlined.EmojiEmotions, "Emoji")
+        Page.Numbers -> Face("123", name = "Numbers")
+    }
+    Key.Shift -> when (keyboard.shift) {
+        Shift.Off -> Face("", KeyIcons.Shift, "Shift")
+        Shift.Once -> Face("", KeyIcons.ShiftOnce, "Shift")
+        Shift.Locked -> Face("", KeyIcons.ShiftLocked, "Shift")
+    }
+    Key.Backspace -> Face("", Icons.AutoMirrored.Outlined.Backspace, "Backspace")
+    Key.Space -> Face("SPACE", name = "Space")
+    Key.Enter -> keyboard.enterLabel?.let { Face(it) } ?: when (keyboard.enterAction) {
+        EditorInfo.IME_ACTION_SEARCH -> Face("", Icons.Filled.Search, "Search")
+        EditorInfo.IME_ACTION_SEND -> Face("", Icons.AutoMirrored.Filled.Send, "Send")
+        EditorInfo.IME_ACTION_GO -> Face("", Icons.AutoMirrored.Filled.ArrowForward, "Go")
+        EditorInfo.IME_ACTION_NEXT -> Face("", Icons.AutoMirrored.Filled.KeyboardTab, "Next")
+        EditorInfo.IME_ACTION_PREVIOUS -> Face("", Icons.AutoMirrored.Filled.ArrowBack, "Back")
+        EditorInfo.IME_ACTION_DONE -> Face("", Icons.Filled.Done, "Done")
+        else -> Face("", Icons.AutoMirrored.Filled.KeyboardReturn, "Enter")
+    }
+}
+
+/** In the corner of a key: what holding it does. */
+@Composable
+private fun BoxScope.Hint(key: Key, keyboard: Keyboard, look: KeyLook, rowHeight: Dp) {
+    val corner = Modifier.align(AbsoluteAlignment.TopRight).padding(top = 5.dp, end = 5.dp).clearAndSetSemantics {}
+    val macro = keyboard.macroOn(key)
+    val eye = when {
+        key == Keyboard.HIDE && !keyboard.isStealth -> Icons.Filled.VisibilityOff
+        key == Keyboard.SHOW && keyboard.isStealth -> Icons.Filled.Visibility
+        else -> null
+    }
+    if (eye != null) Icon(eye, null, corner.size(rowHeight * 0.18f), tint = look.accent)
+    if (macro != null) KeyText(if (TextRules.isOneSign(macro)) macro else "…", rowHeight * 0.18f, look.accent, look, corner)
+}
+
+/** Sized in dp: large system letters would not fit on the keys. The keyboard has a size setting of its own. */
+@Composable
+private fun KeyText(text: String, size: Dp, color: Color, look: KeyLook, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier,
+        color = color,
+        fontFamily = Inconsolata,
+        fontWeight = FontWeight.Bold,
+        fontSize = with(LocalDensity.current) { size.toSp() },
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(shadow = look.shade),
+    )
+}

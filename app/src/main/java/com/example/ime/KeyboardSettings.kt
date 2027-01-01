@@ -3,6 +3,7 @@ package com.example.ime
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.core.content.edit
 import com.example.data.changes
@@ -34,12 +35,15 @@ data class KeyboardSettings(
     fun heightIn(app: String) = if (tallIn.any { it.app == app }) maxOf(height, TALL) else height
 
     /** The chosen color for the letters, or the theme's own where the chosen one could not be read. */
-    val letters: Color
-        get() {
-            val key = theme.key.compositeOver(theme.bottom).luminance() + 0.05f
-            val isReadable = { color: Color -> (color.luminance() + 0.05f).let { maxOf(it / key, key / it) } >= 3f }
-            return letterColor.color?.takeIf(isReadable) ?: theme.letters
-        }
+    val letters get() = letterColor.color?.takeIf { it.isReadableOn(theme.key.compositeOver(theme.bottom)) } ?: theme.letters
+
+    /** The theme's accent color, darker on a light theme so that the icons can be made out. */
+    val icons get() = theme.accent.takeIf { it.isReadableOn(theme.bottom) } ?: lerp(theme.accent, theme.letters, 0.4f)
+
+    private fun Color.isReadableOn(back: Color): Boolean {
+        val contrast = (luminance() + 0.05f) / (back.luminance() + 0.05f)
+        return maxOf(contrast, 1 / contrast) >= 3f
+    }
 
     companion object {
         val HEIGHTS = 280..450

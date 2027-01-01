@@ -68,6 +68,18 @@ class TypistTest {
   }
 
   @Test
+  fun `a letter between two quick taps on shift makes two capitals, not caps lock`() {
+    open(PLAIN)
+
+    tapShift()
+    typist.type("a")
+    tapShift(after = 200)
+    write("bc")
+
+    assertEquals("ABc", text)
+  }
+
+  @Test
   fun `shift makes one capital, a double tap keeps them coming until the next tap`() {
     open(PLAIN)
 

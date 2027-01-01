@@ -115,6 +115,10 @@ class Typist(
         }
     }
 
+    fun lockShift() {
+        shift = Shift.Locked
+    }
+
     fun backspace() {
         val before = textBefore()
         val corrected = correction
@@ -351,6 +355,7 @@ class Typist(
 
     /** These last only until the next key. */
     private fun forget() {
+        shiftTappedAt = NEVER
         spacedAt = NEVER
         hasSpareSpace = false
         correction = null

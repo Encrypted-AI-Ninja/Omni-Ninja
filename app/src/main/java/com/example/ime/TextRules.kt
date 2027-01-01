@@ -12,6 +12,9 @@ object TextRules {
         return end - signs.previous().coerceAtLeast(0)
     }
 
+    /** True for one letter or one picture, such as a macro that is only an emoji. */
+    fun isOneSign(text: String) = text.isNotEmpty() && lengthOfLastSign(text) == text.length
+
     /** The last words with the spaces between and behind them. */
     fun lengthOfLastWords(text: CharSequence, words: Int): Int {
         var at = text.length

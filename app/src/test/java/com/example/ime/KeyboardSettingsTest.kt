@@ -110,6 +110,16 @@ class KeyboardSettingsTest {
   }
 
   @Test
+  fun `the icons can be made out on every theme`() {
+    for (theme in KeyboardTheme.entries) {
+      val settings = KeyboardSettings(theme = theme)
+
+      assertTrue("icons on $theme", contrast(settings.icons, theme.bottom) >= 3f)
+    }
+    assertEquals(KeyboardTheme.CyberNeon.accent, KeyboardSettings(theme = KeyboardTheme.CyberNeon).icons)
+  }
+
+  @Test
   fun `a chosen letter color is used where it can be read`() {
     assertEquals(LetterColor.Pink.color, KeyboardSettings(letterColor = LetterColor.Pink).letters)
   }

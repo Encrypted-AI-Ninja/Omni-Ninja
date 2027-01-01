@@ -29,9 +29,9 @@ sealed interface Key {
 enum class Page { Letters, Symbols, MoreSymbols, Emoji, Numbers }
 
 /** A key and its width. The keyboard is ten units wide. */
-class KeyCap(val key: Key, val width: Float = 1f)
+data class KeyCap(val key: Key, val width: Float = 1f)
 
-class KeyRow(val keys: List<KeyCap>, val indent: Float = 0f)
+data class KeyRow(val keys: List<KeyCap>, val indent: Float = 0f)
 
 fun openingPage(field: Field) = if (field.wantsNumbers) Page.Numbers else Page.Letters
 

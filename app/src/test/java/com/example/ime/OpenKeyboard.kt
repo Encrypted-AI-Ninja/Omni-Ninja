@@ -1,0 +1,135 @@
+package com.example.ime
+
+import android.app.Application
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnectionWrapper
+import android.widget.EditText
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+
+/** The keyboard on the screen, typing into a real text field. */
+class OpenKeyboard(private val rule: ComposeContentTestRule) {
+  val context: Application = ApplicationProvider.getApplicationContext()
+  val settings = SavedKeyboardSettings(context)
+  val phone = FakePhone()
+  var fontScale by mutableStateOf(1f)
+  lateinit var keyboard: Keyboard
+
+  private val field = EditText(context)
+  private var isShown = false
+
+  /** The enter key's actions that reached the app. */
+  val actions = mutableListOf<Int>()
+
+  val text
+    get() = field.text.toString()
+
+  /** The user taps a text field. With [again], it is the app that starts the field it already has. */
+  fun open(
+    type: Int = PLAIN,
+    startText: String = "",
+    options: Int = 0,
+    app: String = "com.example.chat",
+    label: String? = null,
+    again: Boolean = false,
+  ) {
+    show()
+    rule.runOnIdle {
+      field.inputType = type
+      field.imeOptions = options
+      field.setText(startText)
+      field.setSelection(startText.length)
+      val info = EditorInfo()
+      val connection = field.onCreateInputConnection(info)!!
+      info.packageName = app
+      info.actionLabel = label
+      val watched =
+        object : InputConnectionWrapper(connection, false) {
+          override fun performEditorAction(action: Int): Boolean = actions.add(action)
+
+          override fun sendKeyEvent(event: KeyEvent) = true
+        }
+      keyboard.open(watched, info, again)
+    }
+    settle()
+  }
+
+  private fun show() {
+    if (isShown) return
+    isShown = true
+    rule.setContent {
+      val scope = rememberCoroutineScope()
+      val density = LocalDensity.current.density
+      keyboard = remember { Keyboard(context, scope, phone) }
+      CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { KeyboardView(keyboard) }
+    }
+  }
+
+  /** The key or button with this text or this name. */
+  fun find(key: String): SemanticsNodeInteraction = rule.onNode(hasText(key) or hasContentDescription(key))
+
+  fun tap(vararg keys: String) {
+    for (key in keys) {
+      find(key).performClick()
+      settle()
+    }
+  }
+
+  fun hold(key: String, millis: Long = 700) {
+    find(key).performTouchInput {
+      down(center)
+      advanceEventTime(millis)
+      up()
+    }
+    settle()
+  }
+
+  fun select(start: Int, end: Int) {
+    rule.runOnIdle { field.setSelection(start, end) }
+    settle()
+  }
+
+  /** What the phone does after every change: the keyboard is told where the cursor is now. */
+  fun settle() {
+    rule.runOnIdle { keyboard.cursorMoved(field.selectionStart, field.selectionEnd) }
+    rule.waitForIdle()
+  }
+
+  class FakePhone : Keyboard.Phone {
+    var vibrations = 0
+    val opened = mutableListOf<String>()
+
+    override fun vibrate() {
+      vibrations++
+    }
+
+    override fun openSettings() {
+      opened += "settings"
+    }
+
+    override fun chooseKeyboard() {
+      opened += "keyboards"
+    }
+  }
+
+  companion object {
+    const val PLAIN = InputType.TYPE_CLASS_TEXT
+    const val SENTENCES = PLAIN or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    const val PASSWORD = PLAIN or InputType.TYPE_TEXT_VARIATION_PASSWORD
+  }
+}
