@@ -10,7 +10,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.data.SavedSwitch
@@ -34,8 +33,8 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
     var isListening by mutableStateOf(false)
         private set
 
-    /** From 0 to 1. Shows the user that the microphone works. */
-    var loudness by mutableFloatStateOf(0f)
+    /** How loud it was lately, from 0 to 1 and the newest last. Shows the user that the microphone works. */
+    var sound by mutableStateOf(emptyList<Float>())
         private set
 
     /** Why there is no voice typing, or null. */
@@ -68,7 +67,7 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
         service = null
         isOn = false
         isListening = false
-        loudness = 0f
+        sound = emptyList()
         note = null
     }
 
@@ -117,7 +116,7 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
 
         override fun onReadyForSpeech(details: Bundle?) = ifWanted { isListening = isOn }
 
-        override fun onRmsChanged(volume: Float) = ifWanted { loudness = (volume / LOUD).coerceIn(0f, 1f) }
+        override fun onRmsChanged(volume: Float) = ifWanted { sound = (sound + (volume / LOUD).coerceIn(0f, 1f)).takeLast(MOMENTS) }
 
         override fun onPartialResults(results: Bundle?) = ifWanted { write(results, isFinal = false) }
 
@@ -167,6 +166,9 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
         private const val SERVICE_IS_DEAF = "The phone's speech service may not use the microphone. Android's settings can allow it."
         private const val NO_LANGUAGE = "The phone's speech service doesn't have your language yet."
         private const val TROUBLE = "The speech service has a problem. Try again in a moment."
+
+        /** How many moments of the sound are kept. */
+        const val MOMENTS = 24
 
         /** In decibels, as the speech services report it. */
         private const val LOUD = 10f

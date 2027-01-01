@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 
 /** What a key does. */
 sealed interface Key {
@@ -120,16 +119,17 @@ class PlacedKey(val key: Key, val bounds: Rect) {
     var isPressed by mutableStateOf(false)
 }
 
-/** Where the keys are on a keyboard of this size. */
-class KeyMap(rows: List<KeyRow>, private val size: Size) {
-    private val rowHeight = size.height / rows.size
+/** Where the keys are, when they fill this area. */
+class KeyMap(rows: List<KeyRow>, private val area: Rect) {
+    private val rowHeight = area.height / rows.size
 
     private val rows = rows.mapIndexed { i, row ->
-        val unit = size.width / 10
+        val unit = area.width / 10
         var left = row.indent
         row.keys.map { cap ->
             val right = left + cap.width
-            PlacedKey(cap.key, Rect(left * unit, i * rowHeight, right * unit, (i + 1) * rowHeight)).also { left = right }
+            val bounds = Rect(left * unit, i * rowHeight, right * unit, (i + 1) * rowHeight).translate(area.topLeft)
+            PlacedKey(cap.key, bounds).also { left = right }
         }
     }
 
@@ -137,8 +137,8 @@ class KeyMap(rows: List<KeyRow>, private val size: Size) {
 
     /** The key under a finger, or the nearest one. Null if the finger is off the keys. */
     fun at(point: Offset): PlacedKey? {
-        if (point.y < -rowHeight / 2 || point.y > size.height + rowHeight / 2) return null
-        val row = rows[(point.y / rowHeight).toInt().coerceIn(rows.indices)]
+        if (point.y < area.top - rowHeight / 2 || point.y > area.bottom + rowHeight / 2) return null
+        val row = rows[((point.y - area.top) / rowHeight).toInt().coerceIn(rows.indices)]
         return row.minBy { maxOf(it.bounds.left - point.x, point.x - it.bounds.right) }
     }
 }

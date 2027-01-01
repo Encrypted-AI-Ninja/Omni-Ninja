@@ -7,6 +7,7 @@ import com.example.R
 
 // Free fonts (SIL Open Font License). Their licences ship with the app, in assets/licenses.
 val Rajdhani = FontFamily(Font(R.font.rajdhani_bold, FontWeight.Bold))
+val Orbitron = FontFamily(Font(R.font.orbitron_bold, FontWeight.Bold))
 val RobotoCondensed =
     FontFamily(
         Font(R.font.roboto_condensed_regular, FontWeight.Normal),

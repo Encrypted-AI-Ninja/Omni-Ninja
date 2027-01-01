@@ -92,6 +92,22 @@ class DictationTest {
   }
 
   @Test
+  fun `the sound wave knows how loud it was lately`() {
+    phone.open(PLAIN)
+    phone.tap("Voice typing")
+    assertEquals(emptyList<Float>(), phone.keyboard.dictation.sound)
+
+    for (volume in listOf(-2f, 5f, 20f)) tell { triggerOnRmsChanged(volume) }
+    assertEquals(listOf(0f, 0.5f, 1f), phone.keyboard.dictation.sound)
+
+    repeat(200) { tell { triggerOnRmsChanged(1f) } }
+    assertEquals(List(Dictation.MOMENTS) { 0.1f }, phone.keyboard.dictation.sound)
+
+    phone.tap(".")
+    assertEquals(emptyList<Float>(), phone.keyboard.dictation.sound)
+  }
+
+  @Test
   fun `a tap on the mic by somebody who says nothing gets an answer`() {
     phone.open(PLAIN)
     phone.tap("Voice typing")

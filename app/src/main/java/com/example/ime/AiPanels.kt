@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,7 +46,7 @@ internal fun PromptPanel(keyboard: Keyboard, look: KeyLook) {
     // A phone that is held sideways has no height to spare.
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
     Column(
-        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = look.side + 3.dp, end = look.side + 3.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (ai.source.isNotEmpty()) {
@@ -105,7 +106,7 @@ internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) 
         when (val state = ai.state) {
             AiCore.State.Asking -> Unit
             AiCore.State.Thinking -> {
-                Box(room, Alignment.Center) { SpinningStar() }
+                Box(room, Alignment.Center) { SpinningStar(look) }
                 PanelKeys { PanelKey("CANCEL", look, ai::stop, Modifier.weight(1f).fillMaxHeight()) }
             }
             is AiCore.State.Answer -> {
@@ -139,12 +140,14 @@ private fun Reading(text: String, look: KeyLook, modifier: Modifier) =
     }
 
 @Composable
-private fun SpinningStar() {
+private fun SpinningStar(look: KeyLook) {
     val angle by rememberInfiniteTransition(label = "star").animateFloat(
         0f,
         360f,
-        infiniteRepeatable(tween(1_400, easing = LinearEasing)),
+        infiniteRepeatable(tween(if (look.isNinja) 5_000 else 1_400, easing = LinearEasing)),
         label = "angle",
     )
-    Image(painterResource(R.drawable.star_six), "Gemini is thinking", Modifier.size(72.dp).rotate(angle))
+    // The big one fills the room that it has.
+    val size = if (look.isNinja) Modifier.sizeIn(maxWidth = 210.dp, maxHeight = 210.dp).fillMaxSize() else Modifier.size(72.dp)
+    Image(painterResource(if (look.isNinja) R.drawable.star_neon else R.drawable.star_six), "Gemini is thinking", size.rotate(angle))
 }

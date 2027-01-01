@@ -3,7 +3,7 @@ package com.example.ime
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -86,7 +86,7 @@ class KeysTest {
   @Test
   fun `every key is found at its own middle`() {
     for (page in Page.entries) {
-      val map = KeyMap(rowsOf(page, plain), Size(1080f, 800f))
+      val map = KeyMap(rowsOf(page, plain), Rect(0f, 0f, 1080f, 800f))
 
       assertEquals(keysOn(page).size, map.keys.size)
       for (placed in map.keys) assertEquals(placed, map.at(placed.bounds.center))
@@ -95,7 +95,7 @@ class KeysTest {
 
   @Test
   fun `a touch beside the keys counts for the nearest one`() {
-    val map = KeyMap(rowsOf(Page.Letters, plain), Size(1000f, 500f))
+    val map = KeyMap(rowsOf(Page.Letters, plain), Rect(0f, 0f, 1000f, 500f))
 
     assertEquals("left of the a", Key.Sign("a"), map.at(Offset(3f, 250f))?.key)
     assertEquals("right of the l", Key.Sign("l"), map.at(Offset(997f, 250f))?.key)
@@ -104,8 +104,21 @@ class KeysTest {
   }
 
   @Test
+  fun `a frame around the keys takes no touch away from them`() {
+    val map = KeyMap(rowsOf(Page.Letters, plain), Rect(20f, 10f, 980f, 480f))
+
+    assertEquals(20f, map.keys.minOf { it.bounds.left }, 0.01f)
+    assertEquals(10f, map.keys.minOf { it.bounds.top }, 0.01f)
+    assertEquals(980f, map.keys.maxOf { it.bounds.right }, 0.01f)
+    assertEquals(480f, map.keys.maxOf { it.bounds.bottom }, 0.01f)
+    assertEquals("on the left edge", Key.Sign("q"), map.at(Offset(1f, 150f))?.key)
+    assertEquals("on the right edge", Key.Sign("p"), map.at(Offset(999f, 150f))?.key)
+    assertEquals("on the lower edge", Key.Space, map.at(Offset(500f, 499f))?.key)
+  }
+
+  @Test
   fun `a touch far away from the keys counts for none`() {
-    val map = KeyMap(rowsOf(Page.Letters, plain), Size(1000f, 500f))
+    val map = KeyMap(rowsOf(Page.Letters, plain), Rect(0f, 0f, 1000f, 500f))
 
     assertNull(map.at(Offset(500f, -80f)))
     assertNull(map.at(Offset(500f, 580f)))

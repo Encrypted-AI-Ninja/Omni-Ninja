@@ -3,7 +3,7 @@ package com.example.ime
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import com.example.QuietMainThread
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -28,7 +28,7 @@ class TouchesTest {
   @get:Rule val quietMainThread = QuietMainThread()
 
   private val field = Field(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT })
-  private val map = KeyMap(rowsOf(Page.Letters, field), Size(1000f, 500f))
+  private val map = KeyMap(rowsOf(Page.Letters, field), Rect(0f, 0f, 1000f, 500f))
   private val done = mutableListOf<String>()
   private var canPurge = true
 

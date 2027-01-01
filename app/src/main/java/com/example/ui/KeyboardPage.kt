@@ -80,6 +80,7 @@ import com.example.ime.Browser
 import com.example.ime.Clips
 import com.example.ime.Key
 import com.example.ime.KeyLook
+import com.example.ime.KeyText
 import com.example.ime.KeyboardSettings
 import com.example.ime.KeyboardSettingsActivity
 import com.example.ime.KeyboardSetup
@@ -360,14 +361,14 @@ private fun ThemeTile(settings: KeyboardSettings, isChosen: Boolean, onChoose: (
                 .height(64.dp)
                 .border(if (isChosen) 2.dp else 1.dp, if (isChosen) Gold else SteelEdge, shape)
                 .clip(shape)
-                .then(look.frame())
+                .then(look.frame(bar = 0, arm = 14.dp))
                 .padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 10.dp)
                 .clearAndSetSemantics {},
         ) {
             for (key in listOf(Key.Sign("N"), Key.Sign("S"), Key.Enter)) {
                 Box(Modifier.weight(1f).fillMaxHeight().then(look.plate(key) { false }), Alignment.Center) {
                     if (key is Key.Sign) {
-                        Text(key.text, color = look.ink(key), fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        KeyText(key.text, 17.dp, look.ink(key), look, font = look.keyFont)
                     } else {
                         Icon(Icons.AutoMirrored.Filled.KeyboardReturn, null, Modifier.size(15.dp), tint = look.ink(key))
                     }

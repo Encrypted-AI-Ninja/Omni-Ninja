@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.map
 
 /** How the keyboard looks and types. */
 data class KeyboardSettings(
-    val theme: KeyboardTheme = KeyboardTheme.ForgedSteel,
+    val theme: KeyboardTheme = KeyboardTheme.NinjaGlass,
     val letterColor: LetterColor = LetterColor.OfTheme,
     /** In percent. The app behind the keyboard shows through the rest. */
     val solidity: Int = 100,
@@ -52,7 +52,7 @@ data class KeyboardSettings(
     }
 }
 
-/** Forged steel is the look of the app. The other four come from the first Ninja Seek keyboard. */
+/** Ninja Glass is the keyboard's own look, Forged Steel the look of the app. The others come from the first Ninja Seek. */
 enum class KeyboardTheme(
     val label: String,
     val top: Color,
@@ -61,6 +61,7 @@ enum class KeyboardTheme(
     val accent: Color,
     val letters: Color,
 ) {
+    NinjaGlass("Ninja Glass", Color(0xFF1C2B2B), Color(0xFF192123), Color(0x11FFFFFF), Color(0xFF78F5A8), Color(0xFF78F5A8)),
     ForgedSteel("Forged Steel", SteelTop, Night, Color(0xFF2B3136), Gold, Snow),
     GlassDark("Glass Dark", Color(0xFF10141D), Color(0xFF07090C), Color(0x3B2C3549), Color(0xFF90CAF9), Color(0xFFE3F2FD)),
     CyberNeon("Cyber Neon", Color(0xFF0F081D), Color(0xFF05010B), Color(0x401D1331), Color(0xFFFF007F), Color(0xFF00FFFF)),

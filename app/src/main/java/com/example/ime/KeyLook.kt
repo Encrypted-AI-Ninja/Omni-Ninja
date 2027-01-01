@@ -2,6 +2,7 @@ package com.example.ime
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -15,7 +16,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import com.example.ui.theme.Inconsolata
 import com.example.ui.theme.Night
+import com.example.ui.theme.Orbitron
+import com.example.ui.theme.RobotoCondensed
 import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.SteelPit
 
@@ -24,21 +29,53 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
     private val theme = settings.theme
     private val isForged = theme == KeyboardTheme.ForgedSteel
     private val solidity = settings.solidity / 100f
+    private val ninja = NinjaGlass(solidity)
 
-    val letters = if (isHidden) settings.letters.copy(alpha = HIDDEN) else settings.letters
+    /** Ninja Glass has parts that no other theme has, such as the pills in the strip. */
+    val isNinja = theme == KeyboardTheme.NinjaGlass
+    val hasStars = isNinja && !isHidden
+
+    val letters = settings.letters.unlessHidden()
 
     /** Icons and everything that stands out. */
-    val accent = if (isHidden) settings.icons.copy(alpha = HIDDEN) else settings.icons
+    val accent = settings.icons.unlessHidden()
+
+    /** Whole words: on buttons and in texts. */
+    val words = if (isNinja) NinjaGlass.Words.unlessHidden() else letters
+
+    /** The icons in the strip. */
+    val tools = if (isNinja) NinjaGlass.Silver.unlessHidden() else letters
+
+    /** The crosses for throwing something away. */
+    val crosses = if (isNinja) NinjaGlass.Orange else accent
+
+    private fun Color.unlessHidden() = if (isHidden) copy(alpha = HIDDEN) else this
 
     /** Keeps the letters readable when the app behind the keyboard shows through. */
     val shade = if (isHidden || solidity < 1f) Shadow(Night.copy(alpha = if (isHidden) 0.35f else 0.8f), Offset(0f, 1f), 3f) else null
+
+    /** The light that a text in this color gives off, or null. White texts shine in the color of the theme. */
+    fun glow(ink: Color): Color? {
+        if (!isNinja) return null
+        val isWhite = minOf(ink.red, ink.green, ink.blue) > 0.8f
+        return if (isWhite) accent.copy(alpha = 0.6f) else ink.copy(alpha = 0.4f)
+    }
+
+    val keyFont = if (isNinja) Orbitron else Inconsolata
+    val wordFont = if (isNinja) RobotoCondensed else Inconsolata
+
+    /** The size of the signs on keys this large. The letters of Ninja Glass are wide. */
+    fun signSize(width: Dp, height: Dp) = if (isNinja) min(height * 0.42f, width * 0.54f) else height * 0.44f
+
+    /** How far a word on a key stays away from its sides, where Ninja Glass has its red light. */
+    val edge = if (isNinja) 8.dp else 4.dp
 
     private val isGoldEnter = isForged && !isHidden
 
     /** Letters or the icon on a key. */
     fun ink(key: Key): Color = when {
         key == Key.Enter && isGoldEnter -> Night
-        key.isTyped || key == Key.Enter && !isForged -> letters
+        isNinja || key.isTyped || key == Key.Enter && !isForged -> letters
         else -> accent
     }
 
@@ -46,7 +83,16 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
 
     // --- Behind the keys ---
 
-    fun frame() = Modifier.drawWithCache {
+    /** How much room the keys leave for the frame. */
+    val top = if (isNinja) NinjaGlass.TOP else 0.dp
+    val side = if (isNinja) NinjaGlass.SIDE else 3.dp
+    val bottom = if (isNinja) NinjaGlass.BOTTOM else 4.dp
+
+    /**
+     * @param bar the height of Android's navigation bar, over which the keyboard reaches
+     * @param arm the length of steel corners
+     */
+    fun frame(bar: Int, arm: Dp = 30.dp) = if (isNinja && !isHidden) ninja.frame(bar, arm) else Modifier.drawWithCache {
         if (isHidden) return@drawWithCache onDrawBehind {}
         val corner = 16.dp.toPx()
         val line = 1.2.dp.toPx()
@@ -80,14 +126,13 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
     // --- Keys ---
 
     /** The plate of a key, which lights up under the finger. */
-    fun plate(key: Key, isPressed: () -> Boolean) = Modifier.drawWithCache {
-        when {
-            isHidden -> onDrawBehind {
-                if (isPressed()) drawRect(theme.accent.copy(alpha = HIDDEN))
-            }
-            isForged -> steel(key, isPressed)
-            else -> glass(key, isPressed)
+    fun plate(key: Key, isPressed: () -> Boolean) = when {
+        isHidden -> Modifier.drawBehind {
+            if (isPressed()) drawRect(theme.accent.copy(alpha = HIDDEN))
         }
+        isNinja -> if (key.isTyped || key == Key.Turn(Page.Emoji)) ninja.key(isPressed) else ninja.command(isPressed)
+        isForged -> Modifier.drawWithCache { steel(key, isPressed) }
+        else -> Modifier.drawWithCache { glass(key, isPressed) }
     }
 
     /** A plate of steel with cut corners. The enter key is made of gold. */
@@ -131,8 +176,14 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
         }
     }
 
-    /** A sunken pane for a text in one of the panels. */
-    fun pane() = Modifier.drawWithCache {
+    /** Lets an icon in the strip shine like metal. */
+    fun metal() = if (isNinja && !isHidden) ninja.metal() else Modifier
+
+    /** What a button in the strip stands on. Only Ninja Glass has something there. */
+    fun pill(isOpen: Boolean) = if (isNinja && !isHidden) ninja.pill(isOpen) else Modifier
+
+    /** A pane for a text in one of the panels. */
+    fun pane(isButton: Boolean = false) = if (isNinja) ninja.pane(isRaised = isButton) else Modifier.drawWithCache {
         val line = 1.dp.toPx()
         val area = Rect(line / 2, line / 2, size.width - line / 2, size.height - line / 2)
         val pane = if (isForged) octagon(area, 5.dp.toPx()) else rounded(area, 8.dp.toPx())

@@ -69,12 +69,12 @@ internal fun ClipsPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) {
 
 @Composable
 private fun ClipRow(clip: String, keyboard: Keyboard, look: KeyLook) {
-    Row(Modifier.fillMaxWidth().then(look.pane()), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(look.pane(isButton = true)), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).clickable { keyboard.useClip(clip) }.padding(horizontal = 12.dp, vertical = 9.dp)) {
             PanelText(clip, look, maxLines = 2)
         }
         Box(Modifier.clickable(role = Role.Button) { keyboard.deleteClip(clip) }.padding(12.dp)) {
-            Icon(Icons.Filled.Close, "Delete ${clip.take(30)}", Modifier.size(20.dp), tint = look.accent)
+            Icon(Icons.Filled.Close, "Delete ${clip.take(30)}", Modifier.size(20.dp), tint = look.crosses)
         }
     }
 }
@@ -101,7 +101,7 @@ internal fun PanelText(
     Text(
         text,
         modifier,
-        color = look.letters,
+        color = look.words,
         fontFamily = Inconsolata,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
@@ -137,6 +137,7 @@ internal fun PanelKey(
             .clickable(touch, indication = null, enabled = isEnabled, role = Role.Button, onClick = onClick),
         Alignment.Center,
     ) {
-        KeyText(text, 15.dp, look.ink(like), look, Modifier.padding(horizontal = 8.dp).shrinkToFit())
+        val ink = if (look.isNinja && !isMain) look.words else look.ink(like)
+        KeyText(text, if (look.isNinja) 17.dp else 15.dp, ink, look, Modifier.padding(horizontal = 8.dp).shrinkToFit())
     }
 }

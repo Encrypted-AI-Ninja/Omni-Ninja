@@ -83,7 +83,7 @@ class KeyboardSettingsTest {
 
     val settings = SavedKeyboardSettings(context).now
 
-    assertEquals(KeyboardTheme.ForgedSteel, settings.theme)
+    assertEquals(KeyboardTheme.NinjaGlass, settings.theme)
     assertEquals(LetterColor.OfTheme, settings.letterColor)
     assertEquals(setOf(Browser.Brave), settings.tallIn)
     assertEquals(450, settings.height)

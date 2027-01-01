@@ -1,15 +1,21 @@
 package com.example.ime
 
 import android.view.inputmethod.EditorInfo
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Done
@@ -57,8 +64,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
@@ -68,6 +76,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -76,16 +85,20 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.width
+import com.example.R
 import com.example.ui.shrinkToFit
-import com.example.ui.theme.Inconsolata
+import com.example.ui.textGlow
 
 private val STRIP = 48.dp
 
@@ -97,19 +110,20 @@ fun KeyboardView(keyboard: Keyboard) {
     val look = remember(settings, keyboard.isStealth) { KeyLook(settings, keyboard.isStealth) }
     // Most of a phone that is held sideways would be keyboard otherwise.
     val most = LocalConfiguration.current.screenHeightDp.dp * 0.55f
-    val height = min(settings.heightIn(field.app).dp, most)
+    val height = min(settings.heightIn(field.app).dp, most) - look.top - STRIP
+    val bar = WindowInsets.navigationBars.getBottom(LocalDensity.current)
 
-    MakeRoomForNavigationBar()
+    MakeRoomForNavigationBar(bar)
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
-        Column(Modifier.fillMaxWidth().then(look.frame()).navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().then(look.frame(bar)).navigationBarsPadding().padding(top = look.top)) {
             Strip(keyboard, look)
-            val room = Modifier.fillMaxWidth().height(height - STRIP).padding(start = 3.dp, end = 3.dp, bottom = 4.dp)
+            val room = Modifier.fillMaxWidth().height(height).padding(start = look.side, end = look.side, bottom = look.bottom)
             when {
                 keyboard.panel == Panel.Clips -> ClipsPanel(keyboard, look, room)
                 keyboard.panel == Panel.AiCore && keyboard.ai.state != AiCore.State.Asking -> AnswerPanel(keyboard, look, room)
                 else -> {
                     if (keyboard.panel == Panel.AiCore) PromptPanel(keyboard, look)
-                    Keys(keyboard, look, room)
+                    Keys(keyboard, look, height)
                 }
             }
         }
@@ -121,9 +135,8 @@ fun KeyboardView(keyboard: Keyboard) {
  * that the keyboard needs more room. So this asks for it once more.
  */
 @Composable
-private fun MakeRoomForNavigationBar() {
+private fun MakeRoomForNavigationBar(bar: Int) {
     val view = LocalView.current
-    val bar = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     LaunchedEffect(bar) { view.requestLayout() }
 }
 
@@ -143,48 +156,57 @@ private fun Strip(keyboard: Keyboard, look: KeyLook) {
 
 @Composable
 private fun Listening(dictation: Dictation, look: KeyLook) {
-    Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(STRIP).drawBehind {
-                drawCircle(look.accent.copy(alpha = 0.25f), radius = lerp(13.dp, 22.dp, dictation.loudness).toPx())
-            },
-            Alignment.Center,
+    Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = look.side), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).height(40.dp).padding(start = 3.dp, end = 3.dp).then(look.pane()).padding(horizontal = 12.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Mic, null, Modifier.size(22.dp), tint = look.accent)
+            KeyText(if (dictation.isListening) Dictation.LISTENING else Dictation.ONE_MOMENT, 17.dp, look.words, look)
+            Spacer(Modifier.weight(1f).height(26.dp).soundWave(dictation, look.accent))
         }
-        val status = if (dictation.isListening) Dictation.LISTENING else Dictation.ONE_MOMENT
-        KeyText(status, 17.dp, look.letters, look, Modifier.weight(1f).padding(start = 4.dp))
-        PanelKey("DONE", look, dictation::finish, Modifier.width(84.dp).height(42.dp), isMain = true)
+        PanelKey("DONE", look, dictation::finish, Modifier.width(84.dp).height(46.dp), isMain = true)
+    }
+}
+
+/** The sound of the last moments, with the newest one on the right. Silence is a row of dots. */
+private fun Modifier.soundWave(dictation: Dictation, color: Color) = drawBehind {
+    if (!dictation.isListening) return@drawBehind
+    val sound = List(Dictation.MOMENTS - dictation.sound.size) { 0f } + dictation.sound
+    val step = minOf(size.width / sound.size, 6.dp.toPx())
+    val dot = step * 0.45f
+    sound.forEachIndexed { i, loudness ->
+        val x = center.x + (i - (sound.size - 1) / 2f) * step
+        val reach = loudness * (size.height - dot) / 2
+        val age = (i + 1f) / sound.size
+        drawLine(color, Offset(x, center.y - reach), Offset(x, center.y + reach), dot, StrokeCap.Round, alpha = 0.3f + 0.7f * age)
     }
 }
 
 /** Says why something did not work. It makes the keyboard taller if it has to. */
 @Composable
 private fun Note(text: String, onClose: () -> Unit, look: KeyLook) {
-    Row(Modifier.fillMaxWidth().heightIn(min = STRIP), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = STRIP).padding(horizontal = look.side + 3.dp, vertical = 4.dp).then(look.pane()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         PanelText(text, look, Modifier.weight(1f).padding(start = 12.dp, top = 5.dp, bottom = 5.dp))
-        Box(Modifier.size(STRIP).clickable(role = Role.Button, onClick = onClose), Alignment.Center) {
-            Icon(Icons.Filled.Close, "Close the message", Modifier.size(20.dp), tint = look.accent)
+        Box(Modifier.size(44.dp, 40.dp).clickable(role = Role.Button, onClick = onClose), Alignment.Center) {
+            Icon(Icons.Filled.Close, "Close the message", Modifier.size(20.dp), tint = look.tools)
         }
     }
 }
 
 @Composable
 private fun Suggestions(suggestions: List<String>, keyboard: Keyboard, look: KeyLook) {
-    Row(Modifier.fillMaxWidth().height(STRIP), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.width(STRIP).fillMaxHeight().clickable(role = Role.Button, onClick = keyboard::hideSuggestions),
-            Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Apps, "Tools", Modifier.size(20.dp), tint = look.accent)
+    Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = look.side), verticalAlignment = Alignment.CenterVertically) {
+        StripButton(look, keyboard::hideSuggestions, Modifier.width(44.dp)) {
+            Icon(Icons.Filled.Apps, "Tools", Modifier.size(20.dp).then(look.metal()), tint = if (look.isNinja) look.tools else look.accent)
         }
         for (word in suggestions) {
-            VerticalDivider(Modifier.height(22.dp), color = look.letters.copy(alpha = 0.2f))
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { keyboard.useSuggestion(word) },
-                Alignment.Center,
-            ) {
-                KeyText(word, 18.dp, look.letters, look, Modifier.padding(horizontal = 8.dp).shrinkToFit())
+            if (!look.isNinja) VerticalDivider(Modifier.height(22.dp), color = look.letters.copy(alpha = 0.2f))
+            StripButton(look, { keyboard.useSuggestion(word) }, Modifier.weight(1f)) {
+                KeyText(word, 18.dp, look.words, look, Modifier.padding(horizontal = 8.dp).shrinkToFit())
             }
         }
     }
@@ -193,7 +215,7 @@ private fun Suggestions(suggestions: List<String>, keyboard: Keyboard, look: Key
 @Composable
 private fun Tools(keyboard: Keyboard, look: KeyLook) {
     val target = keyboard.target
-    Row(Modifier.fillMaxWidth().height(STRIP), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = look.side), verticalAlignment = Alignment.CenterVertically) {
         Tool(Icons.AutoMirrored.Filled.Undo, "Undo", look, keyboard::undo, isEnabled = target?.canUndo == true)
         Tool(Icons.AutoMirrored.Filled.Redo, "Redo", look, keyboard::redo, isEnabled = target?.canRedo == true)
         Tool(Icons.Filled.ContentPaste, "Clipboard", look, { keyboard.show(Panel.Clips) }, isOpen = keyboard.panel == Panel.Clips)
@@ -213,39 +235,73 @@ private fun RowScope.Tool(
     isEnabled: Boolean = true,
     isOpen: Boolean = false,
 ) {
-    Box(
-        Modifier.weight(1f).fillMaxHeight().clickable(isEnabled, role = Role.Button, onClick = onClick),
-        Alignment.Center,
-    ) {
-        Icon(icon, name, Modifier.size(22.dp).alpha(if (isEnabled) 1f else 0.35f), tint = if (isOpen) look.accent else look.letters)
+    StripButton(look, onClick, Modifier.weight(1f), isEnabled, isOpen) {
+        ToolIcon(icon, name, look, isOpen, Modifier.size(22.dp).alpha(if (isEnabled) 1f else 0.35f))
     }
 }
 
 @Composable
+private fun ToolIcon(icon: ImageVector, name: String?, look: KeyLook, isOpen: Boolean, modifier: Modifier) {
+    if (isOpen) Icon(icon, name, modifier, tint = look.accent) else Icon(icon, name, modifier.then(look.metal()), tint = look.tools)
+}
+
+@Composable
 private fun RowScope.AiTool(look: KeyLook, onClick: () -> Unit, isOpen: Boolean) {
-    Box(
-        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "AI CORE" },
-        Alignment.Center,
-    ) {
-        KeyText("AI", 21.dp, if (isOpen) look.accent else look.letters, look, Modifier.clearAndSetSemantics {})
+    val name = Modifier.semantics { contentDescription = "AI CORE" }
+    if (!look.isNinja) {
+        return StripButton(look, onClick, Modifier.weight(1f).then(name), isOpen = isOpen) {
+            KeyText("AI", 21.dp, if (isOpen) look.accent else look.letters, look, Modifier.clearAndSetSemantics {})
+        }
+    }
+    Box(Modifier.weight(1.6f)) {
+        StripButton(look, onClick, name, isOpen = isOpen) {
+            // Leaves some room for the star.
+            Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                ToolIcon(Icons.Filled.AutoAwesome, null, look, isOpen, Modifier.size(17.dp))
+                KeyText("AI", 17.dp, if (isOpen) look.accent else look.words, look, Modifier.clearAndSetSemantics {}, look.keyFont)
+            }
+        }
+        // Sticks out over the edge of the keyboard.
+        val place = Modifier.align(AbsoluteAlignment.TopRight).absoluteOffset(x = 5.dp, y = (-6).dp).size(33.dp)
+        if (look.hasStars) Image(painterResource(R.drawable.ic_steel_star), null, place)
+    }
+}
+
+@Composable
+private fun StripButton(
+    look: KeyLook,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    isEnabled: Boolean = true,
+    isOpen: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val touch = remember { MutableInteractionSource() }
+    // Takes touches from the whole height of the strip, also beside the pill.
+    Box(modifier.fillMaxHeight().clickable(touch, indication = null, isEnabled, role = Role.Button, onClick = onClick)) {
+        Box(Modifier.fillMaxSize().then(look.pill(isOpen)).indication(touch, LocalIndication.current), Alignment.Center, content = content)
     }
 }
 
 // --- Keys ---
 
 @Composable
-private fun Keys(keyboard: Keyboard, look: KeyLook, modifier: Modifier) {
+private fun Keys(keyboard: Keyboard, look: KeyLook, height: Dp) {
     val rows = keyboard.rows
-    BoxWithConstraints(modifier) {
-        val map = remember(rows, constraints) { KeyMap(rows, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())) }
+    // As wide as the screen, so that a thumb on its edge still types the key beside it.
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
+        val density = LocalDensity.current
+        val area = DpRect(look.side, 0.dp, maxWidth - look.side, height - look.bottom)
+        val map = remember(rows, area, density) { KeyMap(rows, with(density) { area.toRect() }) }
         val now by rememberUpdatedState(map)
         val scope = rememberCoroutineScope()
-        val swipeLength = with(LocalDensity.current) { 90.dp.toPx() }
+        val swipeLength = with(density) { 90.dp.toPx() }
         val touches = remember(keyboard, swipeLength) { Touches(scope, { now.at(it) }, swipeLength, keyboard) }
-        val rowHeight = maxHeight / rows.size
+        val rowHeight = area.height / rows.size
+        val signSize = look.signSize(area.width / 10, rowHeight)
 
         Layout(
-            { for (placed in map.keys) key(placed) { KeyFace(placed, keyboard, look, rowHeight) } },
+            { for (placed in map.keys) key(placed) { KeyFace(placed, keyboard, look, rowHeight, signSize) } },
             Modifier.fillMaxSize().fingersOn(touches),
         ) { faces, room ->
             val placed = faces.zip(map.keys) { face, key ->
@@ -280,7 +336,7 @@ private fun Modifier.fingersOn(touches: Touches) = pointerInput(touches) {
 private class Face(val text: String, val icon: ImageVector? = null, val name: String? = null)
 
 @Composable
-private fun KeyFace(placed: PlacedKey, keyboard: Keyboard, look: KeyLook, rowHeight: Dp) {
+private fun KeyFace(placed: PlacedKey, keyboard: Keyboard, look: KeyLook, rowHeight: Dp, signSize: Dp) {
     val key = placed.key
     val face = faceOf(key, keyboard)
     val ink = look.ink(key)
@@ -297,7 +353,8 @@ private fun KeyFace(placed: PlacedKey, keyboard: Keyboard, look: KeyLook, rowHei
         when {
             face.icon != null -> Icon(face.icon, null, Modifier.size(min(rowHeight * 0.44f, 26.dp)), tint = ink)
             key is Key.Macro -> KeyText(face.text, rowHeight * 0.34f, ink, look, Modifier.padding(horizontal = 6.dp))
-            else -> KeyText(face.text, rowHeight * if (isSign) 0.44f else 0.3f, ink, look, Modifier.padding(horizontal = 4.dp).shrinkToFit())
+            isSign -> KeyText(face.text, signSize, ink, look, Modifier.padding(horizontal = 4.dp).shrinkToFit(), look.keyFont)
+            else -> KeyText(face.text, rowHeight * 0.3f, ink, look, Modifier.padding(horizontal = look.edge).shrinkToFit(), look.keyFont)
         }
         if (isSign) Hint(key, keyboard, look, rowHeight)
     }
@@ -342,23 +399,27 @@ private fun BoxScope.Hint(key: Key, keyboard: Keyboard, look: KeyLook, rowHeight
         key == Keyboard.SHOW && keyboard.isStealth -> Icons.Filled.Visibility
         else -> null
     }
-    if (eye != null) Icon(eye, null, corner.size(rowHeight * 0.18f), tint = look.accent)
+    when {
+        eye == null -> Unit
+        look.hasStars -> Image(painterResource(R.drawable.ic_steel_star), null, corner.size(rowHeight * 0.2f))
+        else -> Icon(eye, null, corner.size(rowHeight * 0.18f), tint = look.accent)
+    }
     if (macro != null) KeyText(if (TextRules.isOneSign(macro)) macro else "…", rowHeight * 0.18f, look.accent, look, corner)
 }
 
 /** Sized in dp: large system letters would not fit on the keys. The keyboard has a size setting of its own. */
 @Composable
-internal fun KeyText(text: String, size: Dp, color: Color, look: KeyLook, modifier: Modifier = Modifier) {
+internal fun KeyText(text: String, size: Dp, color: Color, look: KeyLook, modifier: Modifier = Modifier, font: FontFamily = look.wordFont) {
     Text(
         text,
         modifier,
         color = color,
-        fontFamily = Inconsolata,
+        fontFamily = font,
         fontWeight = FontWeight.Bold,
         fontSize = with(LocalDensity.current) { size.toSp() },
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
-        style = TextStyle(shadow = look.shade),
+        style = TextStyle(shadow = look.shade ?: look.glow(color)?.let { textGlow(it, 5.dp) }),
     )
 }

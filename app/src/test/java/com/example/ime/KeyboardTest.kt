@@ -8,9 +8,11 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -300,6 +302,31 @@ class KeyboardTest {
   }
 
   @Test
+  fun `every theme keeps the height that the user wants`() {
+    for (theme in KeyboardTheme.entries) {
+      phone.settings.change { it.copy(theme = theme, height = 300) }
+      phone.open(PLAIN)
+
+      assertEquals("$theme", 300f, height(), 1f)
+    }
+  }
+
+  @Test
+  fun `a thumb on the very edge of the screen hits the key beside it`() {
+    for (theme in KeyboardTheme.entries) {
+      phone.settings.change { it.copy(theme = theme) }
+      phone.open(PLAIN)
+      val letters = phone.find("q").getUnclippedBoundsInRoot()
+
+      touch { Offset(1f, letters.top.toPx() + 20f) }
+      touch { Offset(width - 1f, letters.top.toPx() + 20f) }
+      touch { Offset(width / 2f, height - 1f) }
+
+      assertEquals("$theme", "qp ", phone.text)
+    }
+  }
+
+  @Test
   @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
   fun `on a phone held sideways the app keeps its share of the screen`() {
     phone.open(PLAIN)
@@ -333,6 +360,11 @@ class KeyboardTest {
       for (key in keys()) assertTrue("a key without a name at ${key.boundsInRoot}", key.name.isNotBlank())
       phone.tap(page)
     }
+  }
+
+  private fun touch(place: TouchInjectionScope.() -> Offset) {
+    composeTestRule.onRoot().performTouchInput { click(place()) }
+    phone.settle()
   }
 
   private fun swipeLeft() {
