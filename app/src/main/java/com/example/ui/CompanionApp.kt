@@ -78,15 +78,18 @@ import com.example.data.CompanionProfile
 import com.example.data.SlangTerm
 import com.example.ui.theme.*
 
-private class Tab(val name: String, @param:DrawableRes val icon: Int, val look: Look)
+private class Tab(val name: String, @param:DrawableRes val icon: Int)
 
 private val TABS = listOf(
-    Tab("Dojo", R.drawable.ic_nav_dojo, Look.Gold),
-    Tab("Ops", R.drawable.ic_nav_ops, Look.Star),
-    Tab("BioSync", R.drawable.ic_nav_biosync, Look.Star),
-    Tab("Vault", R.drawable.ic_nav_vault, Look.Star),
-    Tab("Tactical", R.drawable.ic_nav_tactical, Look.Gold),
+    Tab("Dojo", R.drawable.ic_nav_dojo),
+    Tab("Ops", R.drawable.ic_nav_ops),
+    Tab("BioSync", R.drawable.ic_nav_biosync),
+    Tab("Vault", R.drawable.ic_nav_vault),
+    Tab("Tactical", R.drawable.ic_nav_tactical),
 )
+
+/** The bars above and below every tab. Look.Gold gives them the gold look of the Dojo. */
+private val BAR_LOOK = Look.Star
 
 @Composable
 fun CompanionApp(
@@ -119,11 +122,9 @@ fun CompanionApp(
             // Smoke bomb fake overlay screen
             DummySmokeScreen(onDismiss = { /* Automatically handled by ViewModel timer */ })
         } else {
-            // The bars wear the look of the open tab. Put one fixed Look here to keep them the same.
-            val barLook = TABS[selectedTab].look
             Scaffold(
                 topBar = {
-                    Wear(barLook) {
+                    Wear(BAR_LOOK) {
                         TopBar(
                             profile = profile,
                             scavengerPoints = scavengerPoints,
@@ -134,7 +135,7 @@ fun CompanionApp(
                     }
                 },
                 bottomBar = {
-                    Wear(barLook) {
+                    Wear(BAR_LOOK) {
                         TabBar(selectedTab) { selectedTab = it }
                     }
                 },

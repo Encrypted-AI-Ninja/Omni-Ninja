@@ -1,5 +1,7 @@
 package com.example
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -154,6 +156,29 @@ class NewLookTest {
       }
 
     assertEquals("heights on $TABS", TABS.map { heights.first() }, heights)
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h900dp-xhdpi")
+  fun `the top bar looks the same on every tab`() {
+    lateinit var view: View
+    composeTestRule.setContent {
+      view = LocalView.current
+      MyApplicationTheme { CompanionApp() }
+    }
+
+    val bars =
+      TABS.map { tab ->
+        composeTestRule.onNodeWithText(tab).performClick()
+        val end = composeTestRule.onNodeWithTag("scan_star_btn").fetchSemanticsNode().boundsInRoot.bottom.toInt()
+        composeTestRule.runOnIdle {
+          val bar = Bitmap.createBitmap(view.width, end, Bitmap.Config.ARGB_8888)
+          view.draw(Canvas(bar))
+          bar
+        }
+      }
+
+    TABS.zip(bars).forEach { (tab, bar) -> assertTrue("other top bar on $tab", bar.sameAs(bars[1])) }
   }
 
   @Test fun `button labels fit on a narrow phone`() = checkAllLabels()
