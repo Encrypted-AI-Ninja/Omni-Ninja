@@ -14,7 +14,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,7 +118,6 @@ internal fun SnipPage(picture: Bitmap, wantsText: Boolean, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val image = remember(picture) { picture.asImageBitmap() }
     var room by remember { mutableStateOf(IntSize.Zero) }
-    var start by remember { mutableStateOf(Offset.Zero) }
     var frame by remember { mutableStateOf<Rect?>(null) }
     var isBusy by remember { mutableStateOf(false) }
     BackHandler(onBack = onDone)
@@ -143,10 +145,19 @@ internal fun SnipPage(picture: Bitmap, wantsText: Boolean, onDone: () -> Unit) {
             Modifier.fillMaxSize().testTag("snip_picture").semantics { contentDescription = "Your screen. Draw a frame around what you want." }
                 .onSizeChanged { room = it }
                 .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { start = it; frame = null },
-                        onDrag = { change, _ -> frame = Rect(min(start.x, change.position.x), min(start.y, change.position.y), max(start.x, change.position.x), max(start.y, change.position.y)) },
-                    )
+                    awaitEachGesture {
+                        // The frame begins where the finger came down, and not where Android was sure that it moves.
+                        val start = awaitFirstDown().also { frame = null }
+                        fun stretch(to: Offset) {
+                            frame = Rect(min(start.position.x, to.x), min(start.position.y, to.y), max(start.position.x, to.x), max(start.position.y, to.y))
+                        }
+                        val moved = awaitTouchSlopOrCancellation(start.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                        stretch(moved.position)
+                        drag(moved.id) {
+                            stretch(it.position)
+                            it.consume()
+                        }
+                    }
                 },
         ) {
             val place = fit(IntSize(picture.width, picture.height), room)

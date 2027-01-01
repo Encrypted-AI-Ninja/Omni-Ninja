@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -18,7 +19,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
+import com.example.avatar.NinjaFrame
+import com.example.avatar.Shot
 import com.example.data.Kennel
 import com.example.data.Quiet
 import com.example.ui.CompanionApp
@@ -33,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -129,14 +134,28 @@ class FloatingNinjaTest {
     assertTrue("the ninja never speaks, so this test proves nothing", spokenAloud > 0)
 
     tapMuteSwitch()
+    val before = players.size // He may have begun another line in the very last moment.
     val messages = ShadowToast.shownToastCount()
     passFiveMinutes()
-    assertEquals("spoke while muted", spokenAloud, players.size)
+    assertEquals("spoke while muted", before, players.size)
     assertEquals("announced a noise while muted", messages, ShadowToast.shownToastCount())
 
     tapMuteSwitch()
     passFiveMinutes()
-    assertTrue("still silent after switching mute off", players.size > spokenAloud)
+    assertTrue("still silent after switching mute off", players.size > before)
+  }
+
+  /** From the waist up, one can see his eyes and the bars of his voice. */
+  @Test
+  fun `while he talks he comes closer, and steps back when he is done`() {
+    showNinja()
+    val picture = (ninjaView() as ViewGroup).children.filterIsInstance<NinjaFrame>().single().figure
+    waitUntil { picture.art?.shot == Shot.Full }
+
+    hearHimTalk()
+    waitUntil { picture.art?.shot == Shot.Bust }
+    players.last().position = 1e9
+    waitUntil { picture.art?.shot == Shot.Full }
   }
 
   @Test
@@ -278,6 +297,15 @@ class FloatingNinjaTest {
     ShadowSettings.setCanDrawOverlays(true)
     ninja.create()
     idle()
+  }
+
+  private fun waitUntil(isDone: () -> Boolean) {
+    repeat(100) {
+      if (isDone()) return
+      passTime(100)
+      Thread.sleep(10) // His pictures are read beside the main thread.
+    }
+    fail("still waiting")
   }
 
   private fun hearHimTalk() {

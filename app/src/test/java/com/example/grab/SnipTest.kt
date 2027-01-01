@@ -9,12 +9,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
+import com.example.debug.forgetSharedFolders
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +34,8 @@ class SnipTest {
 
   /** Half of it is red, and half of it is blue. */
   private val screen = Bitmap.createBitmap(200, 400, Bitmap.Config.ARGB_8888).also { for (y in 0 until 400) for (x in 0 until 200) it.setPixel(x, y, if (y < 200) Color.RED else Color.BLUE) }
+
+  @Before fun begin() = forgetSharedFolders()
 
   @After
   fun end() {

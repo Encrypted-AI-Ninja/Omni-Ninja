@@ -106,7 +106,7 @@ class NinjaOverlayService : Service() {
     }
 
     private lateinit var windowManager: WindowManager
-    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val quiet by lazy { Quiet(this) }
     private val kennel by lazy { Kennel(this) }
     private val roams by lazy { ninjaRoams(this) }
@@ -345,7 +345,13 @@ class NinjaOverlayService : Service() {
             scope.launch { MaskLight.saved(context).changes.collect { picture.figure.light = it.or(MaskLight.Green) } }
             scope.launch { combine(NinjaStyle.saved(context).changes, shot) { style, shot -> style to shot }.collectLatest { (style, shot) -> picture.figure.art = NinjaArt.load(context, style, shot) } }
             scope.launch { clips.changes.collect { ownClips = withContext(Dispatchers.IO) { clips.all() } } }
-            scope.launch { Speaker.of(context).isSpeaking.collect { roamer.isTalking = it } }
+            scope.launch {
+                Speaker.of(context).isSpeaking.collectLatest { talks ->
+                    roamer.isTalking = talks
+                    if (!talks) delay(AFTERWARDS)
+                    if (!isCaged) show(if (talks) Shot.Bust else Shot.Full)
+                }
+            }
             ContextCompat.registerReceiver(
                 context, screenWatcher, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED,
             )
@@ -390,6 +396,7 @@ class NinjaOverlayService : Service() {
             window.width = if (caged) cageWide else wide
             window.height = if (caged) cageTall else tall
             shot.value = if (caged) Shot.Bust else Shot.Full
+            picture.figure.floor = if (caged) 1f else NinjaFigure.FEET
             rate = if (caged) 15 else 30
             isAtRest = false
             played = null
@@ -405,6 +412,13 @@ class NinjaOverlayService : Service() {
                     if (isCaged) isAtRest = true
                 }
             }
+        }
+
+        /** While he talks he is seen from the waist up, so that one can see his eyes and his voice. Another drawing only ever comes through smoke. */
+        private fun show(new: Shot) {
+            if (shot.value == new) return
+            smoke.poof()
+            shot.value = new
         }
 
         private fun putInCorner() {
@@ -604,3 +618,6 @@ class NinjaOverlayService : Service() {
 
 /** In milliseconds: how long he rattles at the bars. */
 private const val RESTLESS = 12_000L
+
+/** In milliseconds: how long he looks at the user after his last word. */
+private const val AFTERWARDS = 900L

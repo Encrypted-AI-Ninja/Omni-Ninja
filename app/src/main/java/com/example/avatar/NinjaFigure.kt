@@ -33,6 +33,9 @@ class NinjaFigure(val actor: Actor = Actor()) {
     /** True if he looks to the other side. Only his low stance can. */
     var isMirrored = false
 
+    /** Where the lower edge of his portrait is, from the top of the picture. */
+    var floor = 1f
+
     /** The color of his voice, and of his eyes as far as they have one. */
     var light = MaskLight.Green.color!!
 
@@ -72,8 +75,8 @@ class NinjaFigure(val actor: Actor = Actor()) {
     // --- The spiky-haired one ---
 
     private fun bust(scope: DrawScope, canvas: Canvas, art: NinjaArt) {
-        val scale = min(scope.size.width / 400, scope.size.height / 438)
-        fitted(canvas, scale, 282f, 450f, scope.size.width / 2, scope.size.height) {
+        val scale = min(scope.size.width / 400, scope.size.height * floor / 438)
+        fitted(canvas, scale, 282f, 450f, scope.size.width / 2, scope.size.height * floor) {
             canvas.translate(0f, breath(1.1f))
             val warp = HeadWarp(HeadWarp.Spiky, actor.head, jaw)
             if (hasSash) sash(canvas, art, 334f, 206f, 0.64f)
@@ -131,12 +134,12 @@ class NinjaFigure(val actor: Actor = Actor()) {
 
     private fun hooded(scope: DrawScope, canvas: Canvas, art: NinjaArt) {
         val isFull = art.shot == Shot.Full
-        val scale = if (isFull) scope.size.width * 0.94f / 358 else min(scope.size.width / 372, scope.size.height / 356)
-        val floor = if (isFull) scope.size.height * FEET else scope.size.height
+        val scale = if (isFull) scope.size.width * 0.94f / 358 else min(scope.size.width / 372, scope.size.height * floor / 356)
+        val edge = scope.size.height * if (isFull) FEET else floor
         canvas.save()
         // He looks over the edge that he stands behind.
-        canvas.clipRect(0f, 0f, scope.size.width, floor)
-        fitted(canvas, scale, 200f, if (isFull) 366f else 380f, scope.size.width / 2, floor) {
+        canvas.clipRect(0f, 0f, scope.size.width, edge)
+        fitted(canvas, scale, 200f, if (isFull) 366f else 380f, scope.size.width / 2, edge) {
             canvas.translate(0f, breath(0.9f) + if (isFull) ducked * 178 else 0f)
             val warp = HeadWarp(HeadWarp.Hooded, actor.head, jaw)
             val isDizzy = actor.move == Move.Dizzy

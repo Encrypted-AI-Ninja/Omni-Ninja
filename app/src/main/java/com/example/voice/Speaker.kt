@@ -58,14 +58,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
             before?.cancelAndJoin()
             val track = lips ?: ear.hear(sound)
             // Whatever gets opened has to be closed again, also if he was told to be quiet in the meantime.
-            val player = withContext(NonCancellable + Dispatchers.IO) {
-                try {
-                    open(sound)
-                } catch (e: RuntimeException) { // No free audio track, or a broken one.
-                    Log.w("Speaker", "No sound", e)
-                    null
-                }
-            } ?: return@launch
+            val player = withContext(NonCancellable) { opened(sound) } ?: return@launch
             if (!isActive) return@launch player.stop()
             @Suppress("DEPRECATION") // The newer way needs Android 8.
             audio.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -88,6 +81,15 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
             mine.join()
         } finally {
             if (!mine.isCompleted) mine.cancel()
+        }
+    }
+
+    private suspend fun opened(sound: Sound): Player? = withContext(Dispatchers.IO) {
+        try {
+            open(sound)
+        } catch (e: RuntimeException) { // No free audio track, or a broken one.
+            Log.w("Speaker", "No sound", e)
+            null
         }
     }
 

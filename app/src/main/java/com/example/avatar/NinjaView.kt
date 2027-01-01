@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
@@ -79,7 +80,10 @@ fun NinjaView(shot: Shot, modifier: Modifier = Modifier, move: Move = Move.Idle,
 
     Canvas(
         modifier
-            .semantics { contentDescription = "Omni Ninja" }
+            .semantics {
+                contentDescription = "Omni Ninja"
+                stateDescription = if (hasSash) "With his red sash" else "Without his red sash"
+            }
             .graphicsLayer {
                 translationX = away.value * size.width * 0.8f
                 alpha = (1 - away.value).coerceIn(0f, 1f)

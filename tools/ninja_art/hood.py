@@ -79,5 +79,5 @@ m = mm * (1 - cut)
 m = np.maximum(m, neck * cut * (yy > 196))
 save("b_body", b, m, box, 4)
 # back of the hood: dark, a little smaller
-save("b_hair", np.zeros_like(h4) + hexc("#121317"), pl([(203 + (x - 203) * 0.97, 134 + (y - 134) * 0.97) for x, y in HEAD], 1.5) * (yy < 212), box, 4)
+save("b_hair", np.zeros_like(h4) + hexc("#121317"), pl([(203 + (x - 203) * 0.92, 134 + (y - 134) * 0.92) for x, y in HEAD], 1.5) * (yy < 212), box, 4)
 remember("b")

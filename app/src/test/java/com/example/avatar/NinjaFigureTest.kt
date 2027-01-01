@@ -100,6 +100,18 @@ class NinjaFigureTest {
   }
 
   @Test
+  fun `the long end of his scarf can be taken off`() {
+    for (style in NinjaStyle.entries) {
+      val him = figure(style, Shot.Bust)
+      him.wait(1f)
+      fun red() = him.picture().count(x = 300..399) { Color.alpha(it) > 200 && Color.red(it) > 80 && Color.red(it) > Color.green(it) * 2 }
+      val with = red()
+      him.hasSash = false
+      assertTrue("$style $with ${red()}", with > red() + 150)
+    }
+  }
+
+  @Test
   fun `he stands on the floor`() {
     val floor = (400 * NinjaFigure.FEET).toInt()
     for (move in listOf(Move.Idle, Move.Crouch)) {

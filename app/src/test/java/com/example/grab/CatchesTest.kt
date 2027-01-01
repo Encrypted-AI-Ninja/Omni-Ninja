@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.example.debug.forgetSharedFolders
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -17,6 +18,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,6 +33,8 @@ class CatchesTest {
   private val context: Application = ApplicationProvider.getApplicationContext()
   private val catches = Catches(context)
   private val folder = File(context.cacheDir, Catches.FOLDER)
+
+  @Before fun begin() = forgetSharedFolders()
 
   @After fun end() = catches.dropAll()
 

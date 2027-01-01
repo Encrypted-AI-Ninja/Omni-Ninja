@@ -49,7 +49,9 @@ class Catches(private val context: Context) {
     /** An empty place for a new file, in a folder of its own so that it can keep its name. */
     fun place(name: String): File = File(folder, UUID.randomUUID().toString()).run {
         mkdirs()
-        File(this, name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().takeLast(100).ifEmpty { "file" })
+        val clean = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().takeLast(100)
+        // Two dots alone would be the folder above.
+        File(this, if (clean.all { it == '.' }) "file" else clean)
     }
 
     fun uriOf(file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.debugdrop", file)

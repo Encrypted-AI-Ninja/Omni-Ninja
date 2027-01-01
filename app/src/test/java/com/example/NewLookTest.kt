@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,8 +35,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.core.app.ActivityScenario
-import com.example.ui.CinematicSequenceOverlay
 import com.example.ime.KeyboardTheme
+import com.example.ui.CinematicSequenceOverlay
 import com.example.ui.CompanionApp
 import com.example.ui.KeyboardPage
 import com.example.ui.theme.MyApplicationTheme
@@ -121,11 +122,13 @@ class NewLookTest {
   @Test
   fun `taking off the red sash removes it from the ninja's picture`() {
     openApp()
-    composeTestRule.onNodeWithContentDescription("Red sash").assertExists()
+    val ninja = composeTestRule.onNode(hasStateDescription("With his red sash"))
+    ninja.assertExists()
 
     composeTestRule.onNodeWithText("REMOVE RED SASH").performClick()
 
-    composeTestRule.onNodeWithContentDescription("Red sash").assertDoesNotExist()
+    ninja.assertDoesNotExist()
+    composeTestRule.onNode(hasStateDescription("Without his red sash")).assertExists()
   }
 
   @Test
