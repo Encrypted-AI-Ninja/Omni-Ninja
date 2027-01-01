@@ -31,9 +31,12 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.core.app.ActivityScenario
 import com.example.ui.CinematicSequenceOverlay
+import com.example.ime.KeyboardTheme
 import com.example.ui.CompanionApp
+import com.example.ui.KeyboardPage
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.max
 import kotlin.math.min
@@ -187,6 +190,12 @@ class NewLookTest {
   @Config(fontScale = 1.5f)
   fun `button labels fit on a narrow phone with large text`() = checkAllLabels()
 
+  @Test fun `button labels on the keyboard's page fit on a narrow phone`() = checkKeyboardPage()
+
+  @Test
+  @Config(fontScale = 1.5f)
+  fun `button labels on the keyboard's page fit on a narrow phone with large text`() = checkKeyboardPage()
+
   @Test
   @Config(qualifiers = "w411dp-h900dp-notnight-xhdpi")
   fun `the clock stays white on the dark top bar when the phone is in light mode`() {
@@ -221,6 +230,18 @@ class NewLookTest {
     misfits += misfitsOn("Wipe confirmation")
 
     assertEquals("", misfits.joinToString("\n"))
+  }
+
+  private fun checkKeyboardPage() {
+    composeTestRule.setContent { MyApplicationTheme { KeyboardPage(viewModel(), isForAi = false, onClose = {}) } }
+
+    assertEquals("", misfitsOn("Keyboard page").joinToString("\n"))
+    val namesCutInTwo =
+      KeyboardTheme.entries.map { it.label }.filter { name ->
+        val layout = composeTestRule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().textLayout()
+        (0 until layout.lineCount - 1).any { line -> !name[layout.getLineEnd(line) - 1].isWhitespace() }
+      }
+    assertEquals(emptyList<String>(), namesCutInTwo)
   }
 
   /** Labels that wrap, are cut off, or stick out of their button or tab. */

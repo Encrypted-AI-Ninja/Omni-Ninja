@@ -65,6 +65,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -94,7 +95,7 @@ private val TABS = listOf(
 )
 
 /** The bars above and below every tab. Look.Gold gives them the gold look of the Dojo. */
-private val BAR_LOOK = Look.Star
+internal val BAR_LOOK = Look.Star
 
 @Composable
 fun CompanionApp(
@@ -289,7 +290,7 @@ fun CompanionApp(
                 title = "PERMANENT CLEANSE?",
                 onDismiss = { showWipeConfirmDialog = false }
             ) {
-                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your Gemini key, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your Gemini key and everything the keyboard has saved, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
                 Gap(18.dp)
                 ForgedButton(
                     "ERASE MEMORY",
@@ -697,8 +698,8 @@ internal fun ForgedTextField(
         visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = when {
             isSecret -> KeyboardOptions(keyboardType = KeyboardType.Password)
-            onSend != null -> KeyboardOptions(imeAction = ImeAction.Send)
-            else -> KeyboardOptions.Default
+            onSend != null -> KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send)
+            else -> KeyboardOptions(KeyboardCapitalization.Sentences)
         },
         keyboardActions = if (onSend == null) KeyboardActions.Default else KeyboardActions(onSend = { onSend() })
     )
@@ -773,18 +774,13 @@ fun NinjaOverlayButton() {
 
     val mute = remember { SavedSwitch.ninjaMuted(context) }
     val isMuted by mute.changes.collectAsState(mute.isOn)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Label("Mute the ninja")
-            Gap(3.dp)
-            Note(if (isMuted) "Floats over your other apps without a sound." else "Floats over your other apps and makes noise.")
-        }
-        GoldSwitch(isMuted, { mute.isOn = !isMuted }, Modifier.testTag("switch_mute_ninja"))
-    }
+    SwitchRow(
+        "Mute the ninja",
+        if (isMuted) "Floats over your other apps without a sound." else "Floats over your other apps and makes noise.",
+        isMuted,
+        { mute.isOn = !isMuted },
+        Modifier.testTag("switch_mute_ninja")
+    )
 }
 
 /** The page every tab lies on: its look, and in the gold look the Japanese patterns behind the cards. */
@@ -1797,6 +1793,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
             }
         }
 
+        KeyboardCard()
+
         GeminiKeyCard(viewModel)
 
         DojoQuizCard(viewModel)
@@ -1837,7 +1835,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         ForgedCard(art = { Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.12f, x = 60.dp, y = (-20).dp) }) {
             Heading("BLOCK 11: THE RONIN PROTOCOL")
             Gap(8.dp)
-            Body("Stops chat, document scans and call summaries from going to Gemini. The ninja can't answer while this is on.")
+            Body("Stops chat, document scans, call summaries and the keyboard's AI CORE from going to Gemini. The ninja can't answer while this is on.")
             Gap(18.dp)
 
             Row(

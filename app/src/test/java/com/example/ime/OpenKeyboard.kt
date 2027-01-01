@@ -148,6 +148,10 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
       opened += "settings"
     }
 
+    override fun openAiSettings() {
+      opened += "AI settings"
+    }
+
     override fun chooseKeyboard() {
       opened += "keyboards"
     }

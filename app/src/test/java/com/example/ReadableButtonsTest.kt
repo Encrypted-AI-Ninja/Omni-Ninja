@@ -18,7 +18,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.CompanionApp
+import com.example.ui.KeyboardPage
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,6 +66,16 @@ class ReadableButtonsTest {
     checkButtonsOn("Emergency menu")
     composeTestRule.onNodeWithTag("btn_code_red").performClick()
     checkButtonsOn("Wipe confirmation")
+
+    assertEquals("", unreadable.joinToString("\n"))
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h6000dp-xhdpi")
+  fun `button labels on the keyboard's page stand out`() {
+    composeTestRule.setContent { MyApplicationTheme { KeyboardPage(viewModel(), isForAi = false, onClose = {}) } }
+
+    checkButtonsOn("Keyboard page")
 
     assertEquals("", unreadable.joinToString("\n"))
   }

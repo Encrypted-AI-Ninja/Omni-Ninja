@@ -50,6 +50,16 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Companion Character Overlay"/>
         </service>
 
+        <!-- The keyboard's page. In a task of its own, so that "back" leads to the app the user was writing in. -->
+        <activity
+            android:name=".ime.KeyboardSettingsActivity"
+            android:exported="true"
+            android:label="@string/keyboard_name"
+            android:launchMode="singleTask"
+            android:taskAffinity=".keyboard"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".ime.MicrophoneActivity"
             android:excludeFromRecents="true"

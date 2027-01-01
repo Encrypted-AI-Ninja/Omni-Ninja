@@ -123,7 +123,7 @@ internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) 
                 PanelKeys {
                     PanelKey("ABC", look, { keyboard.show(Panel.None) }, Modifier.weight(1f).fillMaxHeight())
                     if (state.canRetry) {
-                        PanelKey("OPEN THE APP", look, keyboard::openSettings, Modifier.weight(1.5f).fillMaxHeight())
+                        PanelKey("OPEN THE APP", look, keyboard::openAiSettings, Modifier.weight(1.5f).fillMaxHeight())
                         PanelKey("AGAIN", look, ai::askAgain, Modifier.weight(1f).fillMaxHeight())
                     }
                 }

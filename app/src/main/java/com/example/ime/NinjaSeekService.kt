@@ -1,6 +1,5 @@
 package com.example.ime
 
-import android.app.Activity
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.view.HapticFeedbackConstants
@@ -16,7 +15,6 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.example.MainActivity
 
 /** The Ninja Seek keyboard as Android sees it. It opens whenever a text field is tapped, in any app. */
 class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner, Keyboard.Phone {
@@ -77,16 +75,20 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
-    override fun openSettings() {
+    override fun openSettings() = openPage(isForAi = false)
+
+    override fun openAiSettings() = openPage(isForAi = true)
+
+    private fun openPage(isForAi: Boolean) {
+        open(KeyboardSettingsActivity.intent(this, isForAi))
         requestHideSelf(0)
-        open(MainActivity::class.java)
     }
 
     override fun chooseKeyboard() {
         getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
 
-    override fun askForMicrophone() = open(MicrophoneActivity::class.java)
+    override fun askForMicrophone() = open(Intent(this, MicrophoneActivity::class.java))
 
-    private fun open(screen: Class<out Activity>) = startActivity(Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun open(screen: Intent) = startActivity(screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

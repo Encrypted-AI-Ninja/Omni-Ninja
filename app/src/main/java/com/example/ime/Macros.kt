@@ -14,8 +14,11 @@ data class Macro(val letter: String, val text: String)
 class Macros(context: Context) {
     private val vault = Vault(context)
 
+    /** Starts with the saved macros. Null as long as nothing was saved, and after Code Red has erased them. */
+    val saved: Flow<List<Macro>?> = vault.values(NAME).map { it?.let(::read) }
+
     /** Starts with the current macros. There are always [MACROS] of them. */
-    val all: Flow<List<Macro>> = vault.values(NAME).map { saved -> saved?.let(::read) ?: FIRST }
+    val all: Flow<List<Macro>> = saved.map { it ?: FIRST }
 
     /** Returns false if the phone could not save them. */
     suspend fun save(macros: List<Macro>): Boolean =

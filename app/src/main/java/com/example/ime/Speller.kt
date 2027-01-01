@@ -118,8 +118,19 @@ class Speller(context: Context, private val scope: CoroutineScope) : Spelling {
         else -> this
     }
 
-    private companion object {
-        const val SUGGESTIONS = 3
-        const val MOST = 300
+    companion object {
+        private const val SUGGESTIONS = 3
+        private const val MOST = 300
+
+        /** False on a phone without a spell checker, or when it is switched off. */
+        fun isAvailable(context: Context): Boolean {
+            val nobody = object : SpellCheckerSession.SpellCheckerSessionListener {
+                override fun onGetSentenceSuggestions(answers: Array<out SentenceSuggestionsInfo?>?) = Unit
+                override fun onGetSuggestions(answers: Array<out SuggestionsInfo?>?) = Unit
+            }
+            val session = context.getSystemService(TextServicesManager::class.java)?.newSpellCheckerSession(null, null, nobody, true)
+            session?.close()
+            return session != null
+        }
     }
 }

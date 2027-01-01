@@ -68,16 +68,16 @@ enum class KeyboardTheme(
     SolarizedCyber("Solarized Cyber", Color(0xFF1D1B16), Color(0xFF0D0B09), Color(0x404E4431), Color(0xFFFFB300), Color(0xFFFFE082)),
 }
 
-enum class LetterColor(val color: Color?) {
-    OfTheme(null),
-    White(Color(0xFFFFFFFF)),
-    Red(Color(0xFFFF003C)),
-    Green(Color(0xFF39FF14)),
-    Yellow(Color(0xFFE0FF00)),
-    Orange(Color(0xFFFF5E00)),
-    Pink(Color(0xFFFF00FF)),
-    Purple(Color(0xFFB026FF)),
-    Blue(Color(0xFF00E5FF)),
+enum class LetterColor(val label: String, val color: Color?) {
+    OfTheme("The theme's own", null),
+    White("White", Color(0xFFFFFFFF)),
+    Red("Red", Color(0xFFFF003C)),
+    Green("Green", Color(0xFF39FF14)),
+    Yellow("Yellow", Color(0xFFE0FF00)),
+    Orange("Orange", Color(0xFFFF5E00)),
+    Pink("Pink", Color(0xFFFF00FF)),
+    Purple("Purple", Color(0xFFB026FF)),
+    Blue("Blue", Color(0xFF00E5FF)),
 }
 
 /** Browsers in which the keyboard can be taller. */

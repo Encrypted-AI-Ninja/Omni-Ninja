@@ -20,11 +20,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import com.example.QuietMainThread
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
 import com.example.ime.OpenKeyboard.Companion.PLAIN
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,11 +42,18 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xhdpi")
 class NinjaSeekServiceTest {
 
+  @get:Rule val quietMainThread = QuietMainThread()
+
   private val context = ApplicationProvider.getApplicationContext<Application>()
   private val controller = Robolectric.buildService(NinjaSeekService::class.java)
   private lateinit var android: InputMethod
   private val service
     get() = controller.get()
+
+  @After
+  fun stopKeyboard() {
+    if (service.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) controller.destroy()
+  }
 
   @Test
   fun `Android finds the keyboard under its name`() {
@@ -92,6 +102,18 @@ class NinjaSeekServiceTest {
   }
 
   @Test
+  fun `the gear opens the keyboard's page`() {
+    startKeyboard()
+    tapField()
+
+    press("Keyboard settings")
+
+    val page = shadowOf(context).nextStartedActivity
+    assertEquals(KeyboardSettingsActivity::class.java.name, page.component?.className)
+    assertTrue("only an activity may leave this out", page.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+  }
+
+  @Test
   @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
   fun `the keyboard never covers the whole screen`() {
     startKeyboard()
@@ -120,9 +142,14 @@ class NinjaSeekServiceTest {
     return field
   }
 
+  /** Presses the keys with these letters, or the buttons with these names. */
   private fun press(vararg keys: String) {
     for (key in keys) {
-      val node = nodes().single { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == key } == true }
+      val node =
+        nodes().single {
+          val names = it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+          key in names + it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text }
+        }
       node.config[SemanticsActions.OnClick].action!!()
       shadowOf(Looper.getMainLooper()).idle()
     }

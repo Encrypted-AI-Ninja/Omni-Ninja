@@ -270,7 +270,7 @@ class AiCoreTest {
     phone.waitFor("OPEN THE APP")
     phone.tap("OPEN THE APP")
 
-    assertEquals(listOf("settings"), phone.phone.opened)
+    assertEquals(listOf("AI settings"), phone.phone.opened)
     assertEquals(0, google.requests.size)
   }
 

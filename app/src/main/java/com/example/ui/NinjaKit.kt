@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -451,9 +454,13 @@ fun ArmorBar(share: Float, color: Color) {
 
 // --- Controls ---
 
-/** The on/off switch: a brushed gold knob in a steel track, which lights up when it is on. */
+/**
+ * The on/off switch: a brushed gold knob in a steel track, which lights up when it is on.
+ *
+ * @param onToggle null if the row around the switch takes the taps
+ */
 @Composable
-fun GoldSwitch(checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun GoldSwitch(checked: Boolean, onToggle: (() -> Unit)?, modifier: Modifier = Modifier) {
     val slide by animateFloatAsState(if (checked) 1f else 0f, label = "switch")
     Box(
         modifier
@@ -466,20 +473,66 @@ fun GoldSwitch(checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modi
                 drawRoundRect(Gold.copy(alpha = 0.30f * slide), corner, track, round)
                 drawRoundRect(lerp(Color(0xFF6B7176), Gold, slide), corner, track, round, Stroke(2.dp.toPx()))
                 val knob = Offset(corner.x + track.height / 2 + (track.width - track.height) * slide, size.height / 2)
-                flare(knob, 24.dp.toPx(), 24.dp.toPx(), Gold.copy(alpha = 0.35f + 0.2f * slide))
-                val radius = 11.5.dp.toPx()
-                drawCircle(Brush.sweepGradient(BRUSHED_GOLD, knob), radius, knob)
-                drawCircle(Color(0xFF7A5623), radius, knob, style = Stroke(1.dp.toPx()))
+                goldKnob(knob, 0.35f + 0.2f * slide)
             }
             .size(58.dp, 30.dp)
-            .toggleable(checked, role = Role.Switch) { onToggle() },
+            .then(if (onToggle != null) Modifier.toggleable(checked, role = Role.Switch) { onToggle() } else Modifier),
     )
+}
+
+private fun DrawScope.goldKnob(middle: Offset, light: Float) {
+    flare(middle, 24.dp.toPx(), 24.dp.toPx(), Gold.copy(alpha = light))
+    val radius = 11.5.dp.toPx()
+    drawCircle(Brush.sweepGradient(BRUSHED_GOLD, middle), radius, middle)
+    drawCircle(Color(0xFF7A5623), radius, middle, style = Stroke(1.dp.toPx()))
 }
 
 private val BRUSHED_GOLD = listOf(
     Color(0xFFCB9A4E), Color(0xFFEBC47D), Color(0xFFC08E42), Color(0xFFD9A85A), Color(0xFFF2D191),
     Color(0xFFC69547), Color(0xFFDDAE62), Color(0xFFBC8A40), Color(0xFFCB9A4E),
 )
+
+/** A setting that is on or off. A tap anywhere in the row switches it. */
+@Composable
+fun SwitchRow(name: String, about: String, isOn: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch) { onToggle() },
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Label(name)
+            Gap(3.dp)
+            Note(about)
+        }
+        GoldSwitch(isOn, onToggle = null)
+    }
+}
+
+/** A gold knob on a steel rail. It stops at every [step]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GoldSlider(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val length = range.last - range.first
+    Slider(
+        value.toFloat(),
+        { onChange(it.roundToInt()) },
+        modifier,
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        steps = length / step - 1,
+        thumb = { Box(Modifier.size(26.dp).drawBehind { goldKnob(center, 0.5f) }) },
+        track = { slider ->
+            Box(
+                Modifier.fillMaxWidth().height(10.dp).drawBehind {
+                    val round = CornerRadius(size.height / 2)
+                    drawRoundRect(SteelPit, cornerRadius = round)
+                    drawRoundRect(Gold.copy(alpha = 0.55f), size = Size(size.width * (slider.value - range.first) / length, size.height), cornerRadius = round)
+                    drawRoundRect(SteelEdge, cornerRadius = round, style = Stroke(1.2.dp.toPx()))
+                },
+            )
+        },
+    )
+}
 
 /** A tick box as in the design: green when done. The row around it takes the taps. */
 @Composable

@@ -37,6 +37,9 @@ class Keyboard(
 
         fun openSettings()
 
+        /** Where the user puts their Gemini key and switches offline mode. */
+        fun openAiSettings()
+
         /** Shows the list of all keyboards on this phone. */
         fun chooseKeyboard()
 
@@ -295,6 +298,8 @@ class Keyboard(
     }
 
     fun openSettings() = phone.openSettings()
+
+    fun openAiSettings() = phone.openAiSettings()
 
     fun chooseKeyboard() = phone.chooseKeyboard()
 
