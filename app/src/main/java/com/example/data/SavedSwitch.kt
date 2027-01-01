@@ -3,12 +3,15 @@ package com.example.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 
 /**
  * An on/off setting that survives a restart. The app, the floating ninja and the keyboard each make
@@ -23,6 +26,14 @@ class SavedSwitch private constructor(context: Context, private val key: String)
 
     /** Starts with the current position of the switch. */
     val changes: Flow<Boolean> = saved.changes().map { isOn }.distinctUntilChanged()
+
+    /**
+     * Does the work only while the switch is off. Switching it on cancels work that is still
+     * running. Returns null in both cases.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun <T : Any> whileOff(work: suspend () -> T): T? =
+        changes.mapLatest { isOn -> if (isOn) null else work() }.first()
 
     companion object {
         /** Nothing may be sent to Gemini while this is on. */

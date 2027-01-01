@@ -5,14 +5,18 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CompanionDatabase
 import com.example.data.SlangTerm
+import com.example.data.Vault
 import com.example.ui.CompanionViewModel
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,9 +27,28 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class EmergencyWipeTest {
 
+  @get:Rule val phoneKeyStore = PhoneKeyStore()
+
+  private val application = ApplicationProvider.getApplicationContext<Application>()
+
+  /** The secrets go first, not after the three second show, in case the app is closed during it. */
+  @Test
+  fun `code red wipe erases the secrets at once`() {
+    runBlocking { Vault(application).write("note", "my secret") }
+
+    CompanionViewModel(application).executeEmergencyWipe()
+
+    val deadline = System.currentTimeMillis() + 5_000
+    while (System.currentTimeMillis() < deadline && phoneKeyStore.size > 0) {
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.sleep(5)
+    }
+    assertEquals("the key survived", 0, phoneKeyStore.size)
+    assertNull("the secret survived", runBlocking { Vault(application).read("note") })
+  }
+
   @Test
   fun `code red wipe erases learned slang without crashing`() {
-    val application = ApplicationProvider.getApplicationContext<Application>()
     val dao = CompanionDatabase.getDatabase(application).companionDao()
     runBlocking { dao.insertSlang(SlangTerm(term = "Flaminga", definition = "A cursed glitch.")) }
 

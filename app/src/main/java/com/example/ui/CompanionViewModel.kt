@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -40,7 +39,8 @@ data class FlashCard(
 
 class CompanionViewModel @JvmOverloads constructor(
     application: Application,
-    private val requestGemini: suspend (String) -> String = GeminiManager::askNinja
+    private val gemini: Gemini = Gemini(application),
+    private val requestGemini: suspend (String) -> String = { prompt -> gemini.askNinja(prompt) }
 ) : AndroidViewModel(application) {
 
     private val repository: CompanionRepository
@@ -252,13 +252,45 @@ class CompanionViewModel @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Every request to Gemini goes through here. Returns null while offline mode is on. Switching
-     * offline mode on cancels a request that is still running, which also returns null.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun askGemini(prompt: String): String? =
-        offlineMode.changes.mapLatest { offline -> if (offline) null else requestGemini(prompt) }.first()
+    /** Every request to Gemini goes through here. Returns null when offline mode is on or comes on. */
+    private suspend fun askGemini(prompt: String): String? = offlineMode.whileOff { requestGemini(prompt) }
+
+    // --- The user's own Gemini key ---
+    private val geminiKey = GeminiKey(application)
+
+    /** Null until the phone has looked. */
+    val hasGeminiKey: StateFlow<Boolean?> =
+        geminiKey.isSaved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _isCheckingKey = MutableStateFlow(false)
+    val isCheckingKey: StateFlow<Boolean> = _isCheckingKey.asStateFlow()
+
+    /** What the last save or check of the key found out. */
+    private val _keyReport = MutableStateFlow<GeminiReply?>(null)
+    val keyReport: StateFlow<GeminiReply?> = _keyReport.asStateFlow()
+
+    fun saveGeminiKey(text: String) {
+        viewModelScope.launch {
+            val problem = geminiKey.save(text)
+            if (problem == null) checkGeminiKey() else _keyReport.value = GeminiReply.Problem(problem)
+        }
+    }
+
+    fun checkGeminiKey() {
+        if (_isCheckingKey.value) return
+        _isCheckingKey.value = true
+        _keyReport.value = null
+        viewModelScope.launch {
+            _keyReport.value = offlineMode.whileOff { gemini.checkKey() }
+                ?: GeminiReply.Problem("Offline mode is on, so I did not check the key with Google.")
+            _isCheckingKey.value = false
+        }
+    }
+
+    fun removeGeminiKey() {
+        _keyReport.value = null
+        viewModelScope.launch { geminiKey.remove() }
+    }
 
     // --- Conversational Core + Gemini Call ---
     fun sendMessage(text: String) {
@@ -927,6 +959,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 ChatMessage("Ninja", "CODE RED COMMAND DETECTED. Proton-style encrypted wipe initialized.")
             )
             _isChatLoading.value = true
+            _keyReport.value = null
+            Vault(getApplication()).eraseAll()
             delay(1500)
             _chatMessages.update { it + ChatMessage("Ninja", "Overwriting key memory registers... shredding cryptographic tokens...") }
             delay(1500)

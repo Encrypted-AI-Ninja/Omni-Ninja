@@ -64,6 +64,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -285,7 +288,7 @@ fun CompanionApp(
                 title = "PERMANENT CLEANSE?",
                 onDismiss = { showWipeConfirmDialog = false }
             ) {
-                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your Gemini key, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
                 Gap(18.dp)
                 ForgedButton(
                     "ERASE MEMORY",
@@ -660,12 +663,14 @@ private fun DialogText(text: String) {
     Text(text, color = Snow, fontFamily = RobotoCondensed, fontSize = 16.5.sp, lineHeight = 20.sp)
 }
 
+/** With [isSecret] the text is hidden and keyboards do not learn from it. */
 @Composable
-private fun ForgedTextField(
+internal fun ForgedTextField(
     value: String,
     onValueChange: (String) -> Unit,
     hint: String,
     modifier: Modifier = Modifier,
+    isSecret: Boolean = false,
     onSend: (() -> Unit)? = null
 ) {
     val look = LocalLook.current
@@ -688,7 +693,12 @@ private fun ForgedTextField(
             unfocusedLabelColor = Mist,
             cursorColor = look.accent
         ),
-        keyboardOptions = if (onSend == null) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Send),
+        visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = when {
+            isSecret -> KeyboardOptions(keyboardType = KeyboardType.Password)
+            onSend != null -> KeyboardOptions(imeAction = ImeAction.Send)
+            else -> KeyboardOptions.Default
+        },
         keyboardActions = if (onSend == null) KeyboardActions.Default else KeyboardActions(onSend = { onSend() })
     )
 }
@@ -1785,6 +1795,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                 ForgedButton("REPAIR ARMOR", CarbonRedForge, { viewModel.repairArmor() }, Modifier.atMostHalf().testTag("btn_repair_armor"))
             }
         }
+
+        GeminiKeyCard(viewModel)
 
         DojoQuizCard(viewModel)
 

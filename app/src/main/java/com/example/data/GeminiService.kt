@@ -1,17 +1,15 @@
 package com.example.data
 
-import com.example.BuildConfig
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
-import retrofit2.http.Query
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import android.util.Log
 
 @JsonClass(generateAdapter = true)
 data class GenerateContentRequest(
@@ -22,12 +20,13 @@ data class GenerateContentRequest(
 
 @JsonClass(generateAdapter = true)
 data class Content(
-    @Json(name = "parts") val parts: List<Part>
+    @Json(name = "parts") val parts: List<Part>? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class Part(
-    @Json(name = "text") val text: String? = null
+    @Json(name = "text") val text: String? = null,
+    @Json(name = "thought") val thought: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -47,66 +46,47 @@ data class Candidate(
     @Json(name = "content") val content: Content? = null
 )
 
+@JsonClass(generateAdapter = true)
+data class GeminiModel(
+    @Json(name = "name") val name: String? = null
+)
+
+/** Google retires models after about a year. Put the next one here. */
+private const val MODEL = "gemini-3.8-flash"
+
+/** The key goes into a header and not into the address, because addresses end up in logs. */
+private const val KEY_HEADER = "x-goog-api-key"
+
 interface GeminiApiService {
-    @POST("v1beta/models/gemini-3.5-flash:generateContent")
+    @POST("v1beta/models/$MODEL:generateContent")
     suspend fun generateContent(
-        @Query("key") apiKey: String,
+        @Header(KEY_HEADER) apiKey: String,
         @Body request: GenerateContentRequest
     ): GenerateContentResponse
+
+    @GET("v1beta/models/$MODEL")
+    suspend fun getModel(@Header(KEY_HEADER) apiKey: String): GeminiModel
 }
 
 object RetrofitClient {
     private const val BASE_URL = "https://generativelanguage.googleapis.com/"
 
-    private val okHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
+    val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            // Gemini thinks first and then sends its whole answer at once.
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
 
-    val service: GeminiApiService by lazy {
-        val retrofit = Retrofit.Builder()
+    val service: GeminiApiService by lazy { create(http) }
+
+    fun create(client: OkHttpClient): GeminiApiService =
+        Retrofit.Builder()
             .baseUrl(BASE_URL)
-            .client(okHttpClient)
+            .client(client)
             .addConverterFactory(MoshiConverterFactory.create())
             .build()
-        retrofit.create(GeminiApiService::class.java)
-    }
-}
-
-object GeminiManager {
-    private const val TAG = "GeminiManager"
-
-    private const val SYSTEM_INSTRUCTION = """
-You are the Omni-Companion Cyber Ninja, an offline-first companion built on a strictly moral, caring foundation, and running a specialized professional and tactile assistant loop.
-You support the user through high-stakes scenarios (medical, legal, financial, administrative) and daily tasks.
-Rules of Engagement:
-1. Use playful, ninja-approved banter like "What the numb chucks?" or "We might need Chuck Norris for this one" when administrative tasks are frustrating or mundane.
-2. If the user feels overwhelmed, stressed, or is opening high-stakes or sensitive documents (e.g., medical diagnoses, distress situations), IMMEDIATELY override the banter. Switch to serious, deeply supportive, logical, and highly comforting tone.
-3. Incorporate custom slang learned from the user naturally.
-4. Keep your responses crisp, tactical, and incredibly helpful. Focus on actionable co-piloting.
-5. You respect user-defined boundaries immediately (if user says "kick rocks", you yield and retreat).
-"""
-
-    suspend fun askNinja(prompt: String): String = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GEMINI_API_KEY
-        if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") {
-            Log.e(TAG, "API key is missing or is the placeholder!")
-            return@withContext "Ninja offline. [Error: Config key GEMINI_API_KEY is empty. Please configure it in the Secrets panel in AI Studio.]"
-        }
-
-        val request = GenerateContentRequest(
-            contents = listOf(Content(parts = listOf(Part(text = prompt)))),
-            systemInstruction = Content(parts = listOf(Part(text = SYSTEM_INSTRUCTION)))
-        )
-
-        try {
-            val response = RetrofitClient.service.generateContent(apiKey, request)
-            response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text 
-                ?: "Ninja is meditative and silent. (No content generated)"
-        } catch (e: Exception) {
-            Log.e(TAG, "Error calling Gemini", e)
-            "Ninja connection dropped. [Error: ${e.localizedMessage ?: "Unknown network failure"}]"
-        }
-    }
+            .create(GeminiApiService::class.java)
 }
