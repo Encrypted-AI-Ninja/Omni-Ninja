@@ -72,6 +72,9 @@ class Keyboard(
 
     val dictation = Dictation(context, phone::askForMicrophone) { target }
 
+    /** What the password manager offers for this field. */
+    val logins = Logins(context)
+
     var page by mutableStateOf(Page.Letters)
         private set
 
@@ -151,6 +154,7 @@ class Keyboard(
         typist?.leave()
         speller.forget()
         ai.stop()
+        logins.clear()
         isOpen = false
     }
 

@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.v1.InlineSuggestionUi
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.example.QuietMainThread
@@ -96,6 +98,20 @@ class NinjaSeekServiceTest {
     shadowOf(Looper.getMainLooper()).idle()
 
     assertTrue(isShielded())
+  }
+
+  @Test
+  fun `the keyboard is ready for logins, and forgets them when another field is tapped`() {
+    startKeyboard()
+    tapField(PASSWORD)
+    val abilities = UiVersions.newStylesBuilder().addStyle(InlineSuggestionUi.newStyleBuilder().build()).build()
+    assertEquals(1, service.onCreateInlineSuggestionsRequest(abilities)!!.inlinePresentationSpecs.size)
+
+    val keyboard = ReflectionHelpers.getField<Keyboard>(service, "keyboard")
+    keyboard.logins.show(listOf({ done -> done(View(context)) }))
+    assertEquals(1, keyboard.logins.chips.size)
+    tapField(PLAIN)
+    assertEquals(0, keyboard.logins.chips.size)
   }
 
   @Test

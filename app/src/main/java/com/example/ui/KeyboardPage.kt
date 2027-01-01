@@ -89,6 +89,7 @@ import com.example.ime.LetterColor
 import com.example.ime.Macro
 import com.example.ime.Macros
 import com.example.ime.MicrophoneActivity
+import com.example.ime.PasswordManager
 import com.example.ime.SavedKeyboardSettings
 import com.example.ime.Speller
 import com.example.ui.theme.*
@@ -162,6 +163,7 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         LookCard(settings, saved::change)
                         TypingCard(settings, saved::change)
                         MacrosCard()
+                        LoginsCard()
                         if (!isForAi) {
                             MultiBrainKeyCard(viewModel)
                             PathwaySettings()
@@ -236,7 +238,7 @@ private fun TurnOnCard(setup: KeyboardSetup, state: KeyboardSetup.State) {
         Gap(16.dp)
         Note(
             "Android warns you about every extra keyboard, because a keyboard sees what you type. Ninja Seek keeps it on " +
-                "this phone. Only AI CORE sends text to Google, and only when you tap one of its buttons.",
+                "this phone. Only AI CORE sends text to Gemini or Claude, and only when you tap one of its buttons.",
         )
     }
 }
@@ -506,6 +508,37 @@ private fun MacrosCard() {
 private fun newLetter(old: String, typed: String): String {
     val letters = typed.map { it.lowercase() }.filter { it in "a".."z" && it.length == 1 }
     return letters.lastOrNull { it != old } ?: letters.firstOrNull().orEmpty()
+}
+
+// --- Logins from a password manager ---
+
+@Composable
+private fun LoginsCard() {
+    val context = LocalContext.current
+    val manager = remember { PasswordManager(context) }
+    val name = lookAgain(manager::name)
+    val canChooseProtonPass = lookAgain(manager::canChooseProtonPass)
+
+    ForgedCard {
+        Heading("LOGINS ABOVE THE KEYS")
+        Gap(8.dp)
+        Body("Tap a login field, and your password manager offers its logins right above the keys. One tap fills them in, and nothing goes through the clipboard.")
+        Gap(12.dp)
+        when {
+            !manager.worksWithKeyboard -> Label("NEEDS ANDROID 11", color = WarningOrange)
+            name == null -> Label("NO PASSWORD MANAGER CHOSEN", color = WarningOrange)
+            else -> Label("LOGINS COME FROM ${name.uppercase()}", color = SuccessGreen)
+        }
+        if (manager.worksWithKeyboard && canChooseProtonPass) {
+            Gap(14.dp)
+            ForgedButton("USE PROTON PASS", CarbonGoldForge, manager::chooseProtonPass, Modifier.fillMaxWidth())
+        }
+        Gap(12.dp)
+        Note(
+            "Works with Proton Pass and every other password manager that fills in logins on Android. It decides what it offers. Some " +
+                "browsers have to allow it first: look for \"autofill\" in their settings.",
+        )
+    }
 }
 
 // --- AI CORE and voice ---

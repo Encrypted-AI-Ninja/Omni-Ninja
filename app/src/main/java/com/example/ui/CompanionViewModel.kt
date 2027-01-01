@@ -405,15 +405,14 @@ $communicationStyleGuide
 Answer in a conversation and match the posture protocol.
 """
             val reply = askNinja(text, companionContext.trim(), talk.toList())
-            _isChatLoading.value = false
-            val answer = when {
-                reply is BrainReply.Problem && blackout.isNow -> {
-                    survivalLog.add(SurvivalLog.Kind.Unsent, text)
-                    "${reply.message} There is no network, so I kept your question in the survival log."
+            val answer = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> {
+                    val isKept = blackout.isNow && survivalLog.add(SurvivalLog.Kind.Unsent, text)
+                    if (isKept) "${reply.message} There is no network, so I kept your question in the survival log." else reply.message
                 }
-                reply is BrainReply.Problem -> reply.message
-                else -> (reply as BrainReply.Answer).text
             }
+            _isChatLoading.value = false
             _chatMessages.update { it + ChatMessage("Ninja", answer) }
             if (reply is BrainReply.Problem) return@launch
             talk += Turn(isUser = true, text)

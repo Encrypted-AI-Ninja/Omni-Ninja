@@ -2,6 +2,9 @@ package com.example.ime
 
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Looper
 import android.provider.Settings
 import android.view.inputmethod.InputMethodInfo
@@ -306,6 +309,38 @@ class KeyboardPageTest {
   }
 
   // --- AI CORE and voice ---
+
+  // --- Logins ---
+
+  @Test
+  fun `the page says whose logins show up above the keys`() {
+    open()
+    find("NO PASSWORD MANAGER CHOSEN").assertExists()
+    find("USE PROTON PASS").assertDoesNotExist()
+  }
+
+  @Test
+  fun `Proton Pass can be chosen where it is installed`() {
+    val app = ComponentName(PasswordManager.PROTON_PASS, "Main")
+    shadowOf(this.app.packageManager).run {
+      addActivityIfNotPresent(app)
+      addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+    open()
+
+    find("USE PROTON PASS").performClick()
+
+    val window = shadowOf(this.app).nextStartedActivity
+    assertEquals(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, window.action)
+    assertEquals("package:proton.android.pass", window.dataString)
+  }
+
+  @Test
+  @Config(sdk = [29])
+  fun `an older phone is told that it can't show logins above the keys`() {
+    open()
+    find("NEEDS ANDROID 11").assertExists()
+  }
 
   @Test
   fun `the microphone can be allowed before it is needed`() {

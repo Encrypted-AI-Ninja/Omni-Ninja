@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnectionWrapper
 import android.widget.EditText
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -36,6 +38,10 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
   val phone = FakePhone()
   var fontScale by mutableStateOf(1f)
   lateinit var keyboard: Keyboard
+
+  /** Holds what Android itself draws in the keyboard. */
+  lateinit var window: View
+    private set
 
   private val field = EditText(context)
   private var isShown = false
@@ -87,6 +93,7 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
       val scope = rememberCoroutineScope()
       val density = LocalDensity.current.density
       keyboard = remember { Keyboard(context, scope, phone, Brains(context, Gemini(context, google.api), Claude(context, anthropic.api))) }
+      window = LocalView.current.rootView
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { KeyboardView(keyboard) }
     }
   }

@@ -2,10 +2,15 @@ package com.example.ime
 
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -48,6 +53,22 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
 
     /** Otherwise Android covers the whole screen of a phone that is held sideways. */
     override fun onEvaluateFullscreenMode() = false
+
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        // Logins for the new field come after this.
+        if (!restarting) keyboard.logins.clear()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(abilities: Bundle): InlineSuggestionsRequest? =
+        keyboard.logins.request(abilities, KeyLook(keyboard.settings, isHidden = false))
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        keyboard.logins.show(response)
+        return true
+    }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)

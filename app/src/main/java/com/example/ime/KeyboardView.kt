@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.ui.shrinkToFit
 import com.example.ui.textGlow
@@ -149,6 +150,7 @@ private fun Strip(keyboard: Keyboard, look: KeyLook) {
     when {
         dictation.isOn -> Listening(dictation, look)
         note != null -> Note(note, dictation::stop, look)
+        keyboard.logins.chips.isNotEmpty() && keyboard.panel == Panel.None && !keyboard.isStealth -> Logins(keyboard, look)
         suggestions.isNotEmpty() && keyboard.panel == Panel.None -> Suggestions(suggestions, keyboard, look)
         else -> Tools(keyboard, look)
     }
@@ -197,12 +199,27 @@ private fun Note(text: String, onClose: () -> Unit, look: KeyLook) {
     }
 }
 
+/** Leads from suggestions back to the tools. */
+@Composable
+private fun ToolsButton(look: KeyLook, onClick: () -> Unit) {
+    StripButton(look, onClick, Modifier.width(44.dp)) {
+        Icon(Icons.Filled.Apps, "Tools", Modifier.size(20.dp).then(look.metal()), tint = if (look.isNinja) look.tools else look.accent)
+    }
+}
+
+@Composable
+private fun Logins(keyboard: Keyboard, look: KeyLook) {
+    val chips = keyboard.logins.chips
+    Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = look.side), verticalAlignment = Alignment.CenterVertically) {
+        ToolsButton(look, keyboard.logins::clear)
+        AndroidView(::LoginRow, Modifier.weight(1f).padding(start = 4.dp).height(Logins.HEIGHT.dp)) { it.show(chips) }
+    }
+}
+
 @Composable
 private fun Suggestions(suggestions: List<String>, keyboard: Keyboard, look: KeyLook) {
     Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = look.side), verticalAlignment = Alignment.CenterVertically) {
-        StripButton(look, keyboard::hideSuggestions, Modifier.width(44.dp)) {
-            Icon(Icons.Filled.Apps, "Tools", Modifier.size(20.dp).then(look.metal()), tint = if (look.isNinja) look.tools else look.accent)
-        }
+        ToolsButton(look, keyboard::hideSuggestions)
         for (word in suggestions) {
             if (!look.isNinja) VerticalDivider(Modifier.height(22.dp), color = look.letters.copy(alpha = 0.2f))
             StripButton(look, { keyboard.useSuggestion(word) }, Modifier.weight(1f)) {

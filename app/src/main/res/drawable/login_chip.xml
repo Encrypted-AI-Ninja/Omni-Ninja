@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind a login from the password manager. The keyboard gives it the color of its theme. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:radius="11dp" />
+    <solid android:color="#2EFFFFFF" />
+    <stroke
+        android:width="1.2dp"
+        android:color="#C0FFFFFF" />
+</shape>

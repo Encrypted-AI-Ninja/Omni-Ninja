@@ -15,7 +15,8 @@ class SurvivalLog(context: Context, private val now: () -> Long = System::curren
 
     val all: Flow<List<Entry>> = saved.all.map { it.mapNotNull(::read) }
 
-    suspend fun add(kind: Kind, text: String = "") = saved.change { entries -> (listOf(write(kind, text)) + entries).take(MOST) }
+    /** Returns false when the phone could not save it. */
+    suspend fun add(kind: Kind, text: String = ""): Boolean = saved.change { entries -> (listOf(write(kind, text)) + entries).take(MOST) }
 
     /**
      * Writes down that the network is gone or back. The app and the keyboard both watch it, so what the log already says

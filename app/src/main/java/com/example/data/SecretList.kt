@@ -13,9 +13,9 @@ class SecretList(context: Context, private val name: String) {
     /** Starts with the current texts. */
     val all: Flow<List<String>> = vault.values(name).map(::read)
 
-    suspend fun change(change: (List<String>) -> List<String>) {
+    /** Returns false when the phone could not save it. */
+    suspend fun change(change: (List<String>) -> List<String>): Boolean =
         vault.update(name) { saved -> change(read(saved)).takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
-    }
 
     suspend fun clear() = vault.remove(name)
 

@@ -22,6 +22,11 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- The name of the phone's password manager, and whether Proton Pass is there. -->
+        <intent>
+            <action android:name="android.service.autofill.AutofillService" />
+        </intent>
+        <package android:name="proton.android.pass" />
     </queries>
 
     <application
