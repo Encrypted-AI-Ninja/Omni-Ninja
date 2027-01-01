@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,9 +17,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
 import java.time.Duration
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -29,6 +34,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowTextToSpeech
 import org.robolectric.shadows.ShadowToast
@@ -110,8 +117,7 @@ class FloatingNinjaTest {
 
   @Test
   fun `a muted ninja makes no noise`() {
-    ShadowSettings.setCanDrawOverlays(true)
-    ninja.create()
+    showNinja()
     passFiveMinutes()
     val spokenAloud = voice().spokenTextList.size
     assertTrue("the ninja never speaks, so this test proves nothing", spokenAloud > 0)
@@ -129,8 +135,7 @@ class FloatingNinjaTest {
 
   @Test
   fun `muting cuts the ninja off in the middle of a sentence`() {
-    ShadowSettings.setCanDrawOverlays(true)
-    ninja.create()
+    showNinja()
     passFiveMinutes()
     assertFalse("the ninja is not speaking", voice().isStopped)
 
@@ -141,13 +146,39 @@ class FloatingNinjaTest {
 
   @Test
   fun `the ninja is still muted when he comes back`() {
-    ShadowSettings.setCanDrawOverlays(true)
     tapMuteSwitch()
 
-    ninja.create()
+    showNinja()
     passFiveMinutes()
 
     assertEquals(emptyList<String>(), voice().spokenTextList)
+  }
+
+  /** Android first lists all voices of the phone, which can be hundreds. The whole app stood still for as long. */
+  @Test
+  @Config(shadows = [SlowVoice::class])
+  fun `the app does not wait for the ninja's voice`() {
+    ShadowSettings.setCanDrawOverlays(true)
+    ninja.create()
+    voice().onInitListener.onInit(TextToSpeech.SUCCESS)
+    passFiveMinutes()
+    assertEquals("spoke before he had a voice", emptyList<String>(), voice().spokenTextList)
+
+    SlowVoice.isListed.countDown()
+    composeTestRule.waitUntil(5_000) { voice().currentLanguage == Locale.US }
+    assertNotEquals("the app stood still", Looper.getMainLooper().thread, SlowVoice.askedFrom)
+    passFiveMinutes()
+    assertTrue("he never found his voice", voice().spokenTextList.isNotEmpty())
+  }
+
+  private fun showNinja() {
+    ShadowSettings.setCanDrawOverlays(true)
+    ninja.create()
+    voice().onInitListener.onInit(TextToSpeech.SUCCESS)
+    composeTestRule.waitUntil(5_000) {
+      shadowOf(Looper.getMainLooper()).idle()
+      voice().currentLanguage == Locale.US
+    }
   }
 
   private fun voice() = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
@@ -180,5 +211,22 @@ class FloatingNinjaTest {
   private companion object {
     const val START = "ACTIVATE NINJA OVERLAY"
     const val STOP = "STOP NINJA OVERLAY"
+  }
+}
+
+@Implements(TextToSpeech::class)
+class SlowVoice : ShadowTextToSpeech() {
+  @Implementation
+  public override fun setLanguage(language: Locale): Int {
+    askedFrom = Thread.currentThread()
+    isListed.await(1, TimeUnit.MINUTES)
+    return super.setLanguage(language)
+  }
+
+  companion object {
+    val isListed = CountDownLatch(1)
+
+    @Volatile
+    var askedFrom: Thread? = null
   }
 }

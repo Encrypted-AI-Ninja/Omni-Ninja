@@ -34,6 +34,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayView: View
     private lateinit var tts: TextToSpeech
+    private var hasVoice = false
     private val mute by lazy { SavedSwitch.ninjaMuted(this) }
 
     private val serviceJob = SupervisorJob()
@@ -107,13 +108,16 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         windowManager.addView(overlayView, overlayView.layoutParams)
         _isOnScreen.value = true
 
-        serviceScope.launch { mute.changes.collect { isMuted -> if (isMuted) tts.stop() } }
+        serviceScope.launch { mute.changes.collect { isMuted -> if (isMuted && hasVoice) tts.stop() } }
         startAudioLoops()
     }
     
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale.US
+        if (status != TextToSpeech.SUCCESS) return
+        serviceScope.launch {
+            // For this, Android lists all voices of the phone, which can be hundreds. Until it is done, every call waits.
+            withContext(Dispatchers.IO) { tts.language = Locale.US }
+            hasVoice = true
         }
     }
 
@@ -232,7 +236,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun say(words: String, message: String? = null) {
         if (mute.isOn) return
         message?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
-        tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, null)
+        if (hasVoice) tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, null)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
