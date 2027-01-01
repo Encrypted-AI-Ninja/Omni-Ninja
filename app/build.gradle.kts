@@ -47,7 +47,12 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // debug.keystore is gitignored, so a fresh clone does not have it. Without it, keep the
+      // debug key that the Android Gradle plugin generates.
+      val sharedDebugConfig = signingConfigs.getByName("debugConfig")
+      if (sharedDebugConfig.storeFile?.exists() == true) {
+        signingConfig = sharedDebugConfig
+      }
     }
   }
   compileOptions {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -921,7 +922,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             
             // Delete all actions, reset profile, delete all slang!
             val database = CompanionDatabase.getDatabase(getApplication())
-            database.clearAllTables()
+            // Room throws if this runs on the main thread, which is where viewModelScope launches.
+            withContext(Dispatchers.IO) { database.clearAllTables() }
             repository.initializeDatabase()
             
             _scavengerPoints.value = 0
