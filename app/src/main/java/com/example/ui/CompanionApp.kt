@@ -1845,6 +1845,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
 
         ArmorCard()
 
+        SurvivalCard(viewModel)
+
         DojoQuizCard(viewModel)
 
         // Cypher's Tactical Enhancements

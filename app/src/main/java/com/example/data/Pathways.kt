@@ -30,6 +30,9 @@ class Pathways(context: Context) {
     /** Pathway A: the AIs in the cloud. */
     val cloud = SavedSwitch(context, "pathway_cloud", isOnAtFirst = true)
 
+    /** Pathway D: what the app does when the network is gone. Costs nothing, so it is ready before it is needed. */
+    val blackout = SavedSwitch(context, "pathway_blackout", isOnAtFirst = true)
+
     var team: Team
         get() = saved.getString(TEAM, null).let { name -> Team.entries.find { it.name == name } } ?: Team.TagTeam
         set(value) = saved.edit { putString(TEAM, value.name) }

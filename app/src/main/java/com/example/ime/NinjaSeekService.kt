@@ -15,7 +15,9 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.data.Blackout
 import com.example.shieldWith
+import kotlinx.coroutines.launch
 
 /** The Ninja Seek keyboard as Android sees it. It opens whenever a text field is tapped, in any app. */
 class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner, Keyboard.Phone {
@@ -30,6 +32,8 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         savedState.performRestore(null)
         lifecycle.currentState = Lifecycle.State.CREATED
         keyboard = Keyboard(this, lifecycleScope, this)
+        lifecycleScope.launch { ClipboardReaper(this@NinjaSeekService).reap() }
+        lifecycleScope.launch { Blackout(this@NinjaSeekService).keepLog() }
         window.window?.shieldWith(this)
     }
 

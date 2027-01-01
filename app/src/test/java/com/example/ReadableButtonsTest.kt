@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The screen is extra tall so that every button is on it without scrolling. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h3000dp-xhdpi", sdk = [36])
+@Config(qualifiers = "w411dp-h6000dp-xhdpi", sdk = [36])
 class ReadableButtonsTest {
 
   @get:Rule val composeTestRule = createComposeRule()
@@ -71,7 +71,6 @@ class ReadableButtonsTest {
   }
 
   @Test
-  @Config(qualifiers = "w411dp-h6000dp-xhdpi")
   fun `button labels on the keyboard's page stand out`() {
     composeTestRule.setContent { MyApplicationTheme { KeyboardPage(viewModel(), isForAi = false, onClose = {}) } }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.example.PhoneKeyStore
+import com.example.PhoneNetwork
 import com.example.data.SavedSwitch
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
 import com.example.ime.OpenKeyboard.Companion.PLAIN
@@ -27,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import org.robolectric.util.ReflectionHelpers.getField
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xhdpi")
@@ -46,6 +48,7 @@ class DictationTest {
     shadowOf(phone.context).grantPermissions(Manifest.permission.RECORD_AUDIO)
     addSpeechService()
     ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false)
+    PhoneNetwork.connect()
   }
 
   @Test
@@ -248,6 +251,35 @@ class DictationTest {
   }
 
   @Test
+  fun `in a blackout the phone listens by itself`() {
+    ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+    phone.open(PLAIN)
+    phone.tap("Voice typing")
+    assertFalse("used without need", isOnDevice())
+    assertFalse(service.lastRecognizerIntent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+
+    PhoneNetwork.cut()
+    phone.tap("DONE", "Voice typing")
+    assertTrue(isOnDevice())
+    hear("hello")
+
+    assertEquals("hello", phone.text)
+  }
+
+  /** Older phones can't tell whether they understand speech without a network. So they get a try. */
+  @Test
+  fun `in a blackout the speech service is asked to work without a network`() {
+    PhoneNetwork.cut()
+    phone.open(PLAIN)
+    phone.tap("Voice typing")
+    assertTrue(service.lastRecognizerIntent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+
+    fail(SpeechRecognizer.ERROR_NETWORK)
+
+    phone.find(Dictation.BLACKOUT).assertExists()
+  }
+
+  @Test
   fun `a phone without a speech service says so`() {
     shadowOf(phone.context.packageManager).removeService(SERVICE)
     phone.open(PLAIN)
@@ -286,6 +318,10 @@ class DictationTest {
     )
     assertFalse(service.isDestroyed)
   }
+
+  /** Android keeps to itself which kind of speech service this is. */
+  private fun isOnDevice(): Boolean =
+    getField(getField(ShadowSpeechRecognizer.getLatestSpeechRecognizer(), "mDelegate"), "mOnDevice")
 
   private fun hear(words: String) = tell { triggerOnPartialResults(words(words)) }
 

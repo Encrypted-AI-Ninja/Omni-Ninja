@@ -245,6 +245,26 @@ class CompanionViewModel @JvmOverloads constructor(
     val cloudStop: StateFlow<CloudStop?> =
         pathways.cloudStops.stateIn(viewModelScope, SharingStarted.Eagerly, pathways.cloudStop)
 
+    // --- Blackout: what the app does without a network ---
+    private val blackout = Blackout(application)
+    private val survivalLog = SurvivalLog(application)
+
+    /** Null while the phone is still looking. */
+    val survivalEntries: StateFlow<List<SurvivalLog.Entry>?> =
+        survivalLog.all.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    init {
+        viewModelScope.launch { blackout.keepLog() }
+    }
+
+    fun logNote(text: String) {
+        if (text.isNotBlank()) viewModelScope.launch { survivalLog.add(SurvivalLog.Kind.Note, text) }
+    }
+
+    fun clearSurvivalLog() {
+        viewModelScope.launch { survivalLog.clear() }
+    }
+
     private val offlineMode = SavedSwitch.offlineMode(application)
     val offlineSlmActive: StateFlow<Boolean> =
         offlineMode.changes.stateIn(viewModelScope, SharingStarted.Eagerly, offlineMode.isOn)
@@ -386,9 +406,13 @@ Answer in a conversation and match the posture protocol.
 """
             val reply = askNinja(text, companionContext.trim(), talk.toList())
             _isChatLoading.value = false
-            val answer = when (reply) {
-                is BrainReply.Answer -> reply.text
-                is BrainReply.Problem -> reply.message
+            val answer = when {
+                reply is BrainReply.Problem && blackout.isNow -> {
+                    survivalLog.add(SurvivalLog.Kind.Unsent, text)
+                    "${reply.message} There is no network, so I kept your question in the survival log."
+                }
+                reply is BrainReply.Problem -> reply.message
+                else -> (reply as BrainReply.Answer).text
             }
             _chatMessages.update { it + ChatMessage("Ninja", answer) }
             if (reply is BrainReply.Problem) return@launch

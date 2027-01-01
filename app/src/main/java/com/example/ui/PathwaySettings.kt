@@ -30,6 +30,7 @@ import com.example.data.CloudStop
 import com.example.data.Pathways
 import com.example.data.SavedSwitch
 import com.example.data.Team
+import com.example.ime.Dictation
 import com.example.ui.theme.Gold
 import com.example.ui.theme.Mist
 import com.example.ui.theme.SteelEdge
@@ -48,17 +49,32 @@ fun PathwaySettings() {
         Body("How the ninja gets things done. Switch on what suits you and this phone.")
         Gap(18.dp)
         CloudPathway(pathways)
-        Gap(18.dp)
-        CardDivider()
-        Gap(18.dp)
+        NextPathway()
+        SavedSwitchRow(
+            pathways.blackout,
+            "D: Blackout survival",
+            "Without a network, the phone helps itself: it " +
+                (if (remember { Dictation.understandsByItself(context) }) "understands speech on its own" else "tries to understand speech on its own") +
+                ", and questions that can't go out are kept in the survival log. Your macros and copied texts never need a network.",
+            "switch_pathway_blackout",
+        )
+        NextPathway()
         SavedSwitchRow(
             remember { SavedSwitch.privacy(context) },
             "Privacy switch",
             "Hides social security numbers, claim numbers, addresses, mail addresses and keys from the AIs, and puts them back into the " +
-                "answer. It knows them by their form, so read twice before you send something delicate.",
+                "answer. With the Ninja Seek keyboard in use, such texts also leave the phone's clipboard after 45 seconds or when the " +
+                "screen goes off. It knows them by their form, so read twice before you send something delicate.",
             "switch_privacy",
         )
     }
+}
+
+@Composable
+private fun NextPathway() {
+    Gap(18.dp)
+    CardDivider()
+    Gap(18.dp)
 }
 
 @Composable

@@ -41,22 +41,27 @@ class Clips(context: Context) {
 }
 
 /** Every text that is copied in any app. Android reports them only to the keyboard that is in use. */
-fun ClipboardManager.copies(): Flow<String> = callbackFlow {
-    val listener = ClipboardManager.OnPrimaryClipChangedListener { copiedText()?.let(::trySend) }
+fun ClipboardManager.copies(): Flow<String> = onEachCopy { clip()?.takeUnless { it.isMarkedSecret }?.texts()?.firstOrNull() }
+
+/** Emits whenever something else is on the clipboard. */
+internal fun ClipboardManager.changes(): Flow<Unit> = onEachCopy { }
+
+private fun <T : Any> ClipboardManager.onEachCopy(look: () -> T?): Flow<T> = callbackFlow {
+    val listener = ClipboardManager.OnPrimaryClipChangedListener { look()?.let(::trySend) }
     addPrimaryClipChangedListener(listener)
     awaitClose { removePrimaryClipChangedListener(listener) }
 }
 
-private fun ClipboardManager.copiedText(): String? {
-    val clip: ClipData? = try {
-        primaryClip
-    } catch (_: RuntimeException) {
-        null // Too big to be handed over, or the other app is gone.
-    }
-    if (clip == null || clip.itemCount == 0) return null
-    val isSecret = clip.description.extras?.getBoolean(IS_SENSITIVE) ?: false
-    return if (isSecret) null else clip.getItemAt(0).text?.toString()
+internal fun ClipboardManager.clip(): ClipData? = try {
+    primaryClip
+} catch (_: RuntimeException) {
+    null // Too big to be handed over, or the other app is gone.
 }
+
+internal fun ClipData.texts(): List<String> = List(itemCount, ::getItemAt).mapNotNull { it.text?.toString() }
+
+/** Password managers mark what they copy. */
+internal val ClipData.isMarkedSecret get() = description.extras?.getBoolean(IS_SENSITIVE) ?: false
 
 /** [ClipDescription.EXTRA_IS_SENSITIVE], which Android has had a name for only since version 13. */
 private const val IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
