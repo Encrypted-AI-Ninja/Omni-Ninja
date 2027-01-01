@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -38,7 +39,10 @@ data class FlashCard(
     val explanation: String
 )
 
-class CompanionViewModel(application: Application) : AndroidViewModel(application) {
+class CompanionViewModel @JvmOverloads constructor(
+    application: Application,
+    private val requestGemini: suspend (String) -> String = GeminiManager::askNinja
+) : AndroidViewModel(application) {
 
     private val repository: CompanionRepository
     
@@ -213,7 +217,8 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _armorHealth = MutableStateFlow(85) // Repair armor simulation
     val armorHealth: StateFlow<Int> = _armorHealth.asStateFlow()
 
-    private val _offlineSlmActive = MutableStateFlow(false)
+    private val settings = application.getSharedPreferences("companion_settings", Context.MODE_PRIVATE)
+    private val _offlineSlmActive = MutableStateFlow(settings.getBoolean(OFFLINE_MODE_KEY, false))
     val offlineSlmActive: StateFlow<Boolean> = _offlineSlmActive.asStateFlow()
 
     private val _activeQuizCard = MutableStateFlow<FlashCard?>(null)
@@ -247,6 +252,14 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
     }
+
+    /**
+     * Every request to Gemini goes through here. Returns null while offline mode is on. Switching
+     * offline mode on cancels a request that is still running, which also returns null.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun askGemini(prompt: String): String? =
+        _offlineSlmActive.mapLatest { offline -> if (offline) null else requestGemini(prompt) }.first()
 
     // --- Conversational Core + Gemini Call ---
     fun sendMessage(text: String) {
@@ -318,9 +331,15 @@ $communicationStyleGuide
 User's input: "$text"
 Provide your conversational response matching the posture protocol.
 """
-            val responseText = GeminiManager.askNinja(systemContextPrompt)
-            _chatMessages.update { it + ChatMessage("Ninja", responseText) }
+            val startedOffline = _offlineSlmActive.value
+            val responseText = askGemini(systemContextPrompt)
             _isChatLoading.value = false
+            if (responseText == null) {
+                val reply = if (startedOffline) OFFLINE_REPLY else CUT_OFF_REPLY
+                _chatMessages.update { it + ChatMessage("Ninja", reply) }
+                return@launch
+            }
+            _chatMessages.update { it + ChatMessage("Ninja", responseText) }
             
             // Record interaction activity
             repository.insertAction(
@@ -380,7 +399,7 @@ Provide your conversational response matching the posture protocol.
     }
 
     fun simulatePostCallProcessing() {
-        if (!_isCallConsentActive.value) return
+        if (!_isCallConsentActive.value || _offlineSlmActive.value) return
         viewModelScope.launch {
             _isChatLoading.value = true
             val notesStr = _callNotes.value.joinToString("\n")
@@ -396,9 +415,10 @@ Identify:
 
 Present this beautifully, structured in short bullet points. Do not include introductory text.
 """
-            val responseText = GeminiManager.askNinja(prompt)
-            _postCallReport.value = responseText
+            val responseText = askGemini(prompt)
             _isChatLoading.value = false
+            if (responseText == null) return@launch // Keep the call and its notes for later.
+            _postCallReport.value = responseText
             _isCallConsentActive.value = false // Disconnect call
             
             repository.insertAction(
@@ -444,6 +464,7 @@ Present this beautifully, structured in short bullet points. Do not include intr
     }
 
     fun triggerDocumentScan(docName: String) {
+        if (_offlineSlmActive.value) return
         _currentDocumentName.value = docName
         _adminStep.value = 1
         val isSensitive = docName.contains("Aflac", ignoreCase = true) || docName.contains("Claim", ignoreCase = true) || docName.contains("Injury", ignoreCase = true)
@@ -469,9 +490,13 @@ Direct them to the signature line with a fun, high-energy call to action.
 Do not include any introductory or meta text; output only the 3 bullet points and the signature line direction.
 """
             }
-            val response = GeminiManager.askNinja(prompt)
-            _scannedDocSummary.value = response
+            val response = askGemini(prompt)
             _isChatLoading.value = false
+            if (response == null) {
+                closeDocument() // There is no summary to read before signing.
+                return@launch
+            }
+            _scannedDocSummary.value = response
             
             repository.insertAction(
                 CompanionAction(
@@ -512,12 +537,15 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 )
             )
             delay(1500)
-            // Reset
-            _adminStep.value = 0
-            _currentDocumentName.value = null
-            _scannedDocSummary.value = null
-            _isSensitiveDoc.value = false
+            closeDocument()
         }
+    }
+
+    private fun closeDocument() {
+        _adminStep.value = 0
+        _currentDocumentName.value = null
+        _scannedDocSummary.value = null
+        _isSensitiveDoc.value = false
     }
 
     // --- Smartwatch & Sleep Sync (Core Block 3) ---
@@ -826,11 +854,12 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     fun toggleOfflineSlm() {
         val current = _offlineSlmActive.value
         _offlineSlmActive.value = !current
+        settings.edit().putBoolean(OFFLINE_MODE_KEY, !current).apply()
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (!current) "Ronin Offline Mode Active" else "Master Cloud Sync Restored",
-                    description = if (!current) "Severed remote endpoints. Relying on local quantized SLM Gemma 2B for survival logs." else "Cloud sync re-established.",
+                    title = if (!current) "Ronin Offline Mode Active" else "Gemini Connection Restored",
+                    description = if (!current) "Gemini connection cut. Chat, scans and call summaries stay off the cloud." else "Chat, scans and call summaries can use Gemini again.",
                     category = "System",
                     starsGained = 50
                 )
@@ -971,6 +1000,16 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 }
             }
         }
+    }
+
+    private companion object {
+        const val OFFLINE_MODE_KEY = "offline_mode"
+        const val OFFLINE_REPLY =
+            "Offline mode is on, so I did not send that to Gemini and can't answer it. " +
+                "Switch offline mode off in the Tactical tab when you want me back."
+        const val CUT_OFF_REPLY =
+            "Offline mode is on, so I stopped waiting for Gemini. " +
+                "That message may already have reached it."
     }
 }
 

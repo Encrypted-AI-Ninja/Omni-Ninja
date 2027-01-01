@@ -1174,6 +1174,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
     val docSummary by viewModel.scannedDocSummary.collectAsState()
     val adminStep by viewModel.adminStep.collectAsState()
     val isSensitiveDoc by viewModel.isSensitiveDoc.collectAsState()
+    val isOffline by viewModel.offlineSlmActive.collectAsState()
 
     var chatInput by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
@@ -1256,6 +1257,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
 
                         Button(
                             onClick = { viewModel.simulatePostCallProcessing() },
+                            enabled = !isOffline,
                             colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
                             modifier = Modifier
                                 .weight(1.2f)
@@ -1265,6 +1267,9 @@ fun OpsTab(viewModel: CompanionViewModel) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("End & Extract", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                         }
+                    }
+                    if (isOffline) {
+                        OfflineNotice("Offline mode is on. Call summaries need Gemini.")
                     }
 
                     // Display call stream highlights
@@ -1345,6 +1350,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                 ) {
                     Button(
                         onClick = { viewModel.triggerDocumentScan("Aflac Injury Claim Form.pdf") },
+                        enabled = !isOffline,
                         colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
                         modifier = Modifier
                             .weight(1f)
@@ -1355,6 +1361,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
 
                     Button(
                         onClick = { viewModel.triggerDocumentScan("25-Page Lease Agreement.pdf") },
+                        enabled = !isOffline,
                         colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
                         modifier = Modifier
                             .weight(1f)
@@ -1362,6 +1369,9 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     ) {
                         Text("25-Pg Lease PDF", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                     }
+                }
+                if (isOffline) {
+                    OfflineNotice("Offline mode is on. Document scans need Gemini.")
                 }
 
                 if (currentDoc != null) {
@@ -1566,6 +1576,18 @@ fun OpsTab(viewModel: CompanionViewModel) {
             }
         }
     }
+}
+
+/** Says why a button that needs Gemini is greyed out. */
+@Composable
+private fun OfflineNotice(text: String) {
+    Text(
+        text = text,
+        color = WarningOrange,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        modifier = Modifier.padding(top = 8.dp)
+    )
 }
 
 // --- TAB 3: BIOSYNC TAB (Wearable sync, Med logs, Tea ceremony breathing) ---
@@ -2502,7 +2524,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
             }
         }
 
-        // Ronin Offline SLM Fallback
+        // Ronin Offline Mode
         Card(
             colors = CardDefaults.cardColors(containerColor = SlateGrey),
             border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
@@ -2517,7 +2539,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                     fontSize = 13.sp
                 )
                 Text(
-                    "Sever cloud connections and fall back strictly to local SLM models.",
+                    "Stops chat, document scans and call summaries from going to Gemini. The ninja can't answer while this is on.",
                     color = MutedSlate,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp
@@ -2531,14 +2553,14 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                 ) {
                     Column {
                         Text(
-                            text = if (offlineSlm) "OFFLINE: Gemma 2B Active" else "ONLINE: Gemini Cloud",
+                            text = if (offlineSlm) "OFFLINE: Gemini Blocked" else "ONLINE: Gemini Cloud",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = if (offlineSlm) WarningOrange else SuccessGreen,
                             fontSize = 12.sp
                         )
                         Text(
-                            text = if (offlineSlm) "Preventing remote server pings" else "Connected to high-stakes brain",
+                            text = if (offlineSlm) "Nothing is sent to Gemini" else "Connected to high-stakes brain",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             color = MutedSlate
