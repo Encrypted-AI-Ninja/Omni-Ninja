@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What Android 11 and older back up: neither the vault, which only this phone can open, nor the database. -->
+<!-- What Android 11 and older back up: neither the vault and its large files, which only this phone can open, nor the database. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="vault.xml" />
+    <exclude domain="file" path="vault_files/" />
     <exclude domain="database" path="." />
 </full-backup-content>

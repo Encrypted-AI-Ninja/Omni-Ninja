@@ -1865,6 +1865,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
 
         KeyboardCard()
 
+        RadarCard()
+
         PathwaySettings()
 
         MultiBrainKeyCard(viewModel)

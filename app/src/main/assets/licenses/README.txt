@@ -6,3 +6,4 @@ The lip-sync network and its rules, talking-avatar, (c) 2026 InterviewFlowAI: MI
 The mouth shapes of the ready-made lines were found with Rhubarb Lip Sync by Daniel S. Wolf (MIT License) in its WebAssembly port, see rhubarb-lip-sync-wasm.txt
 The human under the ninja's suit, his skin, his eyes and his teeth: MakeHuman, released as CC0 (public domain)
 Fonts: SIL Open Font License, see the files that end in OFL
+The word list by which the organizer knows a seed phrase, BIP-39 by Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe: MIT License, see bip39.txt

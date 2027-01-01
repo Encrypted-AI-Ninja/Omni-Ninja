@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What Android 12 and newer copy. Only this phone can open the vault. The database may move to a new phone, but not into the cloud. -->
+<!-- What Android 12 and newer copy. Only this phone can open the vault and the large files that belong to it. The database may move to a new phone, but not into the cloud. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="vault.xml" />
+        <exclude domain="file" path="vault_files/" />
         <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="vault.xml" />
+        <exclude domain="file" path="vault_files/" />
     </device-transfer>
 </data-extraction-rules>
