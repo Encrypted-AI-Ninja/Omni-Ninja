@@ -75,7 +75,7 @@ private fun LatestDrop(drop: DebugDrop.Drop, canHandOver: Boolean) {
     val context = LocalContext.current
     Label("DROP OF ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(drop.time))}", color = SuccessGreen)
     Gap(5.dp)
-    if (drop.place != null) Body("It lies in ${drop.place}.") else Body("The phone did not let me save it in a folder. You can still share it.", color = WarningOrange)
+    if (drop.place != null) Body("Saved in ${drop.place}.") else Body("The phone did not let me save it in a folder. You can still share it.", color = WarningOrange)
     for (handoff in drop.missed) {
         Gap(5.dp)
         Body("The folder for ${handoff.label} did not take the files. Pick it again, or share them.", color = WarningOrange)
