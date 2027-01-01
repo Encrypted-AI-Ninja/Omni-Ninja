@@ -4,4 +4,8 @@
     <cache-path
         name="debug"
         path="debug_drop/" />
+    <!-- Pictures, files and papers that were just taken: see Catches. -->
+    <cache-path
+        name="catches"
+        path="catches/" />
 </paths>

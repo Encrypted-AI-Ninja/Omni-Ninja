@@ -3,6 +3,7 @@ package com.example.ime
 import android.app.KeyguardManager
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -14,13 +15,25 @@ import androidx.compose.runtime.snapshotFlow
 import com.example.data.Brains
 import com.example.data.LocalBrain
 import com.example.data.LocalModel
+import com.example.data.SavedSwitch
+import com.example.files.OrganizerActivity
+import com.example.grab.CaptureActivity
+import com.example.grab.Catch
+import com.example.grab.Catches
+import com.example.grab.SnipActivity
+import com.example.grab.TextReader
+import com.example.paper.PaperActivity
+import com.example.voice.MemoRecorder
+import com.example.voice.Talker
+import com.example.voice.Voices
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** What takes the place of the keys, or joins them. */
-enum class Panel { None, Clips, AiCore }
+enum class Panel { None, Clips, AiCore, Drawer, Review, Messages, Diagnostics }
 
 /**
  * The keyboard without its looks: which keys are there and what they do. Android's keyboard service opens it on a text
@@ -50,14 +63,19 @@ class Keyboard(
         /** Asks the user whether the app may use it. Only needed once. */
         fun askForMicrophone()
 
+        /** Opens a screen of this app or of another one. The keyboard goes away by itself. */
+        fun start(screen: Intent)
+
         /** Does the work while this app is in front of the one with the text field. Null if the user stops it. */
         suspend fun <T : Any> inFront(work: suspend () -> T): T?
     }
 
     private val savedSettings = SavedKeyboardSettings(context)
+    private val incognito = SavedSwitch.incognito(context)
     private val savedClips = Clips(context)
     private val speller = Speller(context, scope)
     private val lock = context.getSystemService(KeyguardManager::class.java)
+    private val clipboard = context.getSystemService(ClipboardManager::class.java)
 
     var settings by mutableStateOf(savedSettings.now)
         private set
@@ -83,9 +101,22 @@ class Keyboard(
     }
 
     val ai = AiCore(context, scope, brains, local) { settings }
+    val review = Review(scope, brains, local)
+    val replies = Replies(context) { settings }
+    val recorder = MemoRecorder(context, scope)
+    val live = Live(context, scope, recorder)
+    val catches = Catches(context)
+    private val voices = Voices.of(context)
+    private var reading: Job? = null
 
-    /** What the keys type into: the text field, or the prompt of the AI panel. */
-    val target by derivedStateOf { if (panel == Panel.AiCore && ai.state == AiCore.State.Asking) ai.typist else typist }
+    /** What the keys type into: the text field, the prompt of the AI panel, or the answer to a message. */
+    val target by derivedStateOf {
+        when {
+            panel == Panel.AiCore && ai.state == AiCore.State.Asking -> ai.typist
+            panel == Panel.Messages && replies.to != null -> replies.typist
+            else -> typist
+        }
+    }
 
     val dictation = Dictation(context, phone::askForMicrophone) { target }
 
@@ -114,7 +145,33 @@ class Keyboard(
     private var isBack = false
 
     /** Nothing is remembered, suggested or sent: in passwords, in private tabs, on a locked phone, before curious eyes. */
-    private val isDiscreet get() = isStealth || isLocked || typist?.field?.isPrivate == true
+    private val isDiscreet get() = isStealth || isLocked || isIncognito || typist?.field?.isPrivate == true
+
+    /** Whatever app it is: nothing is remembered, learned or sent while this is on. */
+    var isIncognito by mutableStateOf(incognito.isOn)
+        private set
+
+    /** The user looks through the keyboard at what lies behind it. It works as always. */
+    var isXRay by mutableStateOf(false)
+        private set
+
+    /** True if it stays like that without a finger on the button. */
+    var isXRayLocked by mutableStateOf(false)
+        private set
+
+    /** How far the fuse on the space bar has burned down. Null while it is out. */
+    var fuse by mutableStateOf<Float?>(null)
+        private set
+
+    /** Something the user has to know, such as why a button did nothing. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
+    /** What was just taken or picked, and the words that were read from it. */
+    var caught by mutableStateOf(emptyList<Catch>())
+        private set
+    var caughtWords by mutableStateOf<String?>(null)
+        private set
 
     /** The keys and the letters are hard to see while this is on. They still work. */
     var isStealth by mutableStateOf(false)
@@ -142,7 +199,13 @@ class Keyboard(
         scope.launch { savedSettings.changes.collect { settings = it } }
         scope.launch { Macros(context).all.collect { macros = it } }
         scope.launch { savedClips.all.collect { clips = it } }
-        scope.launch { context.getSystemService(ClipboardManager::class.java).copies().collect { keepCopy(it) } }
+        scope.launch { clipboard.copies().collect { keepCopy(it) } }
+        scope.launch { catches.all.collect { caught = it } }
+        scope.launch { catches.words.collect { caughtWords = it } }
+        scope.launch { catches.clean() }
+        scope.launch { incognito.changes.collect { isIncognito = it } }
+        // The phone's own AI works only for the app that is in front. This is how slot 4 gets there.
+        brains.askPhone = { local.ask(it) }
         scope.launch { snapshotFlow { typist?.run { word to isWordFinished } }.collectLatest { checkWord() } }
     }
 
@@ -156,7 +219,7 @@ class Keyboard(
         val last = typist
         last?.leave()
         speller.forget()
-        val next = Typist(connection, info, { settings }, speller)
+        val next = Typist(connection, info, { settings }, speller, remembers = { !isIncognito })
         if (isSameField && last?.shift == Shift.Locked) next.lockShift()
         if (!isSameField || last == null || last.field.wantsNumbers != next.field.wantsNumbers) page = openingPage(next.field)
         if (!isSameField) {
@@ -164,11 +227,15 @@ class Keyboard(
                 panel = Panel.None
                 isBack = false
                 ai.reset()
+                review.reset()
+                replies.reset()
             }
         }
         typist = next
         isLocked = lock.isDeviceLocked
         isOpen = true
+        notice = null
+        live.look()
     }
 
     /** The app says where its cursor is. */
@@ -185,7 +252,14 @@ class Keyboard(
         typist?.leave()
         speller.forget()
         val isAnswered = isBack && ai.state !is AiCore.State.Thinking
-        if (!isAway && !isAnswered) ai.stop()
+        if (!isAway && !isAnswered) {
+            ai.stop()
+            review.stop()
+        }
+        // A keyboard that is gone hears nothing.
+        recorder.stop()
+        if (!isXRayLocked) isXRay = false
+        fuse = null
         logins.clear()
         isOpen = false
     }
@@ -208,6 +282,7 @@ class Keyboard(
         val typist = target ?: return
         dictation.stop()
         isBack = false
+        notice = null
         when (key) {
             is Key.Sign -> {
                 typist.type(key.text)
@@ -247,6 +322,32 @@ class Keyboard(
         return true
     }
 
+    // --- The detonator ---
+
+    override val isArmed get() = settings.detonator
+
+    override fun fuse(burned: Float?) {
+        fuse = burned
+        if (burned != null) phone.feel(Touch.Fuse, settings)
+    }
+
+    /** Blows up what was typed and everything that only lives in memory. What is saved in the vault stays. */
+    override fun detonate() {
+        dictation.stop()
+        reading?.cancel()
+        voices.stop()
+        if (panel != Panel.None) show(Panel.None)
+        typist?.detonate()
+        ai.reset()
+        review.reset()
+        replies.reset()
+        speller.forget()
+        catches.dropAll()
+        clipboard.forgetCopy()
+        hasTypedSign = false
+        phone.feel(Touch.Boom, settings)
+    }
+
     /** For the moment when somebody looks over the user's shoulder. */
     override fun swipeLeft(): Boolean {
         if (!settings.swipePurge) return false
@@ -268,6 +369,158 @@ class Keyboard(
     }
 
     // --- The strip above the keys ---
+
+    /** One of the buttons in the strip or in the drawer. */
+    fun use(tool: Tool) {
+        notice = null
+        when (tool) {
+            Tool.Undo -> undo()
+            Tool.Redo -> redo()
+            Tool.Clipboard -> show(Panel.Clips)
+            Tool.Voice -> startDictation()
+            Tool.Ai -> show(Panel.AiCore)
+            Tool.Review -> show(Panel.Review)
+            Tool.Messages -> show(Panel.Messages)
+            Tool.Diagnostics -> show(Panel.Diagnostics)
+            Tool.XRay -> lockXRay(!isXRayLocked)
+            Tool.ReadAloud -> readAloud()
+            Tool.Recorder -> record()
+            Tool.Incognito -> incognito.isOn = !isIncognito.also { if (!it) forgetNow() }
+            Tool.Vpn -> live.openVpn()
+            Tool.Camera -> go(CaptureActivity.intent(context, CaptureActivity.Source.Camera))
+            Tool.Photos -> go(CaptureActivity.intent(context, CaptureActivity.Source.Photos))
+            Tool.Attach -> go(CaptureActivity.intent(context, CaptureActivity.Source.Files))
+            Tool.Snip -> go(SnipActivity.intent(context, wantsText = false))
+            Tool.GrabText -> go(SnipActivity.intent(context, wantsText = true))
+            Tool.Batch -> go(OrganizerActivity.intent(context, picksNow = true))
+            Tool.Pdf -> savePdf()
+            Tool.Settings -> openSettings()
+            Tool.Keyboards -> chooseKeyboard()
+        }
+    }
+
+    private fun go(screen: Intent) {
+        if (isLocked) {
+            notice = LOCKED
+            return
+        }
+        if (panel == Panel.Drawer) show(Panel.None)
+        phone.start(screen)
+    }
+
+    fun openApp(id: String) {
+        context.packageManager.getLaunchIntentForPackage(id)?.let(::go)
+    }
+
+    fun closeNotice() {
+        notice = null
+    }
+
+    // --- Looking through ---
+
+    fun holdXRay(isHeld: Boolean) {
+        isXRay = isHeld || isXRayLocked
+    }
+
+    fun lockXRay(isLocked: Boolean) {
+        isXRayLocked = isLocked
+        isXRay = isLocked
+    }
+
+    // --- Incognito ---
+
+    /** What the keyboard still has in its head when the shield goes up. */
+    private fun forgetNow() {
+        typist?.forgetHistory()
+        speller.forget()
+        ai.reset()
+        review.reset()
+    }
+
+    // --- Sound ---
+
+    /** Reads the selection or the whole text. The same button stops it. */
+    fun readAloud() {
+        if (live.isReading || reading?.isActive == true) {
+            reading?.cancel()
+            voices.stop()
+            return
+        }
+        val words = typist?.wholeText().orEmpty()
+        when {
+            isLocked -> notice = LOCKED
+            typist?.field?.isPrivate == true -> notice = PRIVATE
+            words.isBlank() -> notice = Review.NOTHING
+            else -> read(words)
+        }
+    }
+
+    fun read(words: String) {
+        reading?.cancel()
+        reading = scope.launch { if (!voices.say(words, Talker.Reader)) notice = NO_VOICE }
+    }
+
+    /** The red button. */
+    fun record() {
+        when {
+            recorder.isOn -> recorder.stop()
+            isLocked -> notice = LOCKED
+            !recorder.mayListen() -> phone.askForMicrophone()
+            else -> {
+                dictation.stop()
+                voices.stop()
+                if (!recorder.start()) notice = BUSY_MICROPHONE
+            }
+        }
+    }
+
+    // --- Pictures, files and paper ---
+
+    /** Puts what was caught into the text field. Where the field doesn't take it, Android's share window opens with the app on top. */
+    fun sendCaught() {
+        val left = caught.filterNot { typist?.attach(it.uri, it.name, it.type) == true }
+        if (left.isNotEmpty() && !Catches.share(context, left, typist?.field?.app?.takeIf { it != context.packageName })) notice = NO_TAKER
+        catches.release()
+    }
+
+    fun shareCaught() {
+        Catches.share(context, caught)
+        catches.release()
+    }
+
+    fun dropCaught() {
+        caught.forEach(catches::drop)
+        catches.dropWords()
+    }
+
+    /** Reads the words in the pictures, on this phone. */
+    fun readCaught() {
+        notice = READING
+        scope.launch {
+            val found = caught.mapNotNull { it.preview(READABLE) }.map { TextReader.of(context).read(it) }
+            notice = if (found.all { it == null }) CANT_READ else if (found.all { it.isNullOrBlank() }) NO_WORDS else null
+            if (found.any { !it.isNullOrBlank() }) {
+                caught.forEach(catches::drop)
+                catches.add(found.filterNot { it.isNullOrBlank() }.joinToString("\n\n"))
+            }
+        }
+    }
+
+    fun insertCaughtWords() {
+        typist?.insert(caughtWords ?: return)
+        catches.dropWords()
+    }
+
+    private fun savePdf() {
+        val pictures = caught.filter { it.isPicture }
+        val words = typist?.wholeText().orEmpty()
+        when {
+            pictures.isNotEmpty() -> go(Intent(context, PaperActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).setType("image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(pictures.map { it.uri })))
+            typist?.field?.isPrivate == true -> notice = PRIVATE
+            words.isBlank() -> notice = Review.NOTHING
+            else -> go(PaperActivity.intent(context, words))
+        }
+    }
 
     fun undo() {
         target?.undo()
@@ -312,6 +565,8 @@ class Keyboard(
         isBack = false
         panel = if (panel == next) Panel.None else next
         if (panel == Panel.AiCore) openAi() else ai.stop()
+        if (panel == Panel.Review) review.open(typist?.wholeText().orEmpty().takeIf { whyNotAsk() == null }.orEmpty(), whyNotAsk()) else review.stop()
+        if (panel != Panel.Messages) replies.reset()
         target?.let { turnTo(openingPage(it.field)) }
     }
 
@@ -323,6 +578,7 @@ class Keyboard(
     private fun whyNotAsk(): String? = when {
         isLocked -> AiCore.LOCKED
         isStealth -> AiCore.HIDDEN
+        isIncognito -> AiCore.INCOGNITO
         typist?.field?.isPrivate == true -> AiCore.PRIVATE
         else -> null
     }
@@ -336,6 +592,13 @@ class Keyboard(
     fun replaceWithAnswer() {
         val answer = ai.state as? AiCore.State.Answer ?: return
         if (typist?.replace(ai.source, answer.text) == true) leaveAi() else ai.noteTextChanged()
+    }
+
+    /** Puts the checked paragraphs in the place of the old ones. */
+    fun replaceWithReview() {
+        if (typist?.replaceWhole(review.source, review.result) != true) return review.noteTextChanged()
+        show(Panel.None)
+        review.reset()
     }
 
     private fun leaveAi() {
@@ -353,7 +616,7 @@ class Keyboard(
 
     /** A text was copied in some app. */
     private suspend fun keepCopy(text: String) {
-        val isSecret = isStealth || lock.isDeviceLocked || isOpen && isDiscreet
+        val isSecret = isStealth || isIncognito || lock.isDeviceLocked || isOpen && isDiscreet
         if (settings.keepsClips && !isSecret) savedClips.add(text)
     }
 
@@ -381,5 +644,17 @@ class Keyboard(
         private const val PAUSE = 600L
 
         private val SIGNS = setOf(Page.Symbols, Page.MoreSymbols)
+
+        /** In pixels: the shorter side of a picture whose words are to be read. */
+        private const val READABLE = 1_100
+
+        const val LOCKED = "Unlock the phone first."
+        const val PRIVATE = "This is a private field. It is not read aloud, printed or sent."
+        private const val NO_VOICE = "This phone has no voice. Android's settings for text-to-speech can install one."
+        private const val BUSY_MICROPHONE = "The microphone is busy. Is another app using it?"
+        private const val NO_TAKER = "No app on this phone takes that."
+        private const val READING = "Reading the words in it..."
+        const val NO_WORDS = "I can't see any words in there."
+        private const val CANT_READ = "Reading pictures does not work on this phone."
     }
 }

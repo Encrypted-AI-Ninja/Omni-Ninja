@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import com.example.data.SecretList
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +57,15 @@ internal fun ClipboardManager.clip(): ClipData? = try {
     primaryClip
 } catch (_: RuntimeException) {
     null // Too big to be handed over, or the other app is gone.
+}
+
+/** Takes the last copy off the clipboard, if it is a text. */
+internal fun ClipboardManager.forgetCopy() {
+    try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clearPrimaryClip() else setPrimaryClip(ClipData.newPlainText("", ""))
+    } catch (_: RuntimeException) {
+        // Some phones refuse.
+    }
 }
 
 internal fun ClipData.texts(): List<String> = List(itemCount, ::getItemAt).mapNotNull { it.text?.toString() }

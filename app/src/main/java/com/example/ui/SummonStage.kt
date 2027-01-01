@@ -53,7 +53,6 @@ import com.example.avatar.Move
 import com.example.avatar.NinjaView
 import com.example.avatar.Shot
 import com.example.avatar.Smoke
-import com.example.data.ninjaMask
 import com.example.ui.theme.Coral
 import com.example.ui.theme.Gold
 import com.example.ui.theme.Night
@@ -68,8 +67,6 @@ fun SummonStage(summon: Summon) {
     val show by summon.show.collectAsState()
     val who = show.who ?: return
     val context = LocalContext.current
-    val mask = remember { ninjaMask(context) }
-    val isMaskUp by mask.changes.collectAsState(mask.isOn)
     val isSpeaking by remember { Speaker.of(context) }.isSpeaking.collectAsState()
     var turn by remember { mutableFloatStateOf(0f) }
     var typed by rememberSaveable { mutableStateOf("") }
@@ -89,9 +86,9 @@ fun SummonStage(summon: Summon) {
         ) {
             NinjaView(
                 shot = if (isSpeaking || show.isThinking) Shot.Half else Shot.Full,
-                isMaskUp = isMaskUp,
                 move = if (show.isThinking) Move.Think else if (isSpeaking) Move.Talk else Move.Idle,
                 mood = show.mood,
+                light = who.light,
                 turn = turn,
                 modifier = Modifier.fillMaxSize().padding(bottom = 150.dp),
             )
@@ -99,7 +96,7 @@ fun SummonStage(summon: Summon) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(14.dp), Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Heading(who.title.uppercase(), Modifier.weight(1f).shrinkToFit())
-                    ForgedButton(if (isMaskUp) "MASK DOWN" else "MASK UP", SmallSteelForge, { mask.isOn = !isMaskUp }, Modifier.testTag("summon_mask"))
+                    MaskLightButton(Modifier)
                     IconButton(summon::dismiss, Modifier.testTag("summon_close")) { Icon(Icons.Filled.Close, "Close", tint = Snow) }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {

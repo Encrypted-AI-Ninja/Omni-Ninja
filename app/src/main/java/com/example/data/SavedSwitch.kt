@@ -37,6 +37,9 @@ class SavedSwitch(context: Context, private val key: String, private val isOnAtF
         /** Screenshots, recordings and the list of recent apps show nothing of the app while this is on. */
         fun screenShield(context: Context) = SavedSwitch(context, "screen_shield")
 
+        /** The keyboard remembers nothing and nobody in the cloud is asked, in any app, while this is on. */
+        fun incognito(context: Context) = SavedSwitch(context, "incognito")
+
         /** Private details are hidden from the AIs in the cloud while this is on. */
         fun privacy(context: Context) = SavedSwitch(context, "privacy_offline")
     }

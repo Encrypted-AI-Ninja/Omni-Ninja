@@ -843,7 +843,6 @@ fun DojoTab(
     onToggleSick: () -> Unit,
     onPlayCinematic: () -> Unit = {}
 ) {
-    val isMaskEquipped by viewModel.isMaskEquipped.collectAsState()
     val isSashEquipped by viewModel.isSashEquipped.collectAsState()
 
     TabPage(
@@ -868,11 +867,11 @@ fun DojoTab(
                     TitlePlate("THE CHRONO-DOJO", arrows = true)
                     Gap(10.dp)
                     val isAway = profile.boundaryUntil > System.currentTimeMillis()
-                    DojoStage(isMaskEquipped, isSick, isAway) { NinjaPortrait(isSashEquipped, isSick, isAway) }
+                    DojoStage(isSick, isAway) { NinjaPortrait(isSashEquipped, isSick, isAway) }
                     Gap(18.dp)
                     Column(Modifier.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Omni Ninja (Age ${profile.age})",
+                            text = "OMNI NINJA",
                             modifier = Modifier.shrinkToFit(),
                             fontFamily = Inconsolata,
                             fontWeight = FontWeight.Bold,
@@ -881,7 +880,7 @@ fun DojoTab(
                         )
                         Gap(8.dp)
                         Text(
-                            text = "Current Outfit: Active Encrypted Gi\n${if (isSashEquipped) "+ Red Sash " else ""}(Mask ${if (isMaskEquipped) "ON" else "OFF"})",
+                            text = "Shinobi rank: Level ${profile.totalStars / 1000 + 1}\nStealth gi${if (isSashEquipped) ", red scarf" else ""}, mask on",
                             fontFamily = Inconsolata,
                             fontWeight = FontWeight.Medium,
                             color = Mist,
@@ -958,7 +957,7 @@ fun DojoTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(13.dp)
                     ) {
-                        ForgedButton(if (isMaskEquipped) "REMOVE MASK" else "EQUIP MASK", SmallSteelForge, { viewModel.toggleMask() }, Modifier.weight(1f))
+                        MaskLightButton(Modifier.weight(1f))
                         ForgedButton(if (isSashEquipped) "REMOVE RED SASH" else "EQUIP RED SASH", CarbonRedForge, { viewModel.toggleSash() }, Modifier.weight(1f))
                     }
                 }

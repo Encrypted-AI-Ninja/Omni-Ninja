@@ -1,434 +1,206 @@
-"""The ninja's head: his face, and around it the hood, the mask with its seam of light, and the steel headband."""
-from multiprocessing import Pool
+"""The ninja's head, drawn like in his cutscene: a narrow face, spiky hair, a steel headband and a mask that never comes off.
+
+His eyes, his brows, the mask and the lights on it are a picture that the app paints anew whenever something in his face moves. This
+script only makes the surface for it. See FacePainter in the app.
+"""
 import numpy as np
-from scipy.spatial import cKDTree
-import looks
-from kit import Part, blur, fill, joined, normals_of, rays, sheet, smooth, triangles, tube, unit
+from kit import Part, blade, joined, sheet, smooth, tube, unit
 
-RACE = {"asian": 0.55, "caucasian": 0.45}
+SKIN, SKIN_DARK, MASK, HAIR = "#e6b48e", "#c98f6c", "#2b2f37", "#1b1e2a"
 
-# The fifteen mouth shapes that Oculus defined, mixed from MakeHuman's muscles.
-VISEMES = {
-    "viseme_sil": {},
-    "viseme_PP": {"mouth-compression": 0.85, "mouth-pursing": 0.10},
-    "viseme_FF": {"mouth-compression": 0.35, "mouth-upward-retraction": 0.30, "mouth-part-later": 0.25, "mouth-open": 0.06},
-    "viseme_TH": {"mouth-open": 0.20, "mouth-part-later": 0.45, "mouth-retraction": 0.10},
-    "viseme_DD": {"mouth-open": 0.16, "mouth-part-later": 0.55, "mouth-retraction": 0.18},
-    "viseme_kk": {"mouth-open": 0.24, "mouth-part-later": 0.50, "mouth-retraction": 0.12},
-    "viseme_CH": {"mouth-open": 0.10, "mouth-protusion": 0.45, "mouth-eversion": 0.60, "mouth-part-later": 0.45},
-    "viseme_SS": {"mouth-open": 0.04, "mouth-retraction": 0.45, "mouth-part-later": 0.75},
-    "viseme_nn": {"mouth-open": 0.14, "mouth-part-later": 0.45, "mouth-retraction": 0.10},
-    "viseme_RR": {"mouth-open": 0.14, "mouth-pursing": 0.45, "mouth-eversion": 0.35, "mouth-part-later": 0.20},
-    "viseme_aa": {"mouth-open": 0.80, "mouth-part-later": 0.25},
-    "viseme_E": {"mouth-open": 0.40, "mouth-retraction": 0.45, "mouth-part-later": 0.40},
-    "viseme_I": {"mouth-open": 0.20, "mouth-retraction": 0.65, "mouth-part-later": 0.50},
-    "viseme_O": {"mouth-open": 0.58, "mouth-pursing": 0.60, "mouth-protusion": 0.25},
-    "viseme_U": {"mouth-open": 0.22, "mouth-pursing": 0.85, "mouth-protusion": 0.50},
-}
-FACES = {
-    "jawOpen": {"mouth-open": 1.0},
-    "mouthSmile": {"mouth-corner-puller": 0.9, "nose-left-elevation": 0.1, "nose-right-elevation": 0.1},
-    "mouthFrown": {"mouth-depression": 0.8},
-    "eyeBlinkLeft": {"eye-left-closure": 1.0},
-    "eyeBlinkRight": {"eye-right-closure": 1.0},
-    "eyeSquint": {"eye-left-slit": 0.7, "eye-right-slit": 0.7},
-    "eyeWide": {"eye-left-opened-up": 0.8, "eye-right-opened-up": 0.8},
-    "browInnerUp": {"eyebrows-left-inner-up": 1.0, "eyebrows-right-inner-up": 1.0},
-    "browUp": {"eyebrows-left-up": 0.9, "eyebrows-right-up": 0.9},
-    "browDown": {"eyebrows-left-down": 0.9, "eyebrows-right-down": 0.9},
-}
-TONGUE = {"viseme_TH": (0, 0.006, 0.016), "viseme_DD": (0, 0.009, 0.004), "viseme_nn": (0, 0.009, 0.004), "viseme_kk": (0, 0.005, -0.006)}
+# What the painted picture covers: from the left to the right, and from the chin up. In metres.
+WIDE, HIGH, LOW = 0.18, 0.21, 1.512
+LIGHTS = 0.14, 0.088, 1.533
 
 
 class Head:
-    def __init__(self, human, rig, matrix):
-        self.h, self.rig, self.matrix = human, rig, matrix
-        self.changes = {name: human.expression(mix, RACE) for name, mix in {**VISEMES, **FACES}.items()}
-        body = human.groups["body"]
-        skull = rig.names.index("head")
-        on_head = matrix[:, skull] > 0.5
-        self.face_tris = np.array([[c[0] for c in t] for t in triangles(body) if all(on_head[c[0]] or matrix[c[0], rig.names.index("neck_01")] > 0.1 for c in t)])
-        v = human.verts
-        self.eye = v[sorted({c[0] for f in human.groups["helper-l-eye"] for c in f})].mean(0)
-        moved = np.linalg.norm(self.changes["viseme_PP"], axis=1) > 0.002
-        lips = np.where(moved & on_head)[0]
-        self.mouth = np.array([0, v[lips, 1].mean(), v[lips, 2].max()])
-        front = np.where(on_head & (np.abs(v[:, 0]) < 0.012) & (v[:, 2] > self.eye[2] - 0.02))[0]
-        front = [i for i in front if i in {c[0] for f in body for c in f}]
-        nose = front[int(np.argmax(v[front, 2]))]
-        self.nose = v[nose]
-        low = [i for i in front if v[i, 1] < self.mouth[1] - 0.02 and v[i, 2] > self.mouth[2] - 0.035]
-        self.chin = v[low[int(np.argmin(v[low, 1]))]]
-        self.top = max(v[i, 1] for f in body for i in (c[0] for c in f))
-        self.middle = np.array([0, self.eye[1] + 0.012, self.eye[2] - 0.075])
-        self.neck = rig.bones["neck_01"]["head"]
-        self.collar = self.neck[1] - 0.015
-        print("eye", self.eye.round(3), "nose", self.nose.round(3), "mouth", self.mouth.round(3), "chin", self.chin.round(3), "top", round(self.top, 3), "middle", self.middle.round(3), "neck", self.neck.round(3))
+    def __init__(self, rig):
+        self.rig = rig
+        self.eye = 1.645
+        self.chin = 1.527
+        self.axis = 0.050
+        # From the crown to the chin: height, half the width, how far the front and the back reach.
+        self.table = np.array([
+            (1.788, 0.000, 0.045, 0.045), (1.784, 0.030, 0.085, 0.005), (1.770, 0.052, 0.112, -0.028), (1.745, 0.069, 0.134, -0.050),
+            (1.715, 0.0755, 0.1450, -0.061), (1.690, 0.0765, 0.1490, -0.063), (1.665, 0.0755, 0.1475, -0.061), (1.645, 0.0740, 0.1455, -0.055),
+            (1.620, 0.0720, 0.1500, -0.045), (1.600, 0.0695, 0.1540, -0.034), (1.580, 0.0645, 0.1535, -0.025), (1.562, 0.0555, 0.1515, -0.018),
+            (1.545, 0.0420, 0.1480, -0.014), (1.534, 0.0290, 0.1435, -0.012), (1.527, 0.0160, 0.1370, -0.010),
+        ])
 
-    # --- The space around the head: an angle around it, and a row from the crown down to the collar ---
+    def surface(self, a, y, lift=0.0):
+        """The place on his head at an angle from the front, and at a height."""
+        a, y = np.broadcast_arrays(np.asarray(a, float), np.asarray(y, float))
+        h, w, f, b = self.table[::-1].T
+        wide, front, back = np.interp(y, h, w) + lift, np.interp(y, h, f) + lift, np.interp(y, h, b) - lift
+        s, c = np.sin(a), np.cos(a)
+        x = wide * np.sign(s) * np.abs(s) ** 0.92
+        # A flat face, and a round back of the head.
+        z = np.where(c > 0, self.axis + (front - self.axis) * np.abs(c) ** 0.82, self.axis + (self.axis - back) * -np.abs(c))
+        # The nose lifts the mask a little.
+        z = z + 0.0095 * np.exp(-((x / 0.011) ** 2)) * np.exp(-(((y - 1.612) / 0.020) ** 2)) * (c > 0)
+        return np.stack([x, y, z], -1)
 
-    def rows(self, n_up, n_down):
-        up = np.linspace(np.pi / 2 - 0.02, 0, n_up, endpoint=False)
-        down = np.linspace(self.middle[1], self.collar, n_down)
-        return up, down
+    def weigh(self, part):
+        """The head moves it, and near the collar the neck does."""
+        t = smooth((part.pos[:, 1] - 1.50) / 0.05)
+        part.weights = np.zeros((len(part.pos), len(self.rig.names)))
+        part.weights[:, self.rig.names.index("head")] = t
+        part.weights[:, self.rig.names.index("neck_01")] = 1 - t
+        return part
 
-    def frame(self, angles, up, down):
-        """Where the rays start, and where they go."""
-        a = angles[:, None]
-        d_up = np.stack([np.sin(a) * np.cos(up), np.broadcast_to(np.sin(up), (len(angles), len(up))), np.cos(a) * np.cos(up)], -1)
-        o_up = np.broadcast_to(self.middle, d_up.shape)
-        d_down = np.broadcast_to(np.stack([np.sin(a), np.zeros_like(a), np.cos(a)], -1), (len(angles), len(down), 3))
-        t = smooth((self.middle[1] - down) / (self.middle[1] - self.collar))
-        o_down = np.zeros((len(angles), len(down), 3))
-        o_down[..., 1] = down
-        o_down[..., 2] = self.middle[2] * (1 - t) + (self.neck[2] + 0.004) * t
-        return np.concatenate([o_up, o_down], 1), np.concatenate([d_up, d_down], 1)
+    def jaw(self, pos):
+        """What opens with his mouth: the lower half of the mask."""
+        t = smooth((1.598 - pos[:, 1]) / 0.05) * smooth((pos[:, 2] - 0.045) / 0.06)
+        return np.stack([pos[:, 0] * 0.04 * t, -0.0095 * t, -0.0025 * t], -1)
 
-    def reach(self, origins, directions, change=None, far=False, wrap=True):
-        v = self.h.verts if change is None else self.h.verts + change
-        tris = self.face_tris
-        if not wrap:  # Only the front of the face.
-            at = self.h.verts[tris].mean(1)
-            tris = tris[(at[:, 2] > self.middle[2]) & (at[:, 1] < self.eye[1] + 0.02)]
-        r = rays(origins.reshape(-1, 3), directions.reshape(-1, 3), v, tris, far=far, limit=0.19).reshape(origins.shape[:2])
-        return fill(r, (wrap, False))
+    @staticmethod
+    def picture_spot(pos, wide=WIDE, high=HIGH, low=LOW):
+        return np.stack([pos[:, 0] / wide + 0.5, 1 - (pos[:, 1] - low) / high], -1)
 
     def face(self):
-        """The skin that shows when the mask is down, with the inside of the mouth."""
-        v = self.h.verts
-        keep = []
-        for f in self.h.groups["body"]:
-            p = v[[c[0] for c in f]].mean(0)
-            side = np.arctan2(abs(p[0]), p[2] - self.middle[2])
-            inner = np.linalg.norm(p - self.mouth * [1, 1, 0] - [0, 0, self.mouth[2] - 0.03]) < 0.05
-            if (side < 1.25 or inner) and self.chin[1] - 0.045 < p[1] < self.eye[1] + 0.055 and p[2] > self.middle[2] - 0.02:
-                keep.append(f)
-        corners = {}
-        tris = []
-        for t in triangles(keep):
-            tris.append([corners.setdefault(c, len(corners)) for c in t])
-        ids = np.array([c[0] for c in corners])
-        uv = self.h.uvs[[c[1] for c in corners]]
-        lo, hi = uv.min(0), uv.max(0)
-        # The inside of the mouth lies elsewhere in the picture. It gets a corner of its own.
-        in_face = (uv[:, 0] > 0.62)
-        lo, hi = uv[in_face].min(0) - 0.004, uv[in_face].max(0) + 0.004
-        self.skin_box = (lo[0], lo[1], hi[0], hi[1])
-        new = (uv - lo) / (hi - lo)
-        new[:, 1] = 1 - new[:, 1]
-        tris = np.array(tris)
-        # Parts that are split between both get the dark red of the mouth.
-        mouth = [not in_face[t].all() for t in tris]
-        skin = self.cut("face", "skin", ids, tris[~np.array(mouth)], new)
-        gums = self.cut("gums", "gums", ids, tris[np.array(mouth)], np.zeros_like(new) + 0.5)
-        return [skin, gums]
-
-    def cut(self, name, material, ids, tris, uv):
-        used, new = np.unique(tris, return_inverse=True)
-        ids = ids[used]
-        part = Part(name, material, self.h.verts[ids], new.reshape(-1, 3), uv[used], self.matrix[ids])
-        part.morphs = self.with_normals(part, {k: c[ids] for k, c in self.changes.items()})
-        return part
-
-    def with_normals(self, part, changes):
-        out = {}
-        for name, change in changes.items():
-            out[name] = change
+        angles = np.linspace(-1.50, 1.50, 37)
+        rows = np.linspace(1.716, 1.530, 27)
+        a, y = np.meshgrid(angles, rows, indexing="ij")
+        front = sheet("face", "face", self.surface(a, y), np.zeros((*a.shape, 2)), flip=True)
+        # Under the chin.
+        u = np.linspace(0, 1, 4)
+        rim = self.surface(angles, np.full(37, 1.530))
+        throat = np.stack([np.sin(angles) * 0.040, np.full(37, 1.546), 0.030 + np.cos(angles) * 0.038], -1)
+        under = rim[:, None] * (1 - u[None, :, None]) + throat[:, None] * u[None, :, None]
+        under[..., 1] -= 0.003 * np.sin(u * np.pi)
+        below = sheet("below", "toon", under, np.zeros((37, 4, 2)), flip=True).look(MASK, ink=0.0014)
+        back_a = np.linspace(1.50, 2 * np.pi - 1.50, 17)
+        a, y = np.meshgrid(back_a, np.linspace(1.716, 1.530, 11), indexing="ij")
+        back = sheet("back", "toon", self.surface(a, y), np.zeros((*a.shape, 2)), flip=True).look(MASK, ink=0)
+        skin = (back.pos[:, 1] > 1.622) & (back.pos[:, 2] > 0.01)
+        back.spots(skin, SKIN)
+        out = [front, below, back]
+        for part in out:
+            part.ink = 0.0014
+            part.morphs = {"jawOpen": self.jaw(part.pos)}
+            self.weigh(part)
+        front.uv = self.picture_spot(front.pos)
+        front.has_hem = back.has_hem = False
         return out
 
-    def worn(self, name, kind, item, material, change=None):
-        thing = self.h.worn(kind, item)
-        rest = self.h.wear(thing, self.h.raw)
-        corners, tris = {}, []
-        for t in triangles(thing["faces"]):
-            tris.append([corners.setdefault(c, len(corners)) for c in t])
-        ids = np.array([c[0] for c in corners])
-        uv = thing["uvs"][[c[1] for c in corners]] * [1, -1] + [0, 1]
-        part = Part(name, material, rest[ids], tris, uv)
-        for k, c in self.changes.items():
-            moved = self.h.wear(thing, self.h.raw + c * 10) - rest
-            if change and k in change:
-                moved = moved + change[k](rest)
-            part.morphs[k] = moved[ids]
-        part.bound_to(self.rig, "head")
-        return part
+    def lights(self):
+        """Lies in front of the mask. The app paints the glowing mouth on it."""
+        angles = np.linspace(-0.98, 0.98, 27)
+        a, y = np.meshgrid(angles, np.linspace(1.617, 1.537, 18), indexing="ij")
+        part = sheet("led", "led", self.surface(a, y, 0.0012), np.zeros((*a.shape, 2)), flip=True)
+        part.morphs = {"jawOpen": self.jaw(part.pos)}
+        part.uv = self.picture_spot(part.pos, *LIGHTS)
+        part.ink = 0
+        return [self.weigh(part)]
 
-    def eyes(self):
-        """Two balls, each on a bone of its own, so that he can look around."""
+    def ears(self):
         out = []
-        both = self.worn("eyes", "eyes", "high-poly", "eye")
-        both.morphs = {}
-        # The clear shell in front of the iris has no picture of its own.
-        shown = ~((both.uv[both.tris][:, :, 0] > 0.86) & (both.uv[both.tris][:, :, 1] > 0.86)).all(1)
-        both.tris = both.tris[shown]
-        for side, bone in ((1, "eye_l"), (-1, "eye_r")):
-            tris = both.tris[(both.pos[both.tris][:, :, 0] * side > 0).all(1)]
-            used, new = np.unique(tris, return_inverse=True)
-            out.append(Part(bone, "eye", both.pos[used], new.reshape(-1, 3), both.uv[used]).bound_to(self.rig, bone))
+        for s in (1, -1):
+            u, v = np.linspace(0, 2 * np.pi, 18, endpoint=False), np.linspace(0.02, 1, 6)
+            gu, gv = np.meshgrid(u, v, indexing="ij")
+            high, deep = 0.0265 * (1 - 0.18 * np.sin(gu)), 0.0135
+            bowl = 0.0065 * smooth(gv / 0.5) - 0.0055 * smooth((gv - 0.55) / 0.45)
+            grid = np.stack([s * (0.0735 + 0.0085 * (1 - np.cos(gu)) * gv + bowl), 1.632 + np.sin(gu) * gv * high, 0.040 - np.cos(gu) * gv * deep], -1)
+            part = sheet("ear", "toon", grid, np.zeros((19, 6, 2)), closed=True, flip=s > 0).look(SKIN, ink=0.0013)
+            inner = np.tile(v, 19)[part.grid_index] < 0.62
+            out.append(part.spots(inner, SKIN_DARK).bound_to(self.rig, "head"))
         return out
 
-    def mouth_parts(self):
-        def forward(by):
-            return lambda rest: np.outer(smooth((rest[:, 2] - rest[:, 2].min()) / np.ptp(rest[:, 2])), by)
+    # --- Hair ---
 
-        teeth = self.worn("teeth", "teeth", "teeth_shape01", "teeth")
-        tongue = self.worn("tongue", "tongue", "tongue01", "tongue", {k: forward(v) for k, v in TONGUE.items()})
-        return [teeth, tongue]
+    def outward(self, line):
+        return line - np.array([0, 1.665, 0.045])
+
+    def lock(self, p0, middle, p2, width, thick=0.5):
+        """A lock that passes through its middle point on the way to the tip."""
+        p0, middle, p2 = (np.asarray(p, float) for p in (p0, middle, p2))
+        part = blade("lock", (p0, 2 * middle - (p0 + p2) / 2, p2), width, thick, self.outward, sides=10)
+        return part.look(HAIR, 0.5, 0.0013).bound_to(self.rig, "head")
 
     def hair(self):
-        return [self.worn("brows", "eyebrows", "eyebrow012", "brows"), self.worn("lashes", "eyelashes", "eyelashes02", "lashes")]
+        """Jet-black spikes in layers, over a cap that hides the skull."""
+        angles = np.linspace(-np.pi, np.pi, 41)
+        t = np.linspace(0, 1, 9)
+        edge = np.interp(np.abs(angles), [0, 0.9, 1.35, 1.8, np.pi], [1.722, 1.712, 1.690, 1.615, 1.560])
+        grid = self.surface(angles[:, None], 1.7875 + (edge[:, None] - 1.7875) * t[None], 0.006)
+        out = [sheet("cap", "toon", grid, np.zeros((41, 9, 2)), flip=True).look(HAIR, 0.5, 0.0013).bound_to(self.rig, "head")]
+        # Back to front, as they lie on top of each other. First those that stand off: where each of them ends.
+        middle = np.array([0, 1.700, 0.028])
+        tips = [
+            (0.000, 1.838, -0.020), (0.046, 1.836, 0.030), (0.088, 1.822, 0.034), (0.122, 1.790, 0.036), (0.056, 1.838, -0.044), (0.106, 1.806, -0.032),
+            (0.000, 1.826, -0.086), (0.060, 1.808, -0.096), (0.112, 1.762, -0.060), (0.000, 1.780, -0.136), (0.056, 1.756, -0.130), (0.100, 1.716, -0.094),
+            (-0.004, 1.716, -0.150), (0.052, 1.690, -0.140), (0.094, 1.660, -0.098), (0.002, 1.650, -0.142), (0.046, 1.620, -0.126), (0.080, 1.600, -0.092),
+            (0.000, 1.580, -0.118), (0.036, 1.556, -0.098), (0.066, 1.552, -0.068),
+        ]
+        for i, (x, y, z) in enumerate(tips):
+            for side in (1, -1) if abs(x) > 0.02 else (1,):
+                # Not quite the same on both sides.
+                tip = np.array([side * x, y + (0.008 if (i + side) % 2 else -0.006), z + (0.005 if i % 3 == 0 and side > 0 else 0)])
+                way = tip - middle
+                root = middle + unit(way + np.array([-side * 0.020, 0.040, 0.060])) * np.array([0.066, 0.076, 0.080])
+                bend = (root + tip) / 2 + unit(way) * 0.006 + np.array([0, 0.008, 0])
+                out.append(self.lock(root, bend, tip, 0.036 if y > 1.66 else 0.027, 0.75))
+        on = lambda side, a, y, lift: self.surface(side * a, y, lift)
+        for side in (1, -1):
+            odd = 1.0 if side > 0 else 0.0
+            for r, m, e, w, thick in (
+                # Pointing away at the sides.
+                ((1.9, 1.750, 0.0), (2.20, 1.690, 0.030), (2.15, 1.580 + 0.010 * odd, 0.052), 0.030, 1.0),
+                ((1.55, 1.765, 0.0), (1.85, 1.712, 0.034), (1.80, 1.606 - 0.008 * odd, 0.064), 0.032, 1.1),
+                ((1.20, 1.770, 0.0), (1.50, 1.728, 0.036), (1.46, 1.650 + 0.012 * odd, 0.068), 0.030, 1.1),
+                # In front of the ears.
+                ((1.05, 1.765, 0.002), (1.20, 1.705, 0.022), (1.16, 1.590 - 0.010 * odd, 0.016), 0.019, 0.7),
+                # The fringe: it parts in the middle and falls over the headband.
+                ((0.40, 1.784, 0.0), (1.10, 1.746, 0.032), (1.02, 1.612 + 0.010 * odd, 0.024), 0.024, 0.55),
+                ((0.12, 1.786, 0.0), (0.80, 1.754, 0.030), (0.72, 1.642 - 0.006 * odd, 0.020), 0.0205, 0.5),
+                ((0.05, 1.785, 0.0), (0.52, 1.764, 0.026), (0.46 + 0.03 * odd, 1.662 + 0.008 * odd, 0.017), 0.0175, 0.45),
+                ((0.01, 1.783, 0.0), (0.27, 1.764, 0.023), (0.30 - 0.05 * odd, 1.694 - 0.008 * odd, 0.016), 0.0135, 0.45),
+            ):
+                out.append(self.lock(on(side, *r), on(side, *m), on(side, *e), w, thick))
+        return out
 
-    # --- Cloth ---
+    # --- The headband ---
 
-    def hood(self):
-        nu = 88
-        angles = np.linspace(0, 2 * np.pi, nu, endpoint=False)
-        up, down = self.rows(18, 26)
-        o, d = self.frame(angles, up, down)
-        hit = self.reach(o, d)
-        r = blur(hit, (2.2, 1.6), (True, False))
-        # The corner of the jaw stands out, but the ears do not.
-        before_ear = smooth((1.25 - np.minimum(angles, 2 * np.pi - angles)) / 0.25)[:, None]
-        r = r + before_ear * np.maximum(0, blur(hit, (0.8, 0.8), (True, False)) - r)
-        # All rows meet at the crown.
-        r[:, :6] = r[:, :6] * smooth(np.arange(6) / 5) + r[:, 6].mean() * (1 - smooth(np.arange(6) / 5))
-        row_y = np.concatenate([self.middle[1] + np.sin(up) * 0.1, down])
-        a = np.minimum(angles, 2 * np.pi - angles)
-        back = smooth((a - 1.9) / 1.2)
-        low = smooth((self.eye[1] - 0.02 - row_y) / 0.09)
-        # Loose at the back and at the neck, with folds that fall down.
-        loose = 0.011 + (0.008 * np.outer(back, np.ones(len(row_y))) + 0.005 * np.outer(np.ones(nu), low)) * smooth(np.arange(len(row_y)) / 9)
-        folds = 0.0028 * np.sin(angles[:, None] * 7 + row_y[None] * 60) * low[None] + 0.0018 * np.sin(angles[:, None] * 13 - row_y[None] * 95) * low[None] * back[:, None]
-        # The side lies flat where the ears are.
-        grid = o + d * (r + loose + folds)[..., None]
-        self.hood_reach, self.hood_angles, self.hood_rows = r + loose, angles, row_y
-        brow, chin = self.eye[1] + 0.022, self.chin[1] - 0.012
-        y = grid[..., 1]
-        half = 0.80 - 0.10 * smooth((self.mouth[1] - y) / 0.05)
-        hole = (a[:, None] < half) & (y < brow) & (y > chin)
-        nxt = np.roll(np.arange(nu), -1)
-        keep = ~(hole[:, :-1] & hole[nxt][:, :-1] & hole[:, 1:] & hole[nxt][:, 1:])
-        uv = np.stack(np.broadcast_arrays((np.arange(nu + 1) / nu * 9)[:, None], np.concatenate([self.middle[1] + up * 0.1, down])[None] * 14), -1)
-        cloth = sheet("hood", "cloth", grid, uv, closed=True, keep=keep)
-        cloth.bound_by(self.tree(), self.matrix)
-        # A rolled edge around the face.
-        ring = self.edge(grid, keep)
-        hem = tube("hem", "cloth", ring, 0.0042, 8, 14, side_hint=np.tile([0.0, 0.2, 1.0], (len(ring), 1)))
-        hem.bound_to(self.rig, "head")
-        return [cloth, hem]
-
-    def edge(self, grid, keep):
-        """The line around the opening, smoothed and closed."""
-        nu = grid.shape[0]
-        gone = np.argwhere(~keep)
-        columns = sorted(set(gone[:, 0]), key=lambda i: (i + nu // 2) % nu)
-        top = [grid[i, gone[gone[:, 0] == i, 1].min()] for i in columns] + [grid[(columns[-1] + 1) % nu, gone[gone[:, 0] == columns[-1], 1].min()]]
-        low = [grid[i, gone[gone[:, 0] == i, 1].max() + 1] for i in columns] + [grid[(columns[-1] + 1) % nu, gone[gone[:, 0] == columns[-1], 1].max() + 1]]
-        right = (columns[-1] + 1) % nu
-        left = columns[0]
-        rs = gone[gone[:, 0] == columns[-1], 1]
-        ls = gone[gone[:, 0] == columns[0], 1]
-        line = top + [grid[right, j] for j in range(rs.min() + 1, rs.max() + 1)] + low[::-1] + [grid[left, j] for j in range(ls.max(), ls.min(), -1)]
-        line = np.array(line)
-        line = np.concatenate([line, line[:1]])
-        for _ in range(3):
-            line[1:-1] = (line[:-2] + 2 * line[1:-1] + line[2:]) / 4
-            line[0] = line[-1] = (line[-2] + 2 * line[0] + line[1]) / 4
-        return line
-
-    def tree(self):
-        if not hasattr(self, "_tree"):
-            self.ids = np.array(sorted({c[0] for f in self.h.groups["body"] for c in f}))
-            self._tree = cKDTree(self.h.verts[self.ids])
-            self.near = self.matrix[self.ids]
-        return self._tree
-
-    def mask_surface(self):
-        """Cloth stretched over nose and mouth, for the face at rest and for each of its shapes."""
-        nu, nv = 69, 34
-        angles = np.linspace(-1.30, 1.30, nu)
-        top, low = self.nose[1] + 0.017, self.chin[1] - 0.030
-        ys = np.linspace(top, low, nv)
-        a = angles[:, None]
-        # High on the nose, lower below the eyes, and up again to the sides.
-        t = np.linspace(0, 1, nv)[None]
-        dip = 0.014 * np.exp(-(((np.abs(a) - 0.50) / 0.24) ** 2)) - 0.006 * np.exp(-((a / 0.13) ** 2))
-        y = (top - dip) * (1 - t) + low * t
-        d = np.broadcast_to(np.stack([np.sin(a), np.zeros_like(a), np.cos(a)], -1), (nu, nv, 3))
-        o = np.zeros((nu, nv, 3))
-        o[..., 1] = y
-        o[..., 2] = self.middle[2] - 0.004 * 0
-        shapes = {}
-        names = ["rest"] + [n for n in self.changes if not n.startswith(("eye", "brow"))]
-        with Pool(3) as pool:
-            hits = pool.starmap(self.reach, [(o, d, self.changes.get(n), True, False) for n in names])
-        for name, r in zip(names, hits):
-            tight = blur(r, (2.0, 1.7), (False, False))
-            # Cloth bridges what is hollow and lies on what stands out.
-            shapes[name] = np.maximum(np.maximum(tight, blur(r, (0.8, 0.8), (False, False)) - 0.0004), r - 0.0022) + 0.0046
-        return angles, y, o, d, shapes
-
-    def mask(self):
-        angles, y, o, d, shapes = self.mask_surface()
-        nu, nv = y.shape
-        grid = o + d * shapes["rest"][..., None]
-        uv = np.stack([np.broadcast_to(angles[:, None] * 0.085 * 14, y.shape), y * 14], -1)
-        part = sheet("mask", "cloth", grid, uv)
-        part.bound_by(self.tree(), self.near)
-        deltas = {k: d * (s - shapes["rest"])[..., None] for k, s in shapes.items() if k != "rest"}
-        part.morphs = {k: v.reshape(-1, 3)[part.grid_index] for k, v in deltas.items()}
-
-        def on(line_a, line_y, lift):
-            """Places on the mask, and how they move with the face."""
-            from scipy.interpolate import RegularGridInterpolator as Field
-            tops, lows = y[:, 0], y[:, -1]
-            i = np.interp(line_a, angles, np.arange(nu))
-            j = (np.interp(line_a, angles, tops) - line_y) / (np.interp(line_a, angles, tops) - np.interp(line_a, angles, lows)) * (nv - 1)
-            spots = np.stack([i, np.clip(j, 0, nv - 1)], -1)
-            take = lambda f: Field((np.arange(nu), np.arange(nv)), f)(spots)
-            place = take(grid) + take(d) * lift
-            return place, {k: take(v) for k, v in deltas.items()}
-
-        def cord(name, material, a, yy, radius, lift, flat=1.0, sides=6):
-            line, moves = on(a, yy, lift)
-            part = tube(name, material, line, radius, sides, 30, flat)
-            n = len(line)
-            ring = part.grid_index % n
-            part.morphs = {k: v[ring] for k, v in moves.items()}
-            part.bound_by(self.tree(), self.near)
-            return part
-
-        m, c = self.mouth[1], self.chin[1]
-        # The seam of light: a line across the mouth, sewn with short stitches, and a line along each jaw.
-        s = np.linspace(-1, 1, 60)
-        level = lambda a: m + 0.0015 - 0.006 * (a / 0.42) ** 2
-        seams = [cord("seam", "neon", s * 0.42, level(s * 0.42), 0.00085, 0.0012)]
-        for k in np.linspace(-0.36, 0.36, 11):
-            t = np.linspace(-1, 1, 6)
-            seams.append(cord("seam", "neon", k + t * 0.010, level(k) + t * 0.0055 * (1 - 0.3 * abs(k) / 0.36), 0.00095, 0.0016))
-        for side in (-1, 1):
-            t = np.linspace(0, 1, 40)
-            seams.append(cord("jaw", "neon", side * (0.47 + 0.75 * t), m - 0.0045 + 0.012 * t ** 2, 0.0010, 0.0016))
-        # Plates of carbon: one on the chin that goes along with the jaw, and one on each cheek.
-        plates = [self.plate(on, a0, a1, y0, y1, lift, cut) for a0, a1, y0, y1, lift, cut in (
-            (-0.36, 0.36, m - 0.0135, c - 0.006, 0.0042, 0.35),
-            (0.44, 1.18, m - 0.0105, m - 0.040, 0.0046, 0.25),
-            (-1.18, -0.44, m - 0.0105, m - 0.040, 0.0046, 0.25),
-            (0.50, 1.18, m + 0.026, m + 0.0015, 0.0040, 0.30),
-            (-1.18, -0.50, m + 0.026, m + 0.0015, 0.0040, 0.30),
-        )]
-        hem_line = grid[:, 0] + d[:, 0] * 0.0008
-        hem = tube("mask_hem", "cloth", hem_line, 0.0021, 6, 30)
-        hem.morphs = {k: v[:, 0][hem.grid_index % nu] for k, v in deltas.items()}
-        hem.bound_by(self.tree(), self.near)
-        return [part, hem] + plates, seams
-
-    def plate(self, on, a0, a1, y0, y1, thick, cut):
-        """A plate that lies on the mask, with corners cut off and an edge that slopes."""
-        e = 0.045
-        s = np.concatenate([[0, e * 0.45, e], np.linspace(e, 1 - e, 20)[1:-1], [1 - e, 1 - e * 0.45, 1]])
-        gu, gv = np.meshgrid(s, s, indexing="ij")
-        # Towards the corners the rows get shorter.
-        pinch = cut * 0.22 * np.clip((np.abs(gv - 0.5) - 0.28) / 0.22, 0, 1)
-        a = a0 + (a1 - a0) * (gu * (1 - 2 * pinch) + pinch)
-        yy = y0 + (y1 - y0) * gv
-        edge = np.minimum(np.minimum(gu, 1 - gu) * 1.0, np.minimum(gv, 1 - gv) * 0.6)
-        lift = -0.001 + (thick + 0.001) * smooth(edge / (e * 0.62))
-        # A ridge along the middle.
-        lift = lift + 0.0011 * smooth(1 - np.abs(gv - 0.45) / 0.10) * smooth(edge / (e * 2))
-        place, moves = on(a.ravel(), yy.ravel(), 0)
-        out = unit((place - np.array([0, 0, 0]) - np.stack([np.zeros(a.size), place[:, 1], np.full(a.size, self.middle[2])], -1)))
-        grid = (place + out * lift.ravel()[:, None]).reshape(*a.shape, 3)
-        uv = np.stack([a * 0.085, yy], -1) * 9
-        part = sheet("plate", "carbon", grid, uv, flip=(y1 - y0) * (a1 - a0) > 0)
-        part.morphs = {k: v[part.grid_index] for k, v in moves.items()}
-        part.bound_by(self.tree(), self.near)
-        return part
+    def band_at(self, a, v, lift):
+        """A place on the headband: v from -1 at its lower edge to 1."""
+        tilt = 0.010 * (1 - np.cos(a)) * 0.5
+        return self.surface(a, 1.6915 + 0.0215 * np.asarray(v) - tilt, lift)
 
     def headband(self):
-        nu, nv = 120, 9
-        angles = np.linspace(0, 2 * np.pi, nu, endpoint=False)
-        from scipy.interpolate import RegularGridInterpolator as Field
-        # Around the forehead and a little lower at the back.
-        v = np.linspace(0, 1, nv)
-        high = self.eye[1] + 0.064
-        y = (high - 0.043 * v)[None] - 0.022 * (0.5 - 0.5 * np.cos(angles))[:, None]
-        up, down = self.rows(18, 26)
-        o, d = self.frame(angles, up, down)
-        r = np.stack([np.interp(angles, np.append(self.hood_angles, 2 * np.pi), np.append(c, c[0])) for c in self.hood_reach.T], 1)
-        near = o + d * r[..., None]
-        place = np.zeros((nu, nv, 3))
-        for i in range(nu):
-            # Where the hood is this high at this angle.
-            ys, zs = near[i, :, 1], np.linalg.norm(near[i, :, [0, 2]].T - self.middle[[0, 2]], axis=1)
-            order = np.argsort(ys)
-            out = np.interp(y[i], ys[order], zs[order])
-            place[i] = np.stack([np.sin(angles[i]) * out, y[i], self.middle[2] + np.cos(angles[i]) * out], -1)
-        normal = unit(np.stack([np.sin(angles), np.full(nu, 0.25), np.cos(angles)], -1))[:, None]
-        lift = 0.0030 * smooth(np.minimum(v, 1 - v) / 0.10) + 0.0004
-        wrinkle = 0.0009 * np.sin(angles * 5)[:, None] * np.sin(v * np.pi)[None]
-        grid = place + normal * (lift[None] + wrinkle)[..., None]
-        uv = np.stack(np.broadcast_arrays((np.arange(nu + 1) / nu * 9)[:, None], y[:1] * 14), -1)
-        band = sheet("band", "cloth", grid, uv, closed=True).bound_to(self.rig, "head")
-
-        # The plate in front, bent like the forehead, and on it the star.
-        pu, pv = 73, 35
-        e = 0.05
-        s = np.concatenate([[0, e * 0.35, e * 0.7], np.linspace(e, 1 - e, pu - 6), [1 - e * 0.7, 1 - e * 0.35, 1]])
-        w = np.concatenate([[0, e * 0.8, e * 1.6], np.linspace(e * 2.2, 1 - e * 2.2, pv - 6), [1 - e * 1.6, 1 - e * 0.8, 1]])
-        gu, gv = np.meshgrid(s, w, indexing="ij")
-        half = 0.60
-        a = -half + 2 * half * gu
-        vv = -0.02 + 1.04 * gv
-        ring = np.concatenate([place, place[:1]])
-        take = Field((np.arange(nu + 1), v), ring, bounds_error=False, fill_value=None)
-        spots = np.stack([(a % (2 * np.pi)) / (2 * np.pi) * nu, vv], -1)
-        base = take(spots)
-        out = unit(np.stack([np.sin(a), np.full_like(a, 0.22), np.cos(a)], -1))
-        x = (gu - 0.5) * 2 * half * 0.098
-        z = (0.5 - gv) * 0.045
-        corner = np.minimum(np.minimum(gu, 1 - gu) * 0.1176, np.minimum(gv, 1 - gv) * 0.045)
-        round_ = np.hypot(np.maximum(0, np.abs(x) - 0.0588 + 0.009), np.maximum(0, np.abs(z) - 0.0225 + 0.009))
-        slope = smooth(np.minimum(corner, 0.009 - round_ + 0.0005) / 0.0022)
-        plate = sheet("band_plate", "steel", base + out * (0.0012 + 0.0042 * slope)[..., None], np.stack([x, z], -1) * 7, flip=False).bound_to(self.rig, "head")
-        star = self.star_on(take, nu, half)
+        nu = 72
+        angles = np.linspace(-np.pi, np.pi, nu + 1)
+        v = np.array([-1, -0.86, 0, 0.86, 1])
+        lift = np.array([0.0015, 0.0042, 0.0046, 0.0042, 0.0015])
+        cloth = sheet("band", "toon", self.band_at(angles[:, None], v[None], lift[None]), np.zeros((nu + 1, 5, 2)), flip=True).look("#1d2027", ink=0.0013)
+        half = 0.74
+        pu = np.concatenate([[-1, -0.985, -0.96], np.linspace(-0.93, 0.93, 40), [0.96, 0.985, 1]])
+        pv = np.array([-1, -0.93, -0.86, -0.4, 0, 0.4, 0.86, 0.93, 1]) * 0.93
+        high = np.minimum(smooth((1 - np.abs(pu)) / 0.05)[:, None], smooth((0.93 - np.abs(pv)) / 0.12)[None])
+        grid = self.band_at(pu[:, None] * half, pv[None], 0.0045 + 0.0035 * high)
+        plate = sheet("plate", "toon", grid, np.zeros((len(pu), 9, 2)), flip=True).look("#8f99a3", 1.0, 0.0014)
+        gu = np.repeat(pu, 9)[plate.grid_index]
+        gv = np.tile(pv, len(pu))[plate.grid_index]
+        # A slanting strip of light, as an artist paints steel.
+        slant = gu * 1.0 + gv * 0.10
+        plate.spots((slant > -0.72) & (slant < -0.44), "#d5dde3")
+        plate.spots((slant > 0.52) & (slant < 0.60), "#b9c3cb")
+        plate.spots(gv < -0.84, "#5d6670")
+        # The star: four points and a hole.
+        n = 65
+        turn = np.linspace(0, 2 * np.pi, n)
+        quarter = np.abs(((turn + np.pi / 4) % (np.pi / 2)) - np.pi / 4)
+        reach = np.minimum(0.20 / (np.sin(quarter) + 0.205 * np.cos(quarter)), 0.96)
+        rings = np.linspace(0, 1, 5)
+        r = (0.16 + (reach[:, None] - 0.16) * rings[None]) * 0.0175
+        x, z = np.sin(turn)[:, None] * r, np.cos(turn)[:, None] * r
+        star = sheet("star", "toon", self.band_at(x / 0.0905, z / 0.0215, 0.0093), np.zeros((n, 5, 2)), flip=True).look("#343a43", 0.0, 0)
         rivets = []
-        for px in (-0.050, 0.050):
-            for pz in (-0.014, 0.014):
-                rivets.append(self.dome(take, nu, px, pz))
-        return [band], [plate, star] + rivets
+        for px in (-0.62, 0.62):
+            for pz in (-0.45, 0.45):
+                w = np.linspace(0, 2 * np.pi, 11)
+                rr = np.array([0.0, 1.0]) * 0.0020
+                rivets.append(sheet("rivet", "toon", self.band_at(px + np.sin(w)[:, None] * rr / 0.09, pz + np.cos(w)[:, None] * rr / 0.0215, 0.0095), np.zeros((11, 2, 2)), flip=True).look("#4a525c", 0, 0))
+        return [p.bound_to(self.rig, "head") for p in [cloth, plate, star] + rivets]
 
-    def on_band(self, take, nu, x, z, lift):
-        a = x / 0.098
-        spot = take(np.stack([(a % (2 * np.pi)) / (2 * np.pi) * nu, 0.5 - z / 0.045 * (1 / 1.04)], -1))
-        return spot + unit(np.stack([np.sin(a), np.full_like(a, 0.22), np.cos(a)], -1)) * np.asarray(lift)[..., None]
-
-    def star_on(self, take, nu, half):
-        """The throwing star stands out of the plate: four points with a ridge, and a hole in the middle."""
-        size = 0.0195
-        rim, inner, rows = [], [], 24
-        for k in range(4):
-            for t, r in ((0.0, 0.94), (0.5, 0.235)):
-                for s in np.linspace(0, 1, 6, endpoint=False):
-                    pass
-        angles = np.linspace(0, 2 * np.pi, 97)[:-1]
-        quarter = np.abs(((angles + np.pi / 4) % (np.pi / 2)) - np.pi / 4)
-        # From the tip, where the angle is zero, to the notch between two points.
-        r_out = 0.215 / (np.sin(quarter) + 0.229 * np.cos(quarter)) * 1.0
-        r_out = np.minimum(r_out, 0.94)
-        r_hole = np.full_like(angles, 0.15)
-        levels = [(1.0, 0.0), (0.90, 0.55), (0.55, 1.0), (0.12, 0.72), (0.0, 0.0)]
-        grid = np.zeros((96, len(levels), 3))
-        for j, (f, high) in enumerate(levels):
-            r = r_hole + (r_out - r_hole) * f
-            ridge = 1 - 0.55 * smooth(quarter / 0.5) if 0 < j < 3 else 1
-            grid[:, j] = self.on_band(take, nu, np.cos(angles) * r * size, np.sin(angles) * r * size, 0.0050 + 0.0034 * high * ridge)
-        uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, 97)[:, None], np.linspace(0, 0.2, len(levels))[None]), -1)
-        return sheet("band_star", "dark_steel", grid, uv, closed=True).bound_to(self.rig, "head")
-
-    def dome(self, take, nu, x, z):
-        a = np.linspace(0, 2 * np.pi, 10, endpoint=False)
-        rs, hs = np.array([1, 0.8, 0.45, 0.02]) * 0.0022, np.array([0, 0.6, 0.95, 1]) * 0.0012
-        grid = np.stack([self.on_band(take, nu, x + np.cos(a) * r, z + np.sin(a) * r, np.full(10, 0.0050 + h)) for r, h in zip(rs, hs)], 1)
-        uv = np.stack(np.broadcast_arrays(np.linspace(0, 0.1, 11)[:, None], np.linspace(0, 0.1, 4)[None]), -1)
-        return sheet("rivet", "dark_steel", grid, uv, closed=True).bound_to(self.rig, "head")
+    def parts(self):
+        return dict(face=self.face() + self.ears(), led=self.lights(), hair=self.hair() + self.headband())

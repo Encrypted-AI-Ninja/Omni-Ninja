@@ -19,6 +19,14 @@ interface KeyActions {
 
     /** Returns false if the swipe is switched off. */
     fun swipeLeft(): Boolean
+
+    /** True if a long press on the space bar lights the fuse. */
+    val isArmed: Boolean
+
+    /** How far the fuse has burned down, from 0 to 1. Null when it is out. */
+    fun fuse(burned: Float?)
+
+    fun detonate()
 }
 
 /**
@@ -98,8 +106,24 @@ class Touches(
                 delay(EACH_WORD)
             }
         }
+        if (key == Key.Space && actions.isArmed) return burn(finger)
         delay(HOLD)
         if (actions.hold(key)) finger.isDone = true
+    }
+
+    /** Lifting the finger before the end puts the fuse out, and nothing has happened. */
+    private suspend fun burn(finger: Finger) {
+        delay(FUSE_SHOWS)
+        try {
+            for (step in 0 until SPARKS) {
+                actions.fuse(step / SPARKS.toFloat())
+                delay((DETONATION - FUSE_SHOWS) / SPARKS)
+            }
+            finger.isDone = true
+            actions.detonate()
+        } finally {
+            actions.fuse(null)
+        }
     }
 
     private fun isSwipeLeft(finger: Finger, at: Offset, time: Long): Boolean {
@@ -117,5 +141,10 @@ class Touches(
         const val EACH_WORD = 160L
         const val LETTERS_BEFORE_WORDS = 24
         const val SWIPE_TIME = 600L
+
+        /** Long enough that nobody blows up a text by accident. */
+        const val DETONATION = 2_500L
+        const val FUSE_SHOWS = 700L
+        const val SPARKS = 12
     }
 }

@@ -1,0 +1,27 @@
+// Like toon, with the picture that the app paints: his eyes, his brows and the mask.
+material {
+    name : face,
+    shadingModel : unlit,
+    doubleSided : true,
+    parameters : [
+        { type : float3, name : sun },
+        { type : float3, name : left },
+        { type : float3, name : right },
+        { type : sampler2d, name : picture }
+    ],
+    requires : [ tangents, uv0 ],
+    variantFilter : [ directionalLighting, dynamicLighting, shadowReceiver, fog, vsm, ssr, stereo ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 own = texture(materialParams_picture, getUV0()).rgb;
+        vec3 n = normalize(getWorldGeometricNormalVector());
+        vec3 v = getWorldViewVector();
+        vec3 c = mix(own * vec3(0.50, 0.52, 0.66), own, smoothstep(0.10, 0.13, dot(n, materialParams.sun)));
+        float rim = smoothstep(0.66, 0.72, 1.0 - max(dot(n, v), 0.0));
+        float side = dot(n, normalize(cross(vec3(0.0, 1.0, 0.0), v)));
+        c += rim * 0.11 * (side < 0.0 ? materialParams.left : materialParams.right);
+        material.baseColor = vec4(c, 1.0);
+    }
+}

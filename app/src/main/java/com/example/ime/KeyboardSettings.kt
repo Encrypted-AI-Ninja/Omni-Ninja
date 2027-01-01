@@ -48,6 +48,13 @@ data class KeyboardSettings(
     /** In percent. */
     val volume: Int = 50,
     val keepsClips: Boolean = true,
+    /** What stands above the keys, from left to right. */
+    val strip: List<Tool> = Tool.FIRST,
+    val hidden: Set<Tool> = emptySet(),
+    /** Two and a half seconds on the space bar blow up what was typed. */
+    val detonator: Boolean = true,
+    /** The row with the VPN, the unread messages and everything else that is going on. */
+    val liveBar: Boolean = true,
 ) {
     fun heightIn(app: String) = if (tallIn.any { it.app == app }) maxOf(height, TALL) else height
 
@@ -170,6 +177,10 @@ class SavedKeyboardSettings(context: Context) {
             putBoolean("cueSounds", new.cueSounds)
             putInt("volume", new.volume)
             putBoolean("keepsClips", new.keepsClips)
+            putString("strip", new.strip.joinToString(",") { it.name })
+            putStringSet("hidden", new.hidden.map { it.name }.toSet())
+            putBoolean("detonator", new.detonator)
+            putBoolean("liveBar", new.liveBar)
         }
     }
 
@@ -196,6 +207,10 @@ class SavedKeyboardSettings(context: Context) {
             cueSounds = saved.getBoolean("cueSounds", normal.cueSounds),
             volume = saved.getInt("volume", normal.volume).coerceIn(KeyboardSettings.VOLUMES),
             keepsClips = saved.getBoolean("keepsClips", normal.keepsClips),
+            strip = saved.getString("strip", null)?.split(",")?.mapNotNull { named<Tool>(it) }?.distinct() ?: normal.strip,
+            hidden = saved.getStringSet("hidden", null)?.mapNotNull { named<Tool>(it) }?.filter { it.mayBeHidden }?.toSet() ?: normal.hidden,
+            detonator = saved.getBoolean("detonator", normal.detonator),
+            liveBar = saved.getBoolean("liveBar", normal.liveBar),
         )
     }
 

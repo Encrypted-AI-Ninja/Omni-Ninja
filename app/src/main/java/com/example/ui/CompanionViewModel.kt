@@ -229,11 +229,6 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _isDecoyActive = MutableStateFlow(false)
     val isDecoyActive: StateFlow<Boolean> = _isDecoyActive.asStateFlow()
 
-    private val mask = ninjaMask(application)
-
-    /** The ninja in the Dojo, the one on the big stage and the floating one wear the same mask. */
-    val isMaskEquipped: StateFlow<Boolean> = mask.changes.stateIn(viewModelScope, SharingStarted.Eagerly, mask.isOn)
-
     private val _isSashEquipped = MutableStateFlow(true)
     val isSashEquipped: StateFlow<Boolean> = _isSashEquipped.asStateFlow()
 
@@ -911,10 +906,6 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 )
             )
         }
-    }
-
-    fun toggleMask() {
-        mask.isOn = !mask.isOn
     }
 
     fun toggleSash() {

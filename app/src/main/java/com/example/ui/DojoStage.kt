@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.example.avatar.CageView
 import com.example.avatar.LipGear
 import com.example.avatar.LipSync
+import com.example.avatar.MaskLight
 import com.example.avatar.Mood
 import com.example.avatar.Move
 import com.example.avatar.NinjaView
@@ -57,7 +58,7 @@ import kotlinx.coroutines.launch
 
 /** The living ninja in the Dojo, or what the phone can show instead of him. Swiping turns him around. */
 @Composable
-fun DojoStage(isMaskUp: Boolean, isSick: Boolean, isAway: Boolean, standIn: @Composable () -> Unit) {
+fun DojoStage(isSick: Boolean, isAway: Boolean, standIn: @Composable () -> Unit) {
     val context = LocalContext.current
     val kennel = remember { Kennel(context) }
     val isCaged by kennel.changes.collectAsState(kennel.isCaged)
@@ -92,7 +93,6 @@ fun DojoStage(isMaskUp: Boolean, isSick: Boolean, isAway: Boolean, standIn: @Com
         if (!isAway) {
             NinjaView(
                 shot = if (isCaged) Shot.Full else Shot.Half,
-                isMaskUp = isMaskUp,
                 move = if (isCaged) Move.Bars else if (isSick) Move.Dizzy else if (isSpeaking) Move.Talk else Move.Idle,
                 mood = if (isSick) Mood.Startled else if (isCaged) Mood.Sly else Mood.Calm,
                 turn = turn,
@@ -106,6 +106,15 @@ fun DojoStage(isMaskUp: Boolean, isSick: Boolean, isAway: Boolean, standIn: @Com
 private fun Modifier.barred(isBarred: Boolean) = if (!isBarred) this else drawWithContent {
     drawContent()
     drawIntoCanvas { CageView.draw(it.nativeCanvas, Paint(Paint.ANTI_ALIAS_FLAG), size.width, size.height, density, 1f) }
+}
+
+/** The color of the lights on his mask. Each tap shows the next one. */
+@Composable
+fun MaskLightButton(modifier: Modifier) {
+    val context = LocalContext.current
+    val saved = remember { MaskLight.saved(context) }
+    val light by saved.changes.collectAsState(saved.value)
+    ForgedButton("LIGHTS: ${light.label}", SmallSteelForge, { saved.value = light.next }, modifier.testTag("mask_light"))
 }
 
 /** The buttons that call him out, and the one that locks him up. */

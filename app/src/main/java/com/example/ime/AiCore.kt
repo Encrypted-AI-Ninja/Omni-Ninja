@@ -1,16 +1,6 @@
 package com.example.ime
 
 import android.content.Context
-import android.text.Editable
-import android.text.InputType
-import android.text.Spanned
-import android.text.TextWatcher
-import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.ExtractedText
-import android.view.inputmethod.ExtractedTextRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -189,25 +179,19 @@ class AiCore(
         typist = newTypist()
     }
 
-    private fun newTypist(): Typist {
-        val info = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            imeOptions = EditorInfo.IME_ACTION_GO
-            initialSelStart = 0
-            initialSelEnd = 0
-        }
-        return Typist(line, info, settings)
-    }
+    private fun newTypist() = line.newTypist(settings)
 
     companion object {
         const val PRIVATE = "This is a private field. Nothing from it goes to an AI."
         const val LOCKED = "Unlock the phone to use AI CORE."
+        const val INCOGNITO = "The incognito shield is up. Nothing is remembered, and no AI is asked. The drawer behind the arrow takes it down."
         const val HIDDEN = "The keyboard is hidden. Hold 2 to see it again, then AI CORE works too."
+        const val HAS_CHANGED_SINCE = "The text in the app has changed in the meantime. Open this window again to see the new one."
         const val HAS_CHANGED = "The text has changed in the meantime. INSERT puts the answer behind it."
         const val ASK_WITH_TEXT = "Or say what to do with it"
         const val ASK_WITHOUT_TEXT = "Say what the AI should write"
 
-        private const val INSTRUCTION =
+        internal const val INSTRUCTION =
             "You write for the user, inside the keyboard of their phone. Your answer goes into a text field exactly as it is. " +
                 "So return only the finished text: no explanation, no comment to the user, no quotation marks around it and no " +
                 "Markdown. Keep the user's language, meaning and way of speaking, unless the task asks for something else. " +
@@ -218,41 +202,4 @@ class AiCore(
                 "made up, and is the tone right? Return the final text: the other answer exactly as it is if it is good, or else " +
                 "your own better version."
     }
-}
-
-/** A line of text inside the keyboard itself. Its own keys type into it just like into an app. */
-private class PromptLine(context: Context, private val onGo: () -> Unit) : BaseInputConnection(View(context), true) {
-    var text by mutableStateOf("")
-        private set
-
-    private val watcher = object : TextWatcher {
-        override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
-
-        override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
-
-        override fun afterTextChanged(line: Editable) {
-            text = line.toString()
-        }
-    }
-
-    init {
-        editable.setSpan(watcher, 0, 0, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-    }
-
-    override fun getEditable(): Editable = super.getEditable()!!
-
-    fun clear() {
-        editable.delete(0, editable.length)
-    }
-
-    /** The undo button needs this. */
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) = ExtractedText().also { it.text = text }
-
-    override fun performEditorAction(action: Int): Boolean {
-        onGo()
-        return true
-    }
-
-    /** A key that the line has no use for, such as backspace at its start. It must not reach the app behind the keyboard. */
-    override fun sendKeyEvent(event: KeyEvent?) = true
 }

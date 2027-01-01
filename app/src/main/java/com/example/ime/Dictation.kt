@@ -24,6 +24,7 @@ import com.example.data.SavedSwitch
  */
 class Dictation(private val context: Context, private val askForMicrophone: () -> Unit, private val typist: () -> Typist?) {
     private val offlineMode = SavedSwitch.offlineMode(context)
+    private val incognito = SavedSwitch.incognito(context)
     private val blackout = Blackout(context)
     private var isBlackout = false
     private var service: SpeechRecognizer? = null
@@ -54,7 +55,8 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
     fun start() {
         stop()
         hasHeard = false
-        val isOffline = offlineMode.isOn
+        // The speech service of most phones sends the sound to its maker.
+        val isOffline = offlineMode.isOn || incognito.isOn
         val mustStayOnPhone = isOffline || !SpeechRecognizer.isRecognitionAvailable(context)
         isBlackout = blackout.isNow
         when {
@@ -166,7 +168,7 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
         const val ONE_MOMENT = "ONE MOMENT"
 
         const val NO_PASSWORDS = "No voice typing for passwords. Somebody could hear them."
-        const val NEEDS_INTERNET = "Offline mode is on, and this phone needs the internet to understand speech."
+        const val NEEDS_INTERNET = "Offline mode or the incognito shield is on, and this phone needs the internet to understand speech."
         const val BLACKOUT = "There is no network, and the phone's speech service can't do without one yet. Its settings may offer your language for offline use."
         const val NO_SERVICE = "This phone has no speech service. The Google app brings one."
         const val NO_INTERNET = "The speech service can't be reached. Is your phone online?"

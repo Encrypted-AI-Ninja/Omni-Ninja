@@ -20,6 +20,7 @@ enum class Team(val label: String, val only: Brain?) {
 
 /** Why nothing may go to the cloud right now. */
 enum class CloudStop(val reason: String) {
+    Incognito("The incognito shield is up"),
     OfflineMode("Offline mode is on"),
     SwitchedOff("The cloud pathway is off"),
 }
@@ -28,6 +29,7 @@ enum class CloudStop(val reason: String) {
 class Pathways(context: Context) {
     private val saved = context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
     private val offlineMode = SavedSwitch.offlineMode(context)
+    private val incognito = SavedSwitch.incognito(context)
 
     /** Pathway A: the AIs in the cloud. */
     val cloud = SavedSwitch(context, "pathway_cloud", isOnAtFirst = true)
@@ -51,6 +53,7 @@ class Pathways(context: Context) {
     /** Null while the way to the cloud is open. */
     val cloudStop: CloudStop?
         get() = when {
+            incognito.isOn -> CloudStop.Incognito
             offlineMode.isOn -> CloudStop.OfflineMode
             !cloud.isOn -> CloudStop.SwitchedOff
             else -> null

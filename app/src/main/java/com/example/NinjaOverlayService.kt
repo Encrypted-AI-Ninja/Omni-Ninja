@@ -42,7 +42,7 @@ import com.example.data.Kennel
 import com.example.data.KennelPlace
 import com.example.data.Quiet
 import com.example.data.Saved
-import com.example.data.ninjaMask
+import com.example.avatar.MaskLight
 import com.example.data.ninjaRoams
 import com.example.ime.KeyboardRim
 import com.example.voice.Speaker
@@ -321,7 +321,7 @@ class NinjaOverlayService : Service() {
         }
 
         @Volatile override var shot = Shot.Full
-        @Volatile override var isMaskUp = true
+        @Volatile override var light = 0
         @Volatile override var turn = 0f
         @Volatile override var wind = com.example.avatar.Vec.Zero
         @Volatile override var rate = 30
@@ -340,7 +340,7 @@ class NinjaOverlayService : Service() {
             root.addView(lock, FrameLayout.LayoutParams(button, button, Gravity.TOP or Gravity.END))
             listen()
             windowManager.addView(root, window)
-            scope.launch { ninjaMask(context).changes.collect { isMaskUp = it } }
+            scope.launch { MaskLight.saved(context).changes.collect { light = it.or(MaskLight.Green) } }
             scope.launch { Speaker.of(context).isSpeaking.collect { roamer.isTalking = it } }
             ContextCompat.registerReceiver(
                 context, screenWatcher, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED,

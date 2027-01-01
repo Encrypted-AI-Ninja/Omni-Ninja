@@ -43,8 +43,5 @@ class Quiet(context: Context) {
     }
 }
 
-/** True while he wears his mask over mouth and nose. */
-fun ninjaMask(context: Context) = SavedSwitch(context, "ninja_mask", isOnAtFirst = true)
-
 /** True while the floating ninja may walk around by himself. */
 fun ninjaRoams(context: Context) = SavedSwitch(context, "ninja_roams", isOnAtFirst = true)

@@ -15,6 +15,15 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- For the haptic profiles of the keys. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- One picture of the screen for a snip. Android asks the user every time. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- So that the radar can see how many unsorted files lie in Downloads. Only the user can switch it on, in Android's settings. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
     <!-- To say that a debug drop is ready. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
@@ -45,6 +54,14 @@
         <package android:name="com.anthropic.claude" />
         <package android:name="me.proton.android.drive" />
         <package android:name="com.google.android.apps.docs" />
+        <!-- The apps behind the arrow on the keyboard: everything that stands in the phone's list of apps. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
         <!-- Runs the phone's own AI. Only its version is looked at. -->
         <package android:name="com.google.android.aicore" />
     </queries>
@@ -104,6 +121,69 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Goes to the camera or to Android's pickers for the keyboard, and comes right back. -->
+        <activity
+            android:name=".grab.CaptureActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Takes one picture of the screen, and lets the user cut a piece out of it. -->
+        <activity
+            android:name=".grab.SnipActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".grab.SnipService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- "Save as PDF" in the share menu of every app. -->
+        <activity
+            android:name=".paper.PaperActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/paper_name"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Sorts many files at once. -->
+        <activity
+            android:name=".files.OrganizerActivity"
+            android:exported="false"
+            android:label="@string/organizer_name"
+            android:taskAffinity=".organizer"
+            android:theme="@style/Theme.MyApplication" />
+
+        <!-- Counts unread messages for the keyboard and hands quick replies over, once the user has allowed it. Only Android may bind it. -->
+        <service
+            android:name=".ears.NinjaEars"
+            android:exported="true"
+            android:label="@string/ears_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- Only Android itself may use the keyboard. That is what the permission says. -->
         <service

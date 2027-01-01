@@ -52,7 +52,9 @@ enum class Shot(val middle: Float, val high: Float, val isClose: Boolean = false
 /** What the stage has to know for every picture. May be read from another thread. */
 interface Direction {
     val shot: Shot
-    val isMaskUp: Boolean
+
+    /** The color of the lights on his mask. */
+    val light: Int get() = MaskLight.Green.color!!
 
     /** Around his own axis, in degrees. */
     val turn: Float
@@ -153,8 +155,6 @@ class Stage(context: Context, private val direction: Direction, private val onSt
         private val loader: AssetLoader
         private val resources: ResourceLoader
         private var asset: FilamentAsset? = null
-        private val lights = mutableListOf<Int>()
-        private var room: Texture? = null
         private var swapChain: SwapChain? = null
         private var surface: Surface? = null
         private val clock = Choreographer.getInstance()
@@ -191,48 +191,16 @@ class Stage(context: Context, private val direction: Direction, private val onSt
             view.antiAliasing = View.AntiAliasing.FXAA
             view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = true; sampleCount = 4 }
             view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply { enabled = true; minScale = 0.5f; quality = View.QualityLevel.MEDIUM }
-            view.bloomOptions = view.bloomOptions.apply { enabled = true; strength = 0.10f; levels = 5 }
-            view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
+            view.setShadowingEnabled(false)
+            // His colors are those of a drawing, and nothing may change them.
+            view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine)
             materials = UbershaderProvider(engine)
             loader = AssetLoader(engine, materials, EntityManager.get())
             resources = ResourceLoader(engine, true)
-            light()
             val file = context.assets.open("ninja/ninja.glb").use { it.readBytes() }
             val loaded = loader.createAsset(ByteBuffer.allocateDirect(file.size).put(file).apply { rewind() }) ?: error("the model does not load")
             asset = loaded
             resources.asyncBeginLoad(loaded)
-        }
-
-        private fun light() {
-            val data = context.assets.open("ninja/studio.env").use { ByteBuffer.wrap(it.readBytes()).order(ByteOrder.LITTLE_ENDIAN) }
-            val size = data.int
-            val levels = data.int
-            val harmonics = FloatArray(27) { data.float }
-            val cube = Texture.Builder().width(size).height(size).levels(levels).format(Texture.InternalFormat.R11F_G11F_B10F).sampler(Texture.Sampler.SAMPLER_CUBEMAP).build(engine)
-            for (level in 0 until levels) {
-                val side = size shr level
-                // For the smaller pictures this version of the engine halves the height once too often. A single row can't be halved.
-                val rows = if (level == 0) side else 1
-                val bytes = side * rows * 4
-                for (face in 0 until 6) for (y in 0 until side step rows) {
-                    val pixels = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
-                    pixels.put(data.duplicate().apply { limit(position() + bytes) }).rewind()
-                    data.position(data.position() + bytes)
-                    cube.setImage(engine, level, 0, y, face, side, rows, 1, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGB, Texture.Type.UINT_10F_11F_11F_REV))
-                }
-            }
-            room = cube
-            scene.indirectLight = IndirectLight.Builder().reflections(cube).radiance(3, harmonics).intensity(1f).build(engine)
-            lamp(1f, 0.95f, 0.88f, 2.6f, Vec(-0.55f, -0.75f, -0.75f), shadows = true)
-            lamp(1f, 0.25f, 0.22f, 2.2f, Vec(0.75f, -0.25f, 0.80f))
-            lamp(0.30f, 1f, 0.60f, 1.6f, Vec(-0.85f, -0.20f, 0.75f))
-        }
-
-        private fun lamp(red: Float, green: Float, blue: Float, strength: Float, towards: Vec, shadows: Boolean = false) {
-            val lamp = EntityManager.get().create()
-            LightManager.Builder(LightManager.Type.DIRECTIONAL).color(red, green, blue).intensity(strength).direction(towards.x, towards.y, towards.z).castShadows(shadows).build(engine, lamp)
-            scene.addEntity(lamp)
-            lights += lamp
         }
 
         fun open(new: Surface, width: Int, height: Int) {
@@ -292,7 +260,7 @@ class Stage(context: Context, private val direction: Direction, private val onSt
             if (resources.asyncGetLoadProgress() < 1f) return
             val asset = asset ?: return
             asset.releaseSourceData()
-            figure = Figure(engine, scene, asset, direction).also { actor = it.actor }
+            figure = Figure(context, engine, scene, asset, direction).also { actor = it.actor }
             isReady = true
             report(State.Ready)
         }
@@ -326,9 +294,7 @@ class Stage(context: Context, private val direction: Direction, private val onSt
             materials.destroyMaterials()
             materials.destroy()
             loader.destroy()
-            for (lamp in lights) { engine.destroyEntity(lamp); EntityManager.get().destroy(lamp) }
-            scene.indirectLight?.let(engine::destroyIndirectLight)
-            room?.let(engine::destroyTexture)
+            figure?.destroy()
             view.colorGrading?.let(engine::destroyColorGrading)
             engine.destroyView(view)
             engine.destroyScene(scene)
@@ -348,26 +314,20 @@ class Stage(context: Context, private val direction: Direction, private val onSt
 }
 
 /** The ninja himself: bones, skin and cloth. */
-private class Figure(private val engine: Engine, private val scene: Scene, private val asset: FilamentAsset, private val direction: Direction) {
+private class Figure(context: Context, private val engine: Engine, private val scene: Scene, private val asset: FilamentAsset, private val direction: Direction) {
     private val animator = asset.instance.animator
     private val moves = (0 until animator.animationCount).associateBy { animator.getAnimationName(it) }
     val actor = Actor { move -> animator.getAnimationDuration(indexOf(move)) }
     private val bodies = engine.transformManager
     private val skins = engine.renderableManager
     private val parts = asset.renderableEntities.groupBy { asset.getName(it).orEmpty() }
-    private val shapes = asset.renderableEntities.associateWith { asset.getMorphTargetNames(it) }.filterValues { it.isNotEmpty() }
-    private val stone = asset.instance.materialInstances
-    private val neon = stone.filter { it.name == "neon" }
-    private val eyes = stone.filter { it.name == "eye" }
-    private val eyeBones = listOf("eye_l", "eye_r").map(::bone)
-    private val eyeRest = eyeBones.map { bodies.getTransform(bodies.getInstance(it), null as FloatArray?) }
+    private val jaws = asset.renderableEntities.associateWith { asset.getMorphTargetNames(it) }.filterValues { it.isNotEmpty() }
+    private val ink = Ink(context, engine, asset)
     private val chains = listOf(
         Chain("scarf_l", 7, "spine_03", 0.030f, 0f, Vec(0f, -0.10f, 0f)), Chain("scarf_r", 7, "spine_03", 0.030f, 1.9f, Vec(0f, -0.088f, 0f)),
         Chain("band_l", 4, "head", 0.10f, 3f, Vec(0.006f, -0.06f, -0.01f)), Chain("band_r", 4, "head", 0.10f, 4.2f, Vec(-0.006f, -0.06f, -0.01f)),
     )
-    private var clock = 0f
-    private var glow = 0f
-    private var shown: Triple<Boolean, Boolean, Boolean>? = null
+    private var showsStar: Boolean? = null
 
     init {
         for (entity in asset.renderableEntities) {
@@ -382,18 +342,14 @@ private class Figure(private val engine: Engine, private val scene: Scene, priva
 
     private fun bone(name: String) = asset.getFirstEntityByName(name)
 
+    /** The throwing star is only there when he needs it. */
     private fun dress() {
-        val now = Triple(direction.isMaskUp, actor.move.showsStar, true)
-        if (now == shown) return
-        shown = now
-        fun show(part: String, isThere: Boolean) = parts[part].orEmpty().forEach { skins.setLayerMask(skins.getInstance(it), 0xff, if (isThere) 1 else 0) }
-        show("mask_up", now.first)
-        show("mask_down", !now.first)
-        show("star", now.second)
+        if (actor.move.showsStar == showsStar) return
+        showsStar = actor.move.showsStar
+        parts["star"].orEmpty().forEach { skins.setLayerMask(skins.getInstance(it), 0xff, if (actor.move.showsStar) 1 else 0) }
     }
 
     fun update(seconds: Float) {
-        clock += seconds
         val mouth = direction.mouth()
         actor.isSpeaking = mouth != null
         actor.update(seconds)
@@ -406,31 +362,16 @@ private class Figure(private val engine: Engine, private val scene: Scene, priva
             val f = actor.blend.let { it * it * (3 - 2 * it) }
             animator.applyCrossFade(indexOf(last), if (last.isLoop) actor.lastTime % before else actor.lastTime.coerceAtMost(before), f)
         }
-        lookAt(actor.gaze)
         turnTo(direction.turn)
         for (chain in chains) chain.swing(seconds)
         animator.updateBoneMatrices()
 
-        val face = actor.shapes(mouth)
-        for ((entity, names) in shapes) skins.setMorphWeights(skins.getInstance(entity), FloatArray(names.size) { face[names[it]] ?: 0f }, 0)
-        shine(mouth, seconds)
+        val lips = actor.mouth(mouth)
+        for ((entity, names) in jaws) skins.setMorphWeights(skins.getInstance(entity), FloatArray(names.size) { if (names[it] == "jawOpen") lips.open else 0f }, 0)
+        ink.draw(actor.eyes(mouth), lips, direction.light, seconds, isFar = direction.shot == Shot.Full)
     }
 
-    /** The seam in the mask glows with his voice, and his eyes a little too. */
-    private fun shine(mouth: FloatArray?, seconds: Float) {
-        val loud = mouth?.sum()?.coerceAtMost(1f) ?: 0f
-        glow += (loud - glow) * (seconds * 14).coerceAtMost(1f)
-        val breath = 0.5f + 0.5f * sin(clock * 1.8f)
-        for (light in neon) light.light(0.9f + 0.35f * breath + 5.5f * glow)
-        for (light in eyes) light.light(0.55f + 0.15f * breath + 1.1f * glow)
-    }
-
-    private fun MaterialInstance.light(strength: Float) = setParameter("emissiveFactor", 0.15f * strength, 1f * strength, 0.45f * strength)
-
-    private fun lookAt(gaze: Pair<Float, Float>) {
-        val turn = Turn.around(Vec(0f, 1f, 0f), gaze.first) * Turn.around(Vec(1f, 0f, 0f), -gaze.second)
-        eyeBones.forEachIndexed { i, eye -> eyeRest[i].let { bodies.setTransform(bodies.getInstance(eye), turn.matrix(Vec(it[12], it[13], it[14]))) } }
-    }
+    fun destroy() = ink.destroy()
 
     private fun turnTo(degrees: Float) {
         val a = Math.toRadians(degrees.toDouble())

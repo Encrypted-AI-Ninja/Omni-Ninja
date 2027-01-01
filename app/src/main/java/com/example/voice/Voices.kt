@@ -2,6 +2,7 @@ package com.example.voice
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.example.avatar.MaskLight
 import com.example.data.Brain
 import com.example.data.Pathways
 import com.example.data.Saved
@@ -16,11 +17,11 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Where voices come from. */
 enum class VoiceSource(val label: String) { Phone("PHONE"), Gemini("GOOGLE'S NEURAL") }
 
-/** Somebody who speaks out of the ninja's mouth. */
-enum class Talker(val title: String, val voice: String, val tone: Tone, val style: String, val brain: Brain?) {
+/** Somebody who speaks out of the ninja's mouth. The mask lights up in a color of their own. */
+enum class Talker(val title: String, val voice: String, val tone: Tone, val style: String, val brain: Brain?, val light: MaskLight = MaskLight.Green) {
     Ninja("The ninja", "Fenrir", Tone(0.82f, 1.05f), "playful and cheeky, like a stand-up comic", null),
-    Cypher("Cypher", "Charon", Tone(0.78f, 0.98f), "calm, deep and sure of himself", Brain.Gemini),
-    Sugartaint("Sugartaint", "Laomedeia", Tone(1.18f, 1.06f), "warm, quick-witted and a little sassy", Brain.Claude),
+    Cypher("Cypher", "Charon", Tone(0.78f, 0.98f), "calm, deep and sure of himself", Brain.Gemini, MaskLight.Cyan),
+    Sugartaint("Sugartaint", "Laomedeia", Tone(1.18f, 1.06f), "warm, quick-witted and a little sassy", Brain.Claude, MaskLight.Gold),
     Vector("Vector", "Iapetus", Tone(0.95f, 1.10f), "crisp and energetic", Brain.OpenAi),
     Reader("Read aloud", "Achird", Tone(), "friendly and clear, at an easy pace", null),
     ;

@@ -126,6 +126,8 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
 
+    override fun start(screen: Intent) = open(screen)
+
     override fun askForMicrophone() = open(Intent(this, MicrophoneActivity::class.java))
 
     override suspend fun <T : Any> inFront(work: suspend () -> T): T? = FrontActivity.inFront(this, work)

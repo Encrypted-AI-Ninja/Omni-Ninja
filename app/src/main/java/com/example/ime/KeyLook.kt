@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -135,8 +136,16 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
 
     /** The plate of a key, which lights up under the finger. */
     fun plate(key: Key, isPressed: () -> Boolean) = when {
-        isHidden -> Modifier.drawBehind {
-            if (isPressed()) drawRect(theme.accent.copy(alpha = HIDDEN))
+        isHidden -> Modifier.drawWithCache {
+            val area = inside(3.dp, 3.5.dp)
+            val round = rounded(area, 8.dp.toPx())
+            val line = 1.2.dp.toPx()
+            onDrawBehind {
+                // A shadow under the line, so that it can be seen on bright pages as well.
+                translate(0f, line) { drawPath(round, Color.Black, alpha = HIDDEN * 0.7f, style = Stroke(line)) }
+                drawPath(round, theme.accent, alpha = HIDDEN, style = Stroke(line))
+                if (isPressed()) drawPath(round, theme.accent, alpha = HIDDEN)
+            }
         }
         isNinja -> if (key.isTyped || key == Key.Turn(Page.Emoji)) ninja.key(isPressed) else ninja.command(isPressed)
         isForged -> Modifier.drawWithCache { steel(key, isPressed) }
@@ -205,8 +214,8 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
         Rect(side.toPx(), top.toPx(), size.width - side.toPx(), size.height - top.toPx())
 
     private companion object {
-        /** How much is left of the letters while the keyboard is hidden. */
-        const val HIDDEN = 0.2f
+        /** How much ink is left while the user looks through the keyboard. */
+        const val HIDDEN = 0.22f
 
         fun rounded(area: Rect, radius: Float) = Path().apply { addRoundRect(RoundRect(area, CornerRadius(radius))) }
 

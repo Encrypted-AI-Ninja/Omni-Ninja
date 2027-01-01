@@ -19,11 +19,11 @@ enum class Move(val isLoop: Boolean = true, val showsStar: Boolean = false) {
 
 /** How he feels. It shows in his brows, his eyes and his mouth. */
 enum class Mood(val face: Map<String, Float>) {
-    Calm(mapOf("browInnerUp" to 0.08f)),
-    Happy(mapOf("mouthSmile" to 0.55f, "browUp" to 0.25f, "eyeSquint" to 0.15f)),
-    Sly(mapOf("mouthSmile" to 0.35f, "browDown" to 0.35f, "eyeSquint" to 0.45f)),
-    Thinking(mapOf("browInnerUp" to 0.5f, "mouthFrown" to 0.15f)),
-    Kind(mapOf("browInnerUp" to 0.55f, "mouthSmile" to 0.18f)),
+    Calm(mapOf("browDown" to 0.25f, "smile" to 0.18f)),
+    Happy(mapOf("smile" to 0.85f, "browUp" to 0.35f, "eyeSquint" to 0.15f)),
+    Sly(mapOf("smile" to 0.30f, "smirk" to 0.9f, "browDown" to 0.55f, "eyeSquint" to 0.55f)),
+    Thinking(mapOf("browInner" to 0.35f, "frown" to 0.25f)),
+    Kind(mapOf("browInner" to 0.50f, "smile" to 0.45f)),
     Startled(mapOf("browUp" to 1f, "eyeWide" to 1f)),
 }
 
@@ -109,21 +109,20 @@ class Actor(private val random: Random = Random.Default, private val lengthOf: (
         gaze = gaze.first + (goal.first - gaze.first) * f to gaze.second + (goal.second - gaze.second) * f
     }
 
-    /** How much of every shape his face makes, with this mouth. */
-    fun shapes(mouth: FloatArray?): Map<String, Float> {
-        val out = face.toMutableMap()
-        val shut = sin(PI * (blink / BLINK)).toFloat().coerceIn(0f, 1f)
-        out["eyeBlinkLeft"] = shut
-        out["eyeBlinkRight"] = shut
-        if (mouth == null) return out
-        val open = mouth.sum().coerceAtMost(1f)
-        // A wide smile and a round mouth do not go together.
-        for (name in listOf("mouthSmile", "mouthFrown")) out[name] = (out[name] ?: 0f) * (1 - 0.7f * open)
-        for (viseme in Viseme.entries) out[viseme.morph] = mouth[viseme.ordinal]
+    private val shut get() = sin(PI * (blink / BLINK)).toFloat().coerceIn(0f, 1f)
+
+    private fun now(feature: String) = face[feature] ?: 0f
+
+    /** @param mouth in the order of [Viseme], or null while he says nothing */
+    fun eyes(mouth: FloatArray?): EyeLook {
         // The brows go along with what he says.
-        out["browUp"] = ((out["browUp"] ?: 0f) + 0.28f * open * (0.5f + 0.5f * sin(clock * 2.1f))).coerceAtMost(1f)
-        return out
+        val along = (mouth?.sum() ?: 0f).coerceAtMost(1f) * 0.28f * (0.5f + 0.5f * sin(clock * 2.1f))
+        // He winks when he is up to something.
+        val wink = if (mood == Mood.Sly && blink > 0f) 0f else shut
+        return EyeLook(shut, wink, now("eyeWide"), now("eyeSquint"), (now("browUp") + along).coerceAtMost(1f), now("browDown"), now("browInner"), gaze.first, gaze.second)
     }
+
+    fun mouth(mouth: FloatArray?) = MouthLook.of(mouth, now("smile") - now("frown"), now("smirk"))
 
     private fun between(low: Float, high: Float) = low + random.nextFloat() * (high - low)
 

@@ -2,7 +2,6 @@ package com.example.avatar
 
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,9 +43,9 @@ class ActorTest {
     var wasShut = false
     repeat(60 * 30) {
       actor.update(1 / 30f)
-      val shapes = actor.shapes(null)
-      assertEquals(shapes["eyeBlinkLeft"], shapes["eyeBlinkRight"])
-      val isShut = shapes.getValue("eyeBlinkLeft") > 0.5f
+      val eyes = actor.eyes(null)
+      assertEquals(eyes.blinkLeft, eyes.blinkRight)
+      val isShut = eyes.blinkLeft > 0.5f
       if (isShut && !wasShut) blinks++
       wasShut = isShut
     }
@@ -54,17 +53,38 @@ class ActorTest {
   }
 
   @Test
+  fun `when he is up to something, he winks`() {
+    actor.mood = Mood.Sly
+    var winks = 0
+    repeat(30 * 30) {
+      actor.update(1 / 30f)
+      val eyes = actor.eyes(null)
+      assertEquals(0f, eyes.blinkRight)
+      if (eyes.blinkLeft > 0.5f) winks++
+    }
+    assertTrue(winks > 0)
+    assertTrue("a smirk goes up on one side", actor.mouth(null).smirk > 0.5f)
+  }
+
+  @Test
   fun `the voice opens his mouth, and his smile makes room for it`() {
     actor.mood = Mood.Happy
     repeat(60) { actor.update(1 / 30f) }
-    val smile = actor.shapes(null).getValue("mouthSmile")
-    val mouth = FloatArray(Viseme.entries.size).also { it[Viseme.aa.ordinal] = 0.8f }
+    val silent = actor.mouth(null)
+    val speaking = actor.mouth(FloatArray(Viseme.entries.size).also { it[Viseme.aa.ordinal] = 0.8f })
 
-    val shapes = actor.shapes(mouth)
+    assertEquals(0f, silent.open)
+    assertEquals(0f, silent.loud)
+    assertEquals(0.8f, speaking.open, 0.01f)
+    assertTrue(speaking.smile < silent.smile && speaking.loud > 0.5f)
+  }
 
-    assertEquals(0.8f, shapes["viseme_aa"])
-    assertTrue(shapes.getValue("mouthSmile") < smile)
-    assertNotNull(shapes["viseme_PP"])
+  @Test
+  fun `his brows go along with what he says`() {
+    val loud = FloatArray(Viseme.entries.size).also { it[Viseme.aa.ordinal] = 1f }
+    repeat(20) { actor.update(1 / 30f) }
+
+    assertTrue(actor.eyes(loud).browUp > actor.eyes(null).browUp)
   }
 
   @Test

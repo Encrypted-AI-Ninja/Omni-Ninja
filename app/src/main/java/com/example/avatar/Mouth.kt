@@ -6,11 +6,9 @@ package com.example.avatar
 
 import kotlin.math.max
 
-/** The fifteen mouth shapes that Oculus defined. The ninja has one shape for each of them. */
+/** The fifteen mouth shapes that Oculus defined. The lights on the ninja's mask have a picture for each of them: see [MouthLook]. */
 enum class Viseme {
-    sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U;
-
-    val morph = "viseme_$name"
+    sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U
 }
 
 /** What the mouth does during a whole sound. Ask it again for every picture. */

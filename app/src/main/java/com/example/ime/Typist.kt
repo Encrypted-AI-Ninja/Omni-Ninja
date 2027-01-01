@@ -1,5 +1,7 @@
 package com.example.ime
 
+import android.content.ClipDescription
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,6 +14,9 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 
 enum class Shift { Off, Once, Locked }
 
@@ -27,7 +32,10 @@ class Typist(
     private val settings: () -> KeyboardSettings,
     private val spelling: Spelling? = null,
     private val now: () -> Long = SystemClock::uptimeMillis,
+    /** False while nothing may be remembered, not even for the undo button. */
+    private val remembers: () -> Boolean = { true },
 ) {
+    private val info = info
     val field = Field(info)
 
     var shift by mutableStateOf(Shift.Off)
@@ -205,7 +213,7 @@ class Typist(
     private fun noteHeard(words: Heard) {
         heard = null
         cursorMovedTo(words.end)
-        if (!field.isPassword) history.add(Edit(words.at, words.removed, words.text), isSmall = false)
+        remember(Edit(words.at, words.removed, words.text), isSmall = false)
         forget()
         lookSoon()
     }
@@ -228,7 +236,60 @@ class Typist(
         return isThere
     }
 
+    /** The selection, or else the whole text of the field as far as the app hands it out. */
+    fun wholeText(): String {
+        if (hasSelection) return selectedText()
+        return all() ?: textToWorkOn()
+    }
+
+    /** Puts [new] in the place of what [wholeText] said. Does nothing if something else stands there now. */
+    fun replaceWhole(old: String, new: String): Boolean {
+        if (hasSelection || all() != old) return replace(old, new)
+        connection.beginBatchEdit()
+        connection.setSelection(0, old.length)
+        start = 0
+        end = old.length
+        change("", new)
+        connection.endBatchEdit()
+        forget()
+        return true
+    }
+
+    private fun all(): String? {
+        val seen = connection.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = BOOK }, 0) ?: return null
+        return seen.text?.toString()?.takeIf { seen.startOffset == 0 && it.length < BOOK }
+    }
+
+    // --- Other things than text ---
+
+    /** Hands a picture or a file over to the app. Returns false if this field does not take it. */
+    fun attach(uri: Uri, name: String, type: String): Boolean {
+        if (EditorInfoCompat.getContentMimeTypes(info).none { ClipDescription.compareMimeTypes(type, it) }) return false
+        val content = InputContentInfoCompat(uri, ClipDescription(name, arrayOf(type)), null)
+        return InputConnectionCompat.commitContent(connection, info, content, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+    }
+
+    /** Blows up everything in the field. Nothing brings it back. */
+    fun detonate() {
+        stopHearing()
+        connection.beginBatchEdit()
+        connection.finishComposingText()
+        if (hasSelection) connection.commitText("", 1)
+        connection.deleteSurroundingText(EVERYTHING, EVERYTHING)
+        connection.endBatchEdit()
+        history.clear()
+        cursorMovedTo(0)
+        forget()
+        lookSoon()
+    }
+
     // --- Undo ---
+
+    private fun remember(edit: Edit, isSmall: Boolean) {
+        if (!field.isPassword && remembers()) history.add(edit, isSmall)
+    }
+
+    fun forgetHistory() = history.clear()
 
     fun undo() {
         stopHearing()
@@ -286,7 +347,7 @@ class Typist(
         connection.endBatchEdit()
 
         cursorMovedTo(if (at < 0) -1 else at + new.length)
-        if (!field.isPassword) history.add(Edit(at, removed, new, context), isSmall)
+        remember(Edit(at, removed, new, context), isSmall)
         lookSoon()
     }
 
@@ -398,6 +459,8 @@ class Typist(
         const val LOOK_BACK = 150
         const val PAGE = 3_000
         const val CONTEXT = 16
+        const val BOOK = 30_000
+        const val EVERYTHING = 200_000
         const val DOUBLE_TAP = 500
         const val NEVER = Long.MIN_VALUE / 2
         const val CLOSING_SIGNS = ".,!?;:)"
