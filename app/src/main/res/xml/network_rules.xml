@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Slot 4 may be a computer at home, such as one with Ollama, and those rarely have https. Android can't tell home from the internet
+  here, so SavedSlotFour does: it refuses every address without https that is not in the user's own network. All other addresses
+  in the app start with https.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

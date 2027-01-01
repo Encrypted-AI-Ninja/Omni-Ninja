@@ -258,7 +258,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "ninja_overlay",
-                "Ninja Overlay Service",
+                "Floating ninja",
                 NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
@@ -268,8 +268,8 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun createNotification(): Notification {
         return NotificationCompat.Builder(this, "ninja_overlay")
-            .setContentTitle("Ninja Chronos Overlay")
-            .setContentText("Ninja companion is active")
+            .setContentTitle("Omni Ninja")
+            .setContentText("The ninja is on your screen")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
     }

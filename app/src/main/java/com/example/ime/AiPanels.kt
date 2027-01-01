@@ -70,6 +70,9 @@ internal fun PromptPanel(keyboard: Keyboard, look: KeyLook) {
     }
 }
 
+/** By how many opinions there are already. */
+private val ORDINALS = listOf("FIRST", "SECOND", "THIRD", "FOURTH")
+
 private val SPACES = Regex("\\s+")
 
 @Composable
@@ -112,7 +115,7 @@ internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) 
             }
             is AiCore.State.Answer -> {
                 Reading(state.text, look, room)
-                state.checker?.let { PanelKeys { PanelKey("SECOND OPINION FROM ${it.name.uppercase()}", look, ai::askForSecondOpinion, Modifier.weight(1f).fillMaxHeight()) } }
+                state.checker?.let { PanelKeys { PanelKey("${ORDINALS[state.opinions.coerceAtMost(3)]} OPINION FROM ${it.agent.uppercase()}", look, ai::askForSecondOpinion, Modifier.weight(1f).fillMaxHeight()) } }
                 if (ai.hasTextChanged) PanelText(AiCore.HAS_CHANGED, look, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 PanelKeys {
                     val canReplace = ai.source.isNotEmpty() && !ai.hasTextChanged

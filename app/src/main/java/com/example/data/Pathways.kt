@@ -9,11 +9,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 
-/** Who works in the cloud. */
-enum class Team(val label: String) {
-    TagTeam("TAG-TEAM"),
-    GeminiOnly("GEMINI ONLY"),
-    ClaudeOnly("CLAUDE ONLY"),
+/** Who works in the cloud. @property only the one brain that gets everything, or null for the whole team */
+enum class Team(val label: String, val only: Brain?) {
+    TagTeam("TAG-TEAM", null),
+    GeminiOnly("CYPHER ONLY", Brain.Gemini),
+    ClaudeOnly("SUGARTAINT ONLY", Brain.Claude),
+    OpenAiOnly("VECTOR ONLY", Brain.OpenAi),
+    CustomOnly("SLOT 4 ONLY", Brain.Custom),
 }
 
 /** Why nothing may go to the cloud right now. */

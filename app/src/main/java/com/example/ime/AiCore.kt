@@ -53,14 +53,20 @@ class AiCore(
         /** Null until it is decided who thinks. */
         data class Thinking(val who: String?) : State
 
-        /** @property checker who could give a second opinion on it, or null */
-        data class Answer(val text: String, val checker: Brain?) : State
+        /**
+         * @property checker who could give another opinion on it, or null
+         * @property opinions how many brains have worked on it so far
+         */
+        data class Answer(val text: String, val checker: Brain?, val opinions: Int = 1) : State
 
         /** @property canRetry false if asking again would not help */
         data class Problem(val message: String, val canRetry: Boolean) : State
     }
 
     private val line = PromptLine(context) { askOwn() }
+
+    /** Who has worked on the answer so far. */
+    private var asked = emptyList<Brain>()
     private var order = ""
 
     /** Asks the last question once more. */
@@ -88,8 +94,24 @@ class AiCore(
     /** @param problem why no AI may be asked here, or null */
     fun open(source: String, problem: String?) {
         stop()
+        scope.launch {
+            choices = brains.choices()
+            if (chosen !in choices) chosen = null
+        }
         this.source = source
         if (problem != null) state = State.Problem(problem, canRetry = false)
+    }
+
+    /** Who the user wants to ask. Null leaves it to the team. */
+    var chosen by mutableStateOf<Brain?>(null)
+        private set
+
+    /** Everybody who can be asked. */
+    var choices by mutableStateOf(emptyList<Brain>())
+        private set
+
+    fun choose(brain: Brain?) {
+        chosen = brain
     }
 
     fun ask(task: AiTask) = ask(Work.Cleanup, task.order)
@@ -105,14 +127,16 @@ class AiCore(
         again = { ask(kind, order) }
         think {
             val question = Question(question(order), INSTRUCTION)
-            if (local.isInCharge()) {
+            val by = chosen
+            if (by == null && local.isInCharge()) {
                 state = State.Thinking("This phone")
                 // No second opinion: that would send the text to the cloud after all.
                 state = show(local.ask(question), checker = null)
             } else {
-                val brain = brains.pick(kind)
-                state = State.Thinking(brain.name)
-                state = show(brains.ask(kind, question, brain), brains.otherThan(brain))
+                val brain = by ?: brains.pick(kind)
+                state = State.Thinking(brain.agent)
+                state = show(brains.ask(kind, question, brain), brains.nextChecker(listOf(brain)))
+                asked = listOf(brain)
             }
         }
     }
@@ -126,9 +150,10 @@ class AiCore(
     private fun check(answer: String, checker: Brain) {
         again = { check(answer, checker) }
         think {
-            state = State.Thinking(checker.name)
+            state = State.Thinking(checker.agent)
             val question = "${question(order)}\n\nAnswer of the other AI:\n<<<\n$answer\n>>>"
-            state = show(brains.ask(Work.SecondOpinion, Question(question, "$INSTRUCTION $CHECK"), checker), checker = null)
+            state = show(brains.ask(Work.SecondOpinion, Question(question, "$INSTRUCTION $CHECK"), checker), brains.nextChecker(asked + checker), opinions = asked.size + 1)
+            if (state is State.Answer) asked = asked + checker
         }
     }
 
@@ -138,8 +163,8 @@ class AiCore(
         work = scope.launch { about() }
     }
 
-    private fun show(reply: BrainReply, checker: Brain?) = when (reply) {
-        is BrainReply.Answer -> State.Answer(reply.text, checker)
+    private fun show(reply: BrainReply, checker: Brain?, opinions: Int = 1) = when (reply) {
+        is BrainReply.Answer -> State.Answer(reply.text, checker, opinions)
         is BrainReply.Problem -> State.Problem(reply.message, canRetry = true)
     }
 

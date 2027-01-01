@@ -154,8 +154,8 @@ class DebugDropTest {
     val files = debugDrop.chop().files.map { it.readText() }
 
     for (secret in listOf("MyPrivateGeminiKey", "cellar", "secret macro")) assertFalse(secret, files.any { secret in it })
-    assertTrue(files[2], "Gemini key: saved" in files[2])
-    assertTrue(files[2], "Claude key: none" in files[2])
+    assertTrue(files[2], "Cypher (Google Gemini) key: saved" in files[2])
+    assertTrue(files[2], "Sugartaint (Anthropic Claude) key: none" in files[2])
     assertTrue(files[2], "1 entry" in files[2])
   }
 

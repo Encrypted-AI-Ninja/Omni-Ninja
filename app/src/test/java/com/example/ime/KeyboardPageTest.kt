@@ -374,9 +374,9 @@ class KeyboardPageTest {
     keyboardIs(InUse)
     open(isForAi = true)
 
-    val order = listOf("GEMINI KEY", "Offline mode", "THEME AND SIZE").sortedBy { top(it) }
+    val order = listOf("Google Gemini", "Offline mode", "THEME AND SIZE").sortedBy { top(it) }
 
-    assertEquals(listOf("GEMINI KEY", "Offline mode", "THEME AND SIZE"), order)
+    assertEquals(listOf("Google Gemini", "Offline mode", "THEME AND SIZE"), order)
   }
 
   @Test
@@ -384,7 +384,7 @@ class KeyboardPageTest {
     keyboardIs(InUse)
     open()
 
-    assertTrue(top("THEME AND SIZE") < top("GEMINI KEY"))
+    assertTrue(top("THEME AND SIZE") < top("Google Gemini"))
   }
 
   // --- Back to normal ---

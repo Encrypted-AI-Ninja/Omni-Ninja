@@ -181,9 +181,15 @@ class ClaudeTest {
     val forClaude = runBlocking { BrainKey(application, Brain.Claude).save("AIza-test-key") }
     val forGemini = runBlocking { BrainKey(application, Brain.Gemini).save("sk-ant-test-key") }
 
-    assertTrue(forClaude, "sk-ant-" in forClaude!!)
+    assertTrue(forClaude, "belongs in the box for Cypher" in forClaude!!)
     assertTrue(forGemini, "Claude" in forGemini!!)
     assertNull(runBlocking { BrainKey(application, Brain.Claude).get() ?: BrainKey(application, Brain.Gemini).get() })
+  }
+
+  @Test
+  fun `something that is no key at all says what one looks like`() {
+    val problem = runBlocking { BrainKey(application, Brain.Claude).save("hello") }
+    assertTrue(problem, "sk-ant-" in problem!!)
   }
 
   private fun saveKey(key: String = "sk-ant-test-key") =

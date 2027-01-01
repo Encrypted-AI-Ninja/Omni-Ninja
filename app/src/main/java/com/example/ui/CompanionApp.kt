@@ -382,7 +382,7 @@ private fun TopBar(
                             modifier = Modifier.size(25.dp)
                         )
                         Text(
-                            "RONIN CO-PILOT",
+                            "OMNI NINJA",
                             Modifier.shrinkToFit(),
                             color = if (isGold) Color.White else Coral,
                             fontFamily = if (isGold) Rajdhani else RobotoCondensed,
@@ -856,7 +856,7 @@ fun DojoTab(
                     Gap(18.dp)
                     Column(Modifier.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Ninja Chronos (Age ${profile.age})",
+                            text = "Omni Ninja (Age ${profile.age})",
                             modifier = Modifier.shrinkToFit(),
                             fontFamily = Inconsolata,
                             fontWeight = FontWeight.Bold,
@@ -981,7 +981,7 @@ private fun NinjaPortrait(isSashEquipped: Boolean, isSick: Boolean, isAway: Bool
     Box(contentAlignment = Alignment.Center) {
         Image(
             painterResource(R.drawable.dojo_ring),
-            contentDescription = "Ninja Chronos Avatar",
+            contentDescription = "Omni Ninja",
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1080f / 967f)
@@ -1027,7 +1027,9 @@ fun OpsTab(viewModel: CompanionViewModel) {
     val callProblem by viewModel.callProblem.collectAsState()
     val scanProblem by viewModel.scanProblem.collectAsState()
     val checker by viewModel.checker.collectAsState()
-    val secondOpinion by viewModel.secondOpinion.collectAsState()
+    val opinions by viewModel.opinions.collectAsState()
+    val chatBrain by viewModel.chatBrain.collectAsState()
+    val chatChoices by viewModel.chatChoices.collectAsState()
 
     var chatInput by remember { mutableStateOf("") }
 
@@ -1168,9 +1170,10 @@ fun OpsTab(viewModel: CompanionViewModel) {
                         Body(summary)
                     }
                     Gap(12.dp)
+                    for (opinion in opinions) SecondOpinionBox(opinion)
                     checker?.let { brain ->
                         ForgedButton(
-                            "SECOND OPINION FROM ${brain.name.uppercase()}",
+                            "${if (opinions.isEmpty()) "SECOND" else if (opinions.size == 1) "THIRD" else "FOURTH"} OPINION FROM ${brain.agent.uppercase()}",
                             ChromeForge,
                             { viewModel.askForSecondOpinion() },
                             Modifier.fillMaxWidth().testTag("btn_second_opinion"),
@@ -1178,7 +1181,6 @@ fun OpsTab(viewModel: CompanionViewModel) {
                         )
                         Gap(12.dp)
                     }
-                    secondOpinion?.let { SecondOpinionBox(it) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -1210,8 +1212,12 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     chatInput = ""
                 }
             }
-            Heading("CONVERSATIONAL PERSONA LOOP")
+            Heading("TALK TO THE NINJA")
             Gap(10.dp)
+            if (chatChoices.size > 1) {
+                BrainChips(chatChoices, chatBrain, viewModel::chooseChatBrain)
+                Gap(10.dp)
+            }
 
             LazyColumn(
                 modifier = Modifier
@@ -1315,7 +1321,7 @@ private fun IconTile(icon: Painter, description: String, onClick: () -> Unit, mo
 @Composable
 private fun SecondOpinionBox(opinion: SecondOpinion) {
     SunkenBox(edge = Gold.copy(alpha = 0.6f)) {
-        Label("SECOND OPINION FROM ${opinion.from.name.uppercase()}:", color = Gold)
+        Label("OPINION FROM ${opinion.from.agent.uppercase()}:", color = Gold)
         Gap(6.dp)
         when (val reply = opinion.reply) {
             null -> CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Gold)
@@ -1884,11 +1890,11 @@ fun TacticalTab(viewModel: CompanionViewModel) {
             }
         }
 
-        // Ronin Offline Mode
+        // Offline mode
         ForgedCard(art = { Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.12f, x = 60.dp, y = (-20).dp) }) {
-            Heading("BLOCK 11: THE RONIN PROTOCOL")
+            Heading("BLOCK 11: OFFLINE MODE")
             Gap(8.dp)
-            Body("Stops chat, document scans, call summaries and the keyboard's AI CORE from going to the cloud, whatever the pathways say. Gemini and Claude can't answer while this is on.")
+            Body("Stops chat, document scans, call summaries and the keyboard's AI CORE from going to the cloud, whatever the pathways say. No brain in the cloud can answer while this is on.")
             Gap(18.dp)
 
             Row(
@@ -1899,7 +1905,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                 Column(Modifier.weight(1f)) {
                     Label(if (offlineSlm) "OFFLINE: Cloud Blocked" else "ONLINE: Cloud Open", color = if (offlineSlm) WarningOrange else SuccessGreen)
                     Gap(3.dp)
-                    Note(if (offlineSlm) "Nothing is sent to Gemini or Claude" else "Connected to high-stakes brains")
+                    Note(if (offlineSlm) "Nothing is sent to any cloud" else "Connected to high-stakes brains")
                 }
                 GoldSwitch(offlineSlm, { viewModel.toggleOfflineSlm() }, Modifier.testTag("switch_offline_slm"))
             }

@@ -31,6 +31,8 @@ import com.example.data.Brains
 import com.example.data.Claude
 import com.example.data.Gemini
 import com.example.data.SavedSwitch
+import com.example.data.SlotFourBrain
+import com.example.data.Vector
 import com.example.ui.CompanionApp
 import com.example.ui.CompanionViewModel
 import com.example.ui.theme.MyApplicationTheme
@@ -57,6 +59,7 @@ class MultiBrainKeyCardTest {
   private val application = ApplicationProvider.getApplicationContext<Application>()
   private val clipboard = application.getSystemService(ClipboardManager::class.java)
   private val anthropic = FakeAnthropic()
+  private val openAi = FakeChatServer()
   private val google =
     FakeGoogle().apply { respond = { 200 to if (it.method == "GET") "{}" else answer("Gemini reply") } }
 
@@ -113,7 +116,7 @@ class MultiBrainKeyCardTest {
 
     clipboard.setPrimaryClip(ClipData.newPlainText("joke", "Chuck Norris — no key needed"))
     tap("gemini_key_save")
-    waitFor("can't be a Gemini key")
+    waitFor("can't be a key for Cypher")
     assertEquals(0, google.requests.size)
   }
 
@@ -143,6 +146,109 @@ class MultiBrainKeyCardTest {
     tap("gemini_key_remove")
     waitForTag("gemini_key_missing")
     assertFalse(runBlocking { BrainKey(application, Brain.Gemini).isSaved.first() })
+  }
+
+  // --- A new key for the old one ---
+
+  @Test
+  fun `a new key takes over with two taps`() {
+    runBlocking { BrainKey(application, Brain.Gemini).save("AIza-old-key") }
+    openKeyCard()
+    waitForTag("gemini_key_saved")
+    clipboard.setPrimaryClip(ClipData.newPlainText("key", "AIza-new-key"))
+
+    tap("gemini_key_rotate")
+    tap("gemini_key_save")
+
+    waitFor("has taken over")
+    assertEquals("AIza-new-key", runBlocking { BrainKey(application, Brain.Gemini).get() })
+  }
+
+  @Test
+  fun `a new key that does not work leaves the old one in its place`() {
+    runBlocking { BrainKey(application, Brain.Gemini).save("AIza-old-key") }
+    google.respond = { 400 to error(400, "INVALID_ARGUMENT", "API key not valid.", "API_KEY_INVALID") }
+    openKeyCard()
+    waitForTag("gemini_key_saved")
+    clipboard.setPrimaryClip(ClipData.newPlainText("key", "AIza-wrong-key"))
+
+    tap("gemini_key_rotate")
+    tap("gemini_key_save")
+
+    waitFor("the old one stays")
+    assertEquals("AIza-old-key", runBlocking { BrainKey(application, Brain.Gemini).get() })
+  }
+
+  /** Google may be out of reach. That says nothing about the key. */
+  @Test
+  fun `a new key that could not be checked is kept`() {
+    runBlocking { BrainKey(application, Brain.Gemini).save("AIza-old-key") }
+    google.respond = { 503 to "" }
+    openKeyCard()
+    waitForTag("gemini_key_saved")
+    clipboard.setPrimaryClip(ClipData.newPlainText("key", "AIza-new-key"))
+
+    tap("gemini_key_rotate")
+    tap("gemini_key_save")
+
+    waitFor("overloaded")
+    assertEquals("AIza-new-key", runBlocking { BrainKey(application, Brain.Gemini).get() })
+  }
+
+  // --- Vector and slot 4 ---
+
+  @Test
+  fun `Vector gives the third opinion on a document`() {
+    runBlocking { BrainKey(application, Brain.Gemini).save("AIza-test-key") }
+    runBlocking { BrainKey(application, Brain.Claude).save("sk-ant-test-key") }
+    runBlocking { BrainKey(application, Brain.OpenAi).save("sk-proj-test-key") }
+    anthropic.respond = { 200 to claudeAnswer("Three duties") }
+    openAi.respond = { 200 to chatAnswer("One deadline is missing") }
+    pickedFile = file("letter.pdf", "%PDF-1.7 a letter".toByteArray())
+    openKeyCard()
+    composeTestRule.onNodeWithText("Ops").performClick()
+
+    tap("btn_scan_file")
+    waitFor("Three duties")
+    waitFor("SECOND OPINION FROM VECTOR")
+    tap("btn_second_opinion")
+    waitFor("One deadline is missing")
+    waitFor("THIRD OPINION FROM CYPHER")
+    tap("btn_second_opinion")
+    waitFor("Gemini reply")
+
+    composeTestRule.onNodeWithText("One deadline is missing").assertExists()
+    composeTestRule.onNodeWithTag("btn_second_opinion").assertDoesNotExist()
+  }
+
+  @Test
+  fun `the user can talk to one of them by name`() {
+    runBlocking { BrainKey(application, Brain.Gemini).save("AIza-test-key") }
+    runBlocking { BrainKey(application, Brain.OpenAi).save("sk-proj-test-key") }
+    openKeyCard()
+    composeTestRule.onNodeWithText("Ops").performClick()
+    waitForTag("brain_OpenAi")
+
+    tap("brain_OpenAi")
+    chat("Hello?")
+
+    waitFor("Vector reply")
+    assertEquals(0, google.requests.size)
+  }
+
+  @Test
+  fun `slot 4 takes Lumo with its token`() {
+    openKeyCard()
+    waitForTag("custom_key_missing")
+
+    tap("custom_lumo")
+    composeTestRule.onNodeWithTag("custom_key_input").performScrollTo().performTextInput("my-token")
+    tap("custom_key_save")
+
+    waitFor("LUMO-LITE")
+    waitFor("Slot 4 answers.")
+    assertEquals("https://lumo-api.proton.me/v1/models", openAi.requests.single().url.toString())
+    assertEquals("Bearer my-token", openAi.requests.single().header("Authorization"))
   }
 
   /** Opening the page must not use the internet or Google's quota. */
@@ -184,7 +290,7 @@ class MultiBrainKeyCardTest {
 
     tap("gemini_key_save")
 
-    waitFor("belongs in the box for Claude")
+    waitFor("belongs in the box for Sugartaint")
   }
 
   @Test
@@ -324,7 +430,7 @@ class MultiBrainKeyCardTest {
   }
 
   private fun openKeyCard() {
-    val viewModel = CompanionViewModel(application, Brains(application, Gemini(application, google.api), Claude(application, anthropic.api)))
+    val viewModel = CompanionViewModel(application, Brains(application, Gemini(application, google.api), Claude(application, anthropic.api), Vector(application, openAi.chat), SlotFourBrain(application, openAi.chat)))
     composeTestRule.setContent {
       CompositionLocalProvider(LocalActivityResultRegistryOwner provides FilePicker(pickedFile)) {
         MyApplicationTheme { CompanionApp(viewModel) }

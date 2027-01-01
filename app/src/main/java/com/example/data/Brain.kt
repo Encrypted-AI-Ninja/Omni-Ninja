@@ -4,8 +4,20 @@ import android.content.Context
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** The AIs in the cloud. The user needs a key of their own for each. */
-enum class Brain { Gemini, Claude }
+/**
+ * The AIs that work for the ninja. The user needs a key of their own for each.
+ *
+ * @property agent the name that the user gave it
+ * @property maker whose AI it is
+ */
+enum class Brain(val agent: String, val maker: String) {
+    Gemini("Cypher", "Google Gemini"),
+    Claude("Sugartaint", "Anthropic Claude"),
+    OpenAi("Vector", "OpenAI ChatGPT"),
+
+    /** Whatever the user puts there: see [SlotFour]. */
+    Custom("Slot 4", "Your own AI"),
+}
 
 /** What one of them is asked. */
 data class Question(
@@ -29,7 +41,8 @@ data class Turn(val isUser: Boolean, val text: String)
 sealed interface BrainReply {
     data class Answer(val text: String) : BrainReply
 
-    data class Problem(val message: String) : BrainReply
+    /** @property isBadKey true if the maker of the AI says that the key is wrong */
+    data class Problem(val message: String, val isBadKey: Boolean = false) : BrainReply
 }
 
 interface CloudBrain {
@@ -52,15 +65,18 @@ class BrainKey(context: Context, private val brain: Brain) {
     /** Returns what went wrong, or null when the key is saved. */
     suspend fun save(text: String): String? {
         val key = text.filterNot { it.isWhitespace() }
-        val isClaudes = key.startsWith(CLAUDE_START)
+        val owner = ownerOf(key)
         return when {
             key.isEmpty() -> "Nothing is copied yet. Copy your key first, then come back."
-            brain == Brain.Gemini && isClaudes -> "That is a Claude key. It belongs in the box for Claude."
-            brain == Brain.Claude && !isClaudes -> "That can't be a Claude key. They all start with $CLAUDE_START."
-            // A key travels in a header, which takes nothing but plain characters.
-            key.any { it !in '!'..'~' } -> "That can't be a $brain key. Copy the whole key and nothing else."
-            vault.write(name, key) -> null
-            else -> "This phone could not save the key."
+            brain == Brain.Custom || owner == null || owner == brain -> when {
+                brain == Brain.Claude && owner == null -> "That can't be a key for Sugartaint. Claude keys all start with $CLAUDE_START."
+                brain == Brain.OpenAi && owner == null -> "That can't be a key for Vector. OpenAI keys all start with $OPENAI_START."
+                // A key travels in a header, which takes nothing but plain characters.
+                key.any { it !in '!'..'~' } -> "That can't be a key for ${brain.agent}. Copy the whole key and nothing else."
+                vault.write(name, key) -> null
+                else -> "This phone could not save the key."
+            }
+            else -> "That is a ${owner.maker} key. It belongs in the box for ${owner.agent}."
         }
     }
 
@@ -68,5 +84,14 @@ class BrainKey(context: Context, private val brain: Brain) {
 
     private companion object {
         const val CLAUDE_START = "sk-ant-"
+        const val OPENAI_START = "sk-"
+
+        /** Null if the key does not say whose it is. */
+        fun ownerOf(key: String): Brain? = when {
+            key.startsWith(CLAUDE_START) -> Brain.Claude
+            key.startsWith(OPENAI_START) -> Brain.OpenAi
+            key.startsWith("AIza") || key.startsWith("AQ.") -> Brain.Gemini
+            else -> null
+        }
     }
 }

@@ -70,12 +70,12 @@ class KeyboardSettingsActivityTest {
   fun `an open page moves AI CORE's part to the top when the user comes from there`() {
     Robolectric.buildActivity(KeyboardSettingsActivity::class.java, KeyboardSettingsActivity.intent(app)).use { page ->
       page.setup()
-      assertTrue(top("THEME AND SIZE") < top("GEMINI KEY"))
+      assertTrue(top("THEME AND SIZE") < top("Google Gemini"))
 
       page.newIntent(KeyboardSettingsActivity.intent(app, isForAi = true))
       rule.waitForIdle()
 
-      assertTrue(top("GEMINI KEY") < top("THEME AND SIZE"))
+      assertTrue(top("Google Gemini") < top("THEME AND SIZE"))
     }
   }
 

@@ -307,10 +307,10 @@ class AiCoreTest {
     phone.tap("AI CORE", "FIX TYPOS")
     phone.waitFor("Their going home.")
     assertEquals(0, anthropic.requests.size)
-    phone.tap("SECOND OPINION FROM CLAUDE")
+    phone.tap("SECOND OPINION FROM SUGARTAINT")
     phone.waitFor("They're going home.")
-    phone.find("SECOND OPINION FROM CLAUDE").assertDoesNotExist()
-    phone.find("SECOND OPINION FROM GEMINI").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM SUGARTAINT").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM CYPHER").assertDoesNotExist()
     phone.tap("REPLACE")
 
     assertEquals("They're going home.", phone.text)
@@ -325,7 +325,7 @@ class AiCoreTest {
     phone.tap("AI CORE", "REWRITE")
     phone.waitFor("Gemini reply")
 
-    phone.tap("SECOND OPINION FROM CLAUDE")
+    phone.tap("SECOND OPINION FROM SUGARTAINT")
     phone.waitFor("Claude is overloaded right now. Try again in a minute.")
     anthropic.respond = { 200 to claudeAnswer("Claude agrees") }
     phone.tap("AGAIN")
@@ -340,7 +340,7 @@ class AiCoreTest {
     phone.tap("AI CORE", "REWRITE")
     phone.waitFor("Gemini reply")
 
-    phone.find("SECOND OPINION FROM CLAUDE").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM SUGARTAINT").assertDoesNotExist()
   }
 
   private fun saveClaudeKey() = runBlocking { BrainKey(phone.context, Brain.Claude).save("sk-ant-not-a-real-key") }
@@ -371,8 +371,8 @@ class AiCoreTest {
     phone.tap("AI CORE", "FORMAL")
     phone.waitFor("Local reply")
 
-    phone.find("SECOND OPINION FROM CLAUDE").assertDoesNotExist()
-    phone.find("SECOND OPINION FROM GEMINI").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM SUGARTAINT").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM CYPHER").assertDoesNotExist()
   }
 
   @Test

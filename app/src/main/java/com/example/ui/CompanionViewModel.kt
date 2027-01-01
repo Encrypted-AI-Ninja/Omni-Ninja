@@ -28,7 +28,7 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-/** @property reply null while the other AI is still reading */
+/** What one more brain says about a document. @property reply null while it is still reading */
 data class SecondOpinion(val from: Brain, val reply: BrainReply?)
 
 data class SubscriptionItem(
@@ -71,7 +71,7 @@ class CompanionViewModel @JvmOverloads constructor(
     // --- State: Chat/Conversational ---
     private val _chatMessages = MutableStateFlow<List<ChatMessage>>(
         listOf(
-            ChatMessage("Ninja", "Greetings. Ninja Core active. Ready to co-pilot. Drop a command, or say 'kick rocks' if you need space.")
+            ChatMessage("Ninja", "Omni Ninja here. Paperwork, phone calls, brain fog, bad days: hand them over. Say what you need, or say 'kick rocks' if you want space.")
         )
     )
     val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
@@ -145,8 +145,9 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _checker = MutableStateFlow<Brain?>(null)
     val checker: StateFlow<Brain?> = _checker.asStateFlow()
 
-    private val _secondOpinion = MutableStateFlow<SecondOpinion?>(null)
-    val secondOpinion: StateFlow<SecondOpinion?> = _secondOpinion.asStateFlow()
+    private val _opinions = MutableStateFlow<List<SecondOpinion>>(emptyList())
+    val opinions: StateFlow<List<SecondOpinion>> = _opinions.asStateFlow()
+    private var summaryFrom: Brain? = null
 
     private var askChecker: suspend (Brain) -> BrainReply = { BrainReply.Problem("") }
     private var opinion: Job? = null
@@ -335,8 +336,21 @@ class CompanionViewModel @JvmOverloads constructor(
     }
 
     /** Every request to an AI goes through here. */
-    private suspend fun askNinja(text: String, context: String = "", history: List<Turn> = emptyList(), file: PickedFile? = null) =
-        brains.ask(Work.Deep, Question(text, NINJA_INSTRUCTION, context, history, file))
+    private suspend fun askNinja(text: String, context: String = "", history: List<Turn> = emptyList(), file: PickedFile? = null, by: Brain? = null) =
+        brains.ask(Work.Deep, Question(text, NINJA_INSTRUCTION, context, history, file), by)
+
+    /** Who the user wants to talk to. Null leaves it to the team. */
+    private val _chatBrain = MutableStateFlow<Brain?>(null)
+    val chatBrain: StateFlow<Brain?> = _chatBrain.asStateFlow()
+
+    /** Everybody who can be talked to right now. */
+    val chatChoices: StateFlow<List<Brain>> by lazy {
+        combine(keySlots.map { it.hasKey } + pathways.teams) { brains.choices() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
+    fun chooseChatBrain(brain: Brain?) {
+        _chatBrain.value = brain
+    }
 
     // --- The user's own keys for the AIs, and what the AIs should remember ---
     val keySlots: List<KeySlot> = Brain.entries.map { KeySlot(application, it, brains, viewModelScope) }
@@ -437,7 +451,7 @@ $communicationStyleGuide
 
 Answer in a conversation and match the posture protocol.
 """
-            val reply = askNinja(text, companionContext.trim(), talk.toList())
+            val reply = askNinja(text, companionContext.trim(), talk.toList(), by = _chatBrain.value?.takeIf { it in brains.choices() })
             val answer = when (reply) {
                 is BrainReply.Answer -> reply.text
                 is BrainReply.Problem -> {
@@ -642,7 +656,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 }
             }
             _scannedDocSummary.value = summary
-            _checker.value = brains.otherThan(brain)
+            summaryFrom = brain
+            _checker.value = brains.nextChecker(listOf(brain))
             askChecker = {
                 val check = "$prompt\n\nAnother AI answered this:\n<<<\n$summary\n>>>\n\n$CHECK_SUMMARY"
                 brains.ask(Work.SecondOpinion, question.copy(text = check), it)
@@ -659,13 +674,15 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         }
     }
 
-    /** The other AI reads the document too and checks the summary. */
+    /** The next brain reads the document too and checks the summary. */
     fun askForSecondOpinion() {
         val checker = _checker.value ?: return
         _checker.value = null
-        _secondOpinion.value = SecondOpinion(checker, null)
+        val before = _opinions.value
+        _opinions.value = before + SecondOpinion(checker, null)
         opinion = viewModelScope.launch {
-            _secondOpinion.value = SecondOpinion(checker, askChecker(checker))
+            _opinions.value = before + SecondOpinion(checker, askChecker(checker))
+            _checker.value = brains.nextChecker(_opinions.value.map { it.from } + listOfNotNull(summaryFrom))
         }
     }
 
@@ -709,7 +726,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         _scanProblem.value = null
         _checker.value = null
         opinion?.cancel()
-        _secondOpinion.value = null
+        _opinions.value = emptyList()
     }
 
     // --- Smartwatch & Sleep Sync (Core Block 3) ---
@@ -1021,7 +1038,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (goesOffline) "Ronin Offline Mode Active" else "Cloud Connection Restored",
+                    title = if (goesOffline) "Offline Mode Active" else "Cloud Connection Restored",
                     description = if (goesOffline) "Cloud connection cut. Chat, scans and call summaries stay on the phone." else "Chat, scans and call summaries can use the cloud again.",
                     category = "System",
                     starsGained = 50

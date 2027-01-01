@@ -50,7 +50,7 @@ class Claude(context: Context, private val api: ClaudeApiService = ClaudeClient.
             send(key)
         } catch (e: HttpException) {
             Log.w(TAG, "Claude answered with error ${e.code()}")
-            BrainReply.Problem(explain(e.code(), e.response()?.errorBody()?.string().orEmpty()))
+            BrainReply.Problem(explain(e.code(), e.response()?.errorBody()?.string().orEmpty()), isBadKey = e.code() == 401)
         } catch (e: IOException) {
             Log.w(TAG, "No answer from Claude: ${e.javaClass.simpleName}")
             BrainReply.Problem(NO_CONNECTION)

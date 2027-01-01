@@ -152,7 +152,7 @@ class DebugReports(private val context: Context, private val readLog: () -> List
         add("Privacy switch: ${onOff(SavedSwitch.privacy(context).isOn)}")
         add("")
         add("Vault key guarded by: ${Vault(context).protection()?.name ?: "nothing yet"}")
-        for (brain in Brain.entries) add("$brain key: ${if (BrainKey(context, brain).isSaved.first()) "saved" else "none"}")
+        for (brain in Brain.entries) add("${brain.agent} (${brain.maker}) key: ${if (BrainKey(context, brain).isSaved.first()) "saved" else "none"}")
         val survival = SurvivalLog(context).all.first()
         add("Survival log: ${survival.size} ${if (survival.size == 1) "entry" else "entries"}")
         for (entry in survival.take(MOST_ENDS)) add("    ${time(entry.time)}  ${entry.kind}")

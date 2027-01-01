@@ -32,7 +32,7 @@ class Gemini(context: Context, private val api: GeminiApiService = RetrofitClien
             send(key)
         } catch (e: HttpException) {
             Log.w(TAG, "Gemini answered with error ${e.code()}")
-            BrainReply.Problem(explain(e.code(), e.response()?.errorBody()?.string().orEmpty()))
+            explain(e.code(), e.response()?.errorBody()?.string().orEmpty()).let { BrainReply.Problem(it, isBadKey = it == BAD_KEY) }
         } catch (e: IOException) {
             Log.w(TAG, "No answer from Gemini: ${e.javaClass.simpleName}")
             BrainReply.Problem(NO_CONNECTION)

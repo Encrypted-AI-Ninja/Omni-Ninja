@@ -1,10 +1,12 @@
 package com.example
 
+import android.graphics.Bitmap
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import com.example.data.BrainReply
+import com.example.data.ChatService
 import com.example.data.ClaudeApiService
 import com.example.data.ClaudeClient
 import com.example.data.CloudBrain
@@ -231,6 +233,14 @@ fun claudeAnswer(text: String, stopReason: String = "end_turn") =
 fun claudeError(type: String, code: String? = null) =
   """{"type":"error","error":{"type":"$type","message":"Some words that may change."${if (code == null) "" else ""","details":{"error_code":"$code"}"""}},"request_id":"req_1"}"""
 
+/** Any server that speaks OpenAI's language: OpenAI itself, Lumo, or a computer at home. */
+class FakeChatServer(answer: String = chatAnswer("Vector reply")) : FakeCloud(answer) {
+  val chat = ChatService(ChatService.chatHttp.faked())
+}
+
+fun chatAnswer(text: String, reason: String = "stop", refusal: String = "null") =
+  """{"id":"c1","object":"chat.completion","choices":[{"index":0,"finish_reason":"$reason","message":{"role":"assistant","content":"$text","refusal":$refusal}}]}"""
+
 /** An AI without its servers. Answers with its own [name]. */
 class FakeBrain(private val name: String, var respond: suspend (Question) -> BrainReply = { BrainReply.Answer("$name reply") }) : CloudBrain {
   val asked: MutableList<Question> = CopyOnWriteArrayList()
@@ -263,7 +273,9 @@ class FakeModel : LocalModel {
 
   override fun download() = download
 
-  override suspend fun answer(prompt: String): String {
+  override suspend fun name() = "nano-test"
+
+  override suspend fun answer(prompt: String, picture: Bitmap?): String {
     if (needsFront && !isInFront) throw LocalModel.Trouble(LocalModel.Trouble.Kind.NotInFront)
     trouble?.let { throw LocalModel.Trouble(it) }
     asked += prompt

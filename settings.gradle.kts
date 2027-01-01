@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Ronin Companion"
+rootProject.name = "Omni Ninja"
 
 include(":app")

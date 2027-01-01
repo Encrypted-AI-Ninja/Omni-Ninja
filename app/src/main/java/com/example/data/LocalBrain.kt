@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.graphics.Bitmap
 import com.example.data.LocalModel.Status
 import com.example.data.LocalModel.Trouble
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,8 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * @param inFront does the work while a screen of this app is in front of all others. Returns null if the user leaves that screen.
  */
 class LocalBrain(
-    context: Context,
-    private val model: LocalModel? = LocalModel.ofThisPhone(context),
+    private val phone: Context,
+    private val model: LocalModel? = LocalModel.ofThisPhone(phone),
     private val inFront: suspend (suspend () -> BrainReply) -> BrainReply? = { it() },
 ) {
     sealed interface State {
@@ -36,7 +37,7 @@ class LocalBrain(
         data object Silent : State
     }
 
-    private val isSwitchedOn = Pathways(context).local
+    private val isSwitchedOn = Pathways(phone).local
     private val now = MutableStateFlow<State>(State.Looking)
     val state: StateFlow<State> = now.asStateFlow()
 
@@ -50,6 +51,9 @@ class LocalBrain(
             Status.Silent -> State.Silent
         }
     }
+
+    /** What the phone has for it: Android, Google's AI service, the model and the memory. */
+    suspend fun facts(): String = LocalFacts(phone).line(if (now.value == State.Ready) model?.name() else null)
 
     /** Android fetches the AI from Google. */
     suspend fun download() {
@@ -79,14 +83,17 @@ class LocalBrain(
             Status.Silent -> return problem(Trouble(Trouble.Kind.Other))
             Status.Ready -> Unit
         }
-        val prompt = "${question.instruction}\n\n${question.text}"
+        if (question.file?.type == PickedFile.PDF) return BrainReply.Problem("The phone's own AI can look at pictures, but not at PDF files.")
+        val talk = question.history.joinToString("\n") { (if (it.isUser) "User: " else "You: ") + it.text }
+        val prompt = listOf(question.instruction, question.context, talk, question.text).filter { it.isNotEmpty() }.joinToString("\n\n")
+        val picture = question.file?.picture()
         return try {
-            answer(model, prompt)
+            answer(model, prompt, picture)
         } catch (e: Trouble) {
             if (e.kind != Trouble.Kind.NotInFront) return problem(e)
             val reply = inFront {
                 try {
-                    answer(model, prompt)
+                    answer(model, prompt, picture)
                 } catch (e: Trouble) {
                     problem(e)
                 }
@@ -95,8 +102,8 @@ class LocalBrain(
         }
     }
 
-    private suspend fun answer(model: LocalModel, prompt: String): BrainReply {
-        val text = model.answer(prompt).trim()
+    private suspend fun answer(model: LocalModel, prompt: String, picture: Bitmap?): BrainReply {
+        val text = model.answer(prompt, picture).trim()
         return if (text.isEmpty()) problem(Trouble(Trouble.Kind.Other)) else BrainReply.Answer(text)
     }
 

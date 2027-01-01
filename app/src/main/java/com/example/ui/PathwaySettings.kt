@@ -16,8 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.Brain
 import com.example.data.CloudStop
 import com.example.data.LocalBrain
 import com.example.data.LocalBrain.State
@@ -99,7 +102,7 @@ private fun CloudPathway(pathways: Pathways) {
     val stop by pathways.cloudStops.collectAsState(pathways.cloudStop)
     val team by pathways.teams.collectAsState(pathways.team)
 
-    SavedSwitchRow(pathways.cloud, "A: Cloud tag-team", "Gemini and Claude answer, with your own keys.", "switch_pathway_cloud")
+    SavedSwitchRow(pathways.cloud, "A: Cloud tag-team", "Cypher, Sugartaint, Vector and slot 4 answer, with your own keys.", "switch_pathway_cloud")
     if (stop == CloudStop.OfflineMode) {
         Gap(6.dp)
         Note("Offline mode is on and stops the cloud anyway.", color = WarningOrange)
@@ -107,23 +110,18 @@ private fun CloudPathway(pathways: Pathways) {
     Gap(12.dp)
     @Composable
     fun Choice(choice: Team, modifier: Modifier) = Choice(choice.label, choice == team, { pathways.team = choice }, modifier.testTag("team_${choice.name}"))
-    // On a narrow phone with large text, three do not fit next to each other.
-    if (LocalConfiguration.current.screenWidthDp < 330 * LocalDensity.current.fontScale) {
-        Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
-            for (choice in Team.entries) Choice(choice, Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
-            for (choice in Team.entries) Choice(choice, Modifier.weight(1f))
+    Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        Choice(Team.TagTeam, Modifier.fillMaxWidth())
+        // On a narrow phone with large text, two do not fit next to each other.
+        val columns = if (LocalConfiguration.current.screenWidthDp < 300 * LocalDensity.current.fontScale) 1 else 2
+        for (row in (Team.entries - Team.TagTeam).chunked(columns)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (choice in row) Choice(choice, Modifier.weight(1f)) }
         }
     }
     Gap(8.dp)
     Note(
-        when (team) {
-            Team.TagTeam -> "Gemini does the quick work on the keyboard. Claude does chat, scans and second opinions. With only one key saved, that AI does it all."
-            Team.GeminiOnly -> "Everything goes to Gemini. Claude gets nothing."
-            Team.ClaudeOnly -> "Everything goes to Claude, the quick work too. Gemini gets nothing."
-        },
+        team.only?.let { "Everything goes to ${it.agent}. The others get nothing." }
+            ?: "Cypher does the quick work on the keyboard. Sugartaint does chat and scans. Each can check the others. Who has no key leaves the work to the next one.",
     )
 }
 
@@ -133,8 +131,10 @@ internal fun LocalPathway(pathways: Pathways, brain: LocalBrain) {
     val state by brain.state.collectAsState()
     val scope = rememberCoroutineScope()
     val isThere = state != State.Missing && state != State.Looking
+    var facts by remember { mutableStateOf("") }
     LaunchedEffect(brain) {
         brain.look()
+        facts = brain.facts()
         // A download goes on without us. Android does not say how far it is then.
         while (brain.state.value == State.Downloading(null)) {
             delay(5_000)
@@ -170,11 +170,24 @@ internal fun LocalPathway(pathways: Pathways, brain: LocalBrain) {
             Note("Android fetches it from Google. It is big, so use Wi-Fi.")
         }
     }
+    if (facts.isNotEmpty()) {
+        Gap(8.dp)
+        Note("$facts.")
+    }
+}
+
+/** Who should answer. The team decides if nobody is picked. */
+@Composable
+internal fun BrainChips(brains: List<Brain>, chosen: Brain?, onChoose: (Brain?) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(6.dp)) {
+        Choice("TEAM", chosen == null, { onChoose(null) }, Modifier.weight(1f).testTag("brain_team"))
+        for (brain in brains) Choice(brain.agent.uppercase(), chosen == brain, { onChoose(brain) }, Modifier.weight(1f).testTag("brain_${brain.name}"))
+    }
 }
 
 /** One of a few things to choose from. */
 @Composable
-private fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier) {
+internal fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(7.dp)
     Box(
         modifier
@@ -186,6 +199,6 @@ private fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modifi
             .padding(horizontal = 6.dp, vertical = 8.dp),
         Alignment.Center,
     ) {
-        Note(text, color = if (isChosen) Gold else Mist, textAlign = TextAlign.Center)
+        Note(text, Modifier.shrinkToFit(), color = if (isChosen) Gold else Mist, textAlign = TextAlign.Center)
     }
 }

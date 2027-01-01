@@ -10,8 +10,10 @@ import com.example.data.BrainReply.Problem
 import com.example.data.Brains
 import com.example.data.Pathways
 import com.example.data.Question
+import com.example.data.SavedSlotFour
 import com.example.data.SavedSwitch
 import com.example.data.Scrubber
+import com.example.data.SlotFourBrain
 import com.example.data.Soul
 import com.example.data.Team
 import com.example.data.Turn
@@ -41,7 +43,9 @@ class BrainsTest {
   private val application = ApplicationProvider.getApplicationContext<Application>()
   private val gemini = FakeBrain("Gemini")
   private val claude = FakeBrain("Claude")
-  private val brains = Brains(application, gemini, claude)
+  private val openAi = FakeBrain("Vector")
+  private val home = FakeChatServer(chatAnswer("Slot 4 reply"))
+  private val brains = Brains(application, gemini, claude, openAi, SlotFourBrain(application, home.chat))
   private val pathways = Pathways(application)
   private val soul = Soul(application)
 
@@ -74,11 +78,13 @@ class BrainsTest {
   /** Somebody who picks one brain does not want their words at the other one, not even for want of a key. */
   @Test
   fun `a brain that plays alone gets everything, with or without a key`() {
-    for ((team, brain) in listOf(Team.ClaudeOnly to Brain.Claude, Team.GeminiOnly to Brain.Gemini)) {
-      pathways.team = team
-      for (work in Work.entries) assertEquals("$team, $work", brain, pick(work))
-      saveKeys(Brain.entries.single { it != brain })
-      for (work in Work.entries) assertEquals("$team, $work", brain, pick(work))
+    for (round in 1..2) {
+      for (team in Team.entries - Team.TagTeam) {
+        pathways.team = team
+        for (work in Work.entries) assertEquals("$team, $work", team.only, pick(work))
+        assertEquals(listOf(team.only), runBlocking { brains.choices() })
+      }
+      saveKeys(Brain.Gemini, Brain.Claude, Brain.OpenAi)
     }
   }
 
@@ -93,6 +99,34 @@ class BrainsTest {
 
     pathways.team = Team.GeminiOnly
     assertNull(secondOpinionOn(Brain.Gemini))
+  }
+
+  @Test
+  fun `all four play in the tag-team, and each can check the others`() {
+    saveKeys(Brain.OpenAi)
+    for (work in Work.entries) assertEquals(work.name, Brain.OpenAi, pick(work))
+    saveKeys(Brain.Gemini, Brain.Claude)
+    assertNull(runBlocking { SavedSlotFour(application).save("https://lumo-api.proton.me/v1/", "lumo-lite", "a-token") })
+
+    assertEquals(Brain.entries, runBlocking { brains.choices() })
+    assertEquals(Brain.Gemini, pick(Work.Cleanup))
+    assertEquals(Brain.Claude, pick(Work.Deep))
+    val opinions = mutableListOf(Brain.Gemini)
+    while (true) opinions += runBlocking { brains.nextChecker(opinions) } ?: break
+    assertEquals(listOf(Brain.Gemini, Brain.Claude, Brain.OpenAi, Brain.Custom), opinions)
+    assertEquals(Answer("Slot 4 reply"), runBlocking { brains.ask(Work.Deep, Question("Hello?", "Be kind."), Brain.Custom) })
+  }
+
+  /** What the phone does by itself needs no switch for the cloud. */
+  @Test
+  fun `the phone's own AI in slot 4 answers in offline mode too`() {
+    SavedSwitch.offlineMode(application).isOn = true
+    SavedSwitch.privacy(application).isOn = true
+    runBlocking { SavedSlotFour(application).savePhone() }
+    brains.askPhone = { Answer("heard: ${it.text}") }
+
+    assertEquals(Answer("heard: My SSN is 123-45-6789."), runBlocking { brains.ask(Work.Deep, Question("My SSN is 123-45-6789.", "Be kind."), Brain.Custom) })
+    assertEquals(0, home.requests.size)
   }
 
   /** A question costs money with one brain and not with the other. Only the user may decide to ask again. */
@@ -243,7 +277,7 @@ class BrainsTest {
   }
 
   private fun saveKeys(vararg owners: Brain) = runBlocking {
-    for (brain in owners) assertNull(BrainKey(application, brain).save(if (brain == Brain.Claude) "sk-ant-test-key" else "AIza-test-key"))
+    for (brain in owners) assertNull(BrainKey(application, brain).save(TEST_KEYS.getValue(brain)))
   }
 
   private fun saveSoul(text: String) = assertNull(runBlocking { soul.save(text) })
@@ -254,5 +288,9 @@ class BrainsTest {
 
   private fun pick(work: Work): Brain = runBlocking { brains.pick(work) }
 
-  private fun secondOpinionOn(brain: Brain): Brain? = runBlocking { brains.otherThan(brain) }
+  private fun secondOpinionOn(brain: Brain): Brain? = runBlocking { brains.nextChecker(listOf(brain)) }
+
+  private companion object {
+    val TEST_KEYS = mapOf(Brain.Gemini to "AIza-test-key", Brain.Claude to "sk-ant-test-key", Brain.OpenAi to "sk-proj-test-key")
+  }
 }

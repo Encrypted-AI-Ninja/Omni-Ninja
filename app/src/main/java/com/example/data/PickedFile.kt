@@ -40,6 +40,9 @@ private fun InputStream.readUpTo(most: Int): ByteArray {
 class PickedFile(val name: String, val type: String, private val bytes: ByteArray) {
     fun inBase64(): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
+    /** Null if it is no picture. */
+    fun picture(): Bitmap? = if (type == PDF) null else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+
     override fun toString() = "$name ($type)"
 
     /** What came out of reading it. */
