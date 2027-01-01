@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +43,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -60,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -90,6 +94,7 @@ fun KeyboardView(keyboard: Keyboard) {
     val most = LocalConfiguration.current.screenHeightDp.dp * 0.55f
     val height = min(settings.heightIn(typist.field.app).dp, most)
 
+    MakeRoomForNavigationBar()
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
         Column(Modifier.fillMaxWidth().then(look.frame()).navigationBarsPadding()) {
             val suggestions = keyboard.suggestions
@@ -98,6 +103,17 @@ fun KeyboardView(keyboard: Keyboard) {
             if (keyboard.panel == Panel.Clips) ClipsPanel(keyboard, look, room) else Keys(keyboard, look, room)
         }
     }
+}
+
+/**
+ * Android can report the bar at the bottom of the screen in the middle of measuring the window, and then does not notice
+ * that the keyboard needs more room. So this asks for it once more.
+ */
+@Composable
+private fun MakeRoomForNavigationBar() {
+    val view = LocalView.current
+    val bar = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+    LaunchedEffect(bar) { view.requestLayout() }
 }
 
 @Composable
