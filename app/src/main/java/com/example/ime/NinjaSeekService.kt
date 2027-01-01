@@ -1,5 +1,6 @@
 package com.example.ime
 
+import android.app.Activity
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.view.HapticFeedbackConstants
@@ -78,10 +79,14 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
 
     override fun openSettings() {
         requestHideSelf(0)
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        open(MainActivity::class.java)
     }
 
     override fun chooseKeyboard() {
         getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
+
+    override fun askForMicrophone() = open(MicrophoneActivity::class.java)
+
+    private fun open(screen: Class<out Activity>) = startActivity(Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

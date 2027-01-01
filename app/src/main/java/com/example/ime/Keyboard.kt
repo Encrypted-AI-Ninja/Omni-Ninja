@@ -10,19 +10,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.example.data.Gemini
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** What takes the place of the keys, or joins them. */
-enum class Panel { None, Clips }
+enum class Panel { None, Clips, AiCore }
 
 /**
  * The keyboard without its looks: which keys are there and what they do. Android's keyboard service opens it on a text
  * field, and [KeyboardView] shows it.
  */
-class Keyboard(context: Context, private val scope: CoroutineScope, private val phone: Phone) : KeyActions {
+class Keyboard(
+    context: Context,
+    private val scope: CoroutineScope,
+    private val phone: Phone,
+    gemini: Gemini = Gemini(context),
+) : KeyActions {
 
     /** What only the keyboard service can do. */
     interface Phone {
@@ -33,6 +39,9 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
 
         /** Shows the list of all keyboards on this phone. */
         fun chooseKeyboard()
+
+        /** Asks the user whether the app may use it. Only needed once. */
+        fun askForMicrophone()
     }
 
     private val savedSettings = SavedKeyboardSettings(context)
@@ -52,6 +61,13 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
     /** Types into the open text field. Null before the first field is opened. */
     var typist by mutableStateOf<Typist?>(null)
         private set
+
+    val ai = AiCore(context, scope, gemini) { settings }
+
+    /** What the keys type into: the text field, or the prompt of the AI panel. */
+    val target by derivedStateOf { if (panel == Panel.AiCore && ai.state == AiCore.State.Asking) ai.typist else typist }
+
+    val dictation = Dictation(context, phone::askForMicrophone) { target }
 
     var page by mutableStateOf(Page.Letters)
         private set
@@ -73,10 +89,10 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
         private set
 
     // The keys are drawn from these. They only change when something really looks different.
-    val rows by derivedStateOf { typist?.let { rowsOf(page, it.field) }.orEmpty() }
-    val shift by derivedStateOf { typist?.shift ?: Shift.Off }
-    val enterAction by derivedStateOf { typist?.field?.enterAction }
-    val enterLabel by derivedStateOf { typist?.field?.enterLabel }
+    val rows by derivedStateOf { target?.let { rowsOf(page, it.field) }.orEmpty() }
+    val shift by derivedStateOf { target?.shift ?: Shift.Off }
+    val enterAction by derivedStateOf { target?.field?.enterAction }
+    val enterLabel by derivedStateOf { target?.field?.enterLabel }
 
     /** True once the letters stop coming. Otherwise suggestions would flash by while a word is being typed. */
     private var isPausing by mutableStateOf(false)
@@ -102,13 +118,17 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
 
     /** @param isSameField true if the app only starts its field again, as some do after every letter */
     fun open(connection: InputConnection, info: EditorInfo, isSameField: Boolean = false) {
+        dictation.stop()
         val last = typist
         last?.leave()
         speller.forget()
         val next = Typist(connection, info, { settings }, speller)
         if (isSameField && last?.shift == Shift.Locked) next.lockShift()
         if (!isSameField || last == null || last.field.wantsNumbers != next.field.wantsNumbers) page = openingPage(next.field)
-        if (!isSameField) panel = Panel.None
+        if (!isSameField) {
+            panel = Panel.None
+            ai.reset()
+        }
         typist = next
         isLocked = lock.isDeviceLocked
         isOpen = true
@@ -116,12 +136,18 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
 
     /** The app says where its cursor is. */
     fun cursorMoved(start: Int, end: Int) {
-        typist?.cursorReported(start, end)
+        val typist = typist ?: return
+        val wasHearing = typist.isHearing
+        typist.cursorReported(start, end)
+        // The user tapped another place in the text. The rest of the sentence does not belong there.
+        if (wasHearing && !typist.isHearing) dictation.stop()
     }
 
     fun close() {
+        dictation.stop()
         typist?.leave()
         speller.forget()
+        ai.stop()
         isOpen = false
     }
 
@@ -132,7 +158,8 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
     }
 
     override fun press(key: Key) {
-        val typist = typist ?: return
+        val typist = target ?: return
+        dictation.stop()
         when (key) {
             is Key.Sign -> {
                 typist.type(key.text)
@@ -155,13 +182,14 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
     }
 
     override fun hold(key: Key): Boolean {
-        val typist = typist ?: return false
+        val typist = target ?: return false
         val macro = macroOn(key)
+        dictation.stop()
         when {
             key == Key.Backspace -> typist.deleteWord()
             key == HIDE -> {
                 isStealth = true
-                panel = Panel.None
+                show(Panel.None)
             }
             key == SHOW && isStealth -> isStealth = false
             macro != null -> typist.insert(macro)
@@ -174,7 +202,8 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
     /** For the moment when somebody looks over the user's shoulder. */
     override fun swipeLeft(): Boolean {
         if (!settings.swipePurge) return false
-        typist?.purge()
+        dictation.stop()
+        target?.purge()
         touched(Key.Backspace)
         return true
     }
@@ -193,11 +222,17 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
     // --- The strip above the keys ---
 
     fun undo() {
-        typist?.undo()
+        target?.undo()
     }
 
     fun redo() {
-        typist?.redo()
+        target?.redo()
+    }
+
+    /** Listens and types what the user says. The words go where the keys type, so a panel that hides the keys closes. */
+    fun startDictation() {
+        if (panel != Panel.None && target === typist) show(Panel.None)
+        dictation.start()
     }
 
     // --- Spelling ---
@@ -225,7 +260,38 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
 
     /** Opens a panel. The button of an open panel leads back to the keys. */
     fun show(next: Panel) {
+        dictation.stop()
         panel = if (panel == next) Panel.None else next
+        if (panel == Panel.AiCore) openAi() else ai.stop()
+        target?.let { turnTo(openingPage(it.field)) }
+    }
+
+    private fun openAi() {
+        val problem = whyNotAsk()
+        ai.open(if (problem == null) typist?.textToWorkOn().orEmpty() else "", problem)
+    }
+
+    private fun whyNotAsk(): String? = when {
+        isLocked -> AiCore.LOCKED
+        isStealth -> AiCore.HIDDEN
+        typist?.field?.isPrivate == true -> AiCore.PRIVATE
+        else -> null
+    }
+
+    fun insertAnswer() {
+        val answer = ai.state as? AiCore.State.Answer ?: return
+        typist?.add(answer.text)
+        leaveAi()
+    }
+
+    fun replaceWithAnswer() {
+        val answer = ai.state as? AiCore.State.Answer ?: return
+        if (typist?.replace(ai.source, answer.text) == true) leaveAi() else ai.noteTextChanged()
+    }
+
+    private fun leaveAi() {
+        show(Panel.None)
+        ai.reset()
     }
 
     fun openSettings() = phone.openSettings()
@@ -242,7 +308,7 @@ class Keyboard(context: Context, private val scope: CoroutineScope, private val 
 
     fun useClip(clip: String) {
         typist?.insert(clip)
-        panel = Panel.None
+        show(Panel.None)
     }
 
     fun deleteClip(clip: String) {

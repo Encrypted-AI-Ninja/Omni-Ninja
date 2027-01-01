@@ -1,0 +1,297 @@
+package com.example.ime
+
+import android.app.KeyguardManager
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import com.example.FakeGoogle
+import com.example.FakeGoogle.Companion.answer
+import com.example.PhoneKeyStore
+import com.example.data.GeminiKey
+import com.example.data.SavedSwitch
+import com.example.ime.OpenKeyboard.Companion.PASSWORD
+import com.example.ime.OpenKeyboard.Companion.PLAIN
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xhdpi")
+class AiCoreTest {
+
+  @get:Rule val keyStore = PhoneKeyStore()
+  @get:Rule val composeTestRule = createComposeRule()
+
+  private val google = FakeGoogle()
+  private val phone by lazy {
+    OpenKeyboard(composeTestRule, google).also { runBlocking { GeminiKey(it.context).save("AIzaNotARealKey") } }
+  }
+
+  /** The line for the user's own words. */
+  private val prompt
+    get() = composeTestRule.onNodeWithTag("ai_prompt")
+
+  // --- With a text ---
+
+  @Test
+  fun `one tap fixes the typos, and REPLACE puts the answer in the place of the text`() {
+    google.respond = { 200 to answer("I have a cheeseburger.") }
+    phone.open(PLAIN, "i has cheezburger")
+
+    phone.tap("AI CORE")
+    composeTestRule.onNodeWithTag("ai_source").assertTextContains("i has cheezburger", substring = true)
+    phone.tap("FIX TYPOS")
+    phone.waitFor("I have a cheeseburger.")
+    phone.tap("REPLACE")
+
+    assertEquals("I have a cheeseburger.", phone.text)
+    assertTrue(google.sent(), "i has cheezburger" in google.sent())
+    assertEquals(1, google.requests.size)
+    phone.find("q").assertExists()
+    phone.find("FIX TYPOS").assertDoesNotExist()
+
+    phone.tap("Undo")
+    assertEquals("i has cheezburger", phone.text)
+  }
+
+  @Test
+  fun `the user's own words tell Gemini what to do, and enter sends them`() {
+    google.respond = { 200 to answer("Yarr, hello.") }
+    phone.open(PLAIN, "hello")
+    phone.tap("AI CORE")
+
+    phone.tap("L", "i", "k", "e", "Space", "a", "Space", "p", "i", "r", "a", "t", "e")
+    assertEquals("the field of the app", "hello", phone.text)
+    prompt.assertTextContains("Like a pirate")
+    phone.tap("Go")
+    phone.waitFor("Yarr, hello.")
+
+    assertTrue(google.sent(), "Like a pirate" in google.sent())
+    assertTrue(google.sent(), "hello" in google.sent())
+    assertEquals(emptyList<Int>(), phone.actions)
+  }
+
+  @Test
+  fun `INSERT keeps the text and adds the answer on a line of its own`() {
+    google.respond = { 200 to answer("Short version.") }
+    phone.open(PLAIN or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "A long story.")
+
+    phone.tap("AI CORE", "SHORTER")
+    phone.waitFor("Short version.")
+    phone.tap("INSERT")
+
+    assertEquals("A long story.\nShort version.", phone.text)
+  }
+
+  @Test
+  fun `a selection is what Gemini works on`() {
+    google.respond = { 200 to answer("splendid") }
+    phone.open(PLAIN, "this is good stuff")
+    phone.select(8, 12)
+
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("splendid")
+    assertFalse(google.sent(), "stuff" in google.sent())
+    phone.tap("INSERT")
+    assertEquals("this is good splendid stuff", phone.text)
+
+    phone.tap("Undo")
+    phone.select(8, 12)
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("splendid")
+    phone.tap("REPLACE")
+    assertEquals("this is splendid stuff", phone.text)
+  }
+
+  @Test
+  fun `REPLACE leaves a text alone that has changed in the meantime`() {
+    phone.open(PLAIN, "old text")
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("Gemini reply")
+
+    phone.change("a new text from the app")
+    phone.tap("REPLACE")
+
+    assertEquals("a new text from the app", phone.text)
+    phone.find(AiCore.HAS_CHANGED).assertExists()
+    phone.tap("INSERT")
+    assertEquals("a new text from the app Gemini reply", phone.text)
+  }
+
+  @Test
+  fun `AGAIN asks for another answer to the same question`() {
+    phone.open(PLAIN, "hello")
+    phone.tap("AI CORE", "FORMAL")
+    phone.waitFor("Gemini reply")
+
+    google.respond = { 200 to answer("Another reply") }
+    phone.tap("AGAIN")
+    phone.waitFor("Another reply")
+
+    assertEquals(google.sent(0), google.sent(1))
+  }
+
+  // --- Without a text ---
+
+  @Test
+  fun `in an empty field Gemini writes something new`() {
+    google.respond = { 200 to answer("Happy birthday!") }
+    phone.open(PLAIN)
+
+    phone.tap("AI CORE")
+    phone.find("FIX TYPOS").assertDoesNotExist()
+    phone.find("GO").assertIsNotEnabled()
+    phone.tap("W", "i", "s", "h", "GO")
+    phone.waitFor("Happy birthday!")
+    phone.find("REPLACE").assertDoesNotExist()
+    phone.tap("INSERT")
+
+    assertEquals("Happy birthday!", phone.text)
+  }
+
+  // --- The line for the user's own words ---
+
+  @Test
+  fun `backspace, undo and the swipe work on the prompt and never touch the text behind it`() {
+    phone.open(PLAIN, "my letter")
+    phone.tap("AI CORE")
+
+    phone.tap("Backspace")
+    phone.tap("H", "i", "Backspace")
+    prompt.assertTextContains("H")
+    phone.tap("Undo")
+    prompt.assertTextContains("Hi")
+    composeTestRule.runOnIdle { phone.keyboard.swipeLeft() }
+    phone.settle()
+    prompt.assertTextContains(AiCore.ASK_WITH_TEXT)
+
+    assertEquals("my letter", phone.text)
+  }
+
+  @Test
+  fun `the prompt is still there after a look at the clipboard, but not in the next field`() {
+    phone.open(PLAIN, "hello")
+    phone.tap("AI CORE", "H", "i")
+
+    phone.tap("Clipboard", "AI CORE")
+    prompt.assertTextContains("Hi")
+
+    phone.open(PLAIN, "hello")
+    phone.find("FIX TYPOS").assertDoesNotExist()
+    phone.tap("AI CORE")
+    prompt.assertTextContains(AiCore.ASK_WITH_TEXT)
+  }
+
+  @Test
+  fun `a number field gets letters for the prompt, and its number pad back`() {
+    phone.open(InputType.TYPE_CLASS_NUMBER)
+    phone.find("q").assertDoesNotExist()
+
+    phone.tap("AI CORE")
+    phone.find("Q").assertExists()
+    phone.tap("AI CORE")
+
+    phone.find("Q").assertDoesNotExist()
+    phone.find("q").assertDoesNotExist()
+  }
+
+  // --- When nothing may be sent ---
+
+  @Test
+  fun `passwords, private tabs, a locked phone and offline mode send nothing`() {
+    phone.open(PASSWORD, "hunter2")
+    phone.tap("AI CORE")
+    phone.find(AiCore.PRIVATE).assertExists()
+
+    phone.open(PLAIN, "secret", options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+    phone.tap("AI CORE")
+    phone.find(AiCore.PRIVATE).assertExists()
+
+    val lock = shadowOf(phone.context.getSystemService(KeyguardManager::class.java))
+    lock.setIsDeviceLocked(true)
+    phone.open(PLAIN, "secret")
+    phone.tap("AI CORE")
+    phone.find(AiCore.LOCKED).assertExists()
+    lock.setIsDeviceLocked(false)
+
+    SavedSwitch.offlineMode(phone.context).isOn = true
+    phone.open(PLAIN, "secret")
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor(AiCore.OFFLINE)
+
+    assertEquals(0, google.requests.size)
+  }
+
+  @Test
+  fun `a hidden keyboard shows no panel`() {
+    phone.open(PLAIN, "secret")
+    phone.tap("AI CORE")
+
+    phone.hold("1")
+    phone.find("FIX TYPOS").assertDoesNotExist()
+    phone.tap("AI CORE")
+
+    phone.find("FIX TYPOS").assertDoesNotExist()
+    phone.find(AiCore.HIDDEN).assertExists()
+  }
+
+  @Test
+  fun `a problem is explained, and can't be put into the text`() {
+    google.respond = { 503 to "" }
+    phone.open(PLAIN, "hello")
+
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("Gemini is overloaded right now. Try again in a minute.")
+    phone.find("INSERT").assertDoesNotExist()
+    phone.find("REPLACE").assertDoesNotExist()
+
+    google.respond = { 200 to answer("It works again") }
+    phone.tap("AGAIN")
+    phone.waitFor("It works again")
+  }
+
+  @Test
+  fun `without a key the panel leads to the app`() {
+    runBlocking { GeminiKey(phone.context).remove() }
+    phone.open(PLAIN, "hello")
+
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("OPEN THE APP")
+    phone.tap("OPEN THE APP")
+
+    assertEquals(listOf("settings"), phone.phone.opened)
+    assertEquals(0, google.requests.size)
+  }
+
+  @Test
+  fun `CANCEL stops the request, and so does leaving the field`() {
+    val patience = CountDownLatch(1)
+    google.respond = { patience.await(); 200 to answer("Too late") }
+    phone.open(PLAIN, "hello")
+
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitUntil { google.calls.size == 1 }
+    phone.tap("CANCEL")
+    phone.find("REWRITE").assertExists()
+    phone.waitUntil { google.calls[0].isCanceled() }
+
+    phone.tap("REWRITE")
+    phone.waitUntil { google.calls.size == 2 }
+    phone.open(PLAIN)
+    phone.waitUntil { google.calls[1].isCanceled() }
+    patience.countDown()
+
+    phone.find("Too late").assertDoesNotExist()
+  }
+}

@@ -22,10 +22,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import com.example.FakeGoogle
+import com.example.data.Gemini
 import org.robolectric.Shadows.shadowOf
 
 /** The keyboard on the screen, typing into a real text field. */
-class OpenKeyboard(private val rule: ComposeContentTestRule) {
+class OpenKeyboard(private val rule: ComposeContentTestRule, private val google: FakeGoogle = FakeGoogle()) {
   val context: Application = ApplicationProvider.getApplicationContext()
   val settings = SavedKeyboardSettings(context)
   val phone = FakePhone()
@@ -81,12 +83,12 @@ class OpenKeyboard(private val rule: ComposeContentTestRule) {
     rule.setContent {
       val scope = rememberCoroutineScope()
       val density = LocalDensity.current.density
-      keyboard = remember { Keyboard(context, scope, phone) }
+      keyboard = remember { Keyboard(context, scope, phone, Gemini(context, google.api)) }
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { KeyboardView(keyboard) }
     }
   }
 
-  /** The key or button with this text or this name. */
+  /** The key, button or line with this text or this name. */
   fun find(key: String): SemanticsNodeInteraction = rule.onNode(hasText(key) or hasContentDescription(key))
 
   fun tap(vararg keys: String) {
@@ -110,6 +112,15 @@ class OpenKeyboard(private val rule: ComposeContentTestRule) {
     settle()
   }
 
+  /** The app itself changes the text. */
+  fun change(newText: String) {
+    rule.runOnIdle {
+      field.setText(newText)
+      field.setSelection(newText.length)
+    }
+    settle()
+  }
+
   /** What the phone does after every change: the keyboard is told where the cursor is now. */
   fun settle() {
     rule.runOnIdle { keyboard.cursorMoved(field.selectionStart, field.selectionEnd) }
@@ -122,6 +133,8 @@ class OpenKeyboard(private val rule: ComposeContentTestRule) {
       shadowOf(Looper.getMainLooper()).idle()
       isDone()
     }
+
+  fun waitFor(text: String) = waitUntil { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
 
   class FakePhone : Keyboard.Phone {
     var vibrations = 0
@@ -137,6 +150,10 @@ class OpenKeyboard(private val rule: ComposeContentTestRule) {
 
     override fun chooseKeyboard() {
       opened += "keyboards"
+    }
+
+    override fun askForMicrophone() {
+      opened += "microphone"
     }
   }
 

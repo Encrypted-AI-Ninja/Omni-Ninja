@@ -150,6 +150,17 @@ class Typist(
         forget()
     }
 
+    /** Adds a text behind the selection or the cursor, apart from what stands there already. */
+    fun add(text: String) {
+        if (hasSelection) {
+            connection.setSelection(end, end)
+            cursorMovedTo(end)
+        }
+        val before = textBefore()
+        val gap = if (before.isEmpty() || before.last().isWhitespace()) "" else if (field.isMultiLine) "\n" else " "
+        insert(gap + text)
+    }
+
     /** Puts a better spelling in the place of the word at the cursor. */
     fun useSuggestion(suggestion: String) {
         val before = textBefore()
@@ -160,6 +171,9 @@ class Typist(
     }
 
     // --- Spoken words ---
+
+    /** True in the middle of a spoken sentence. */
+    val isHearing get() = heard != null
 
     /** Shows [words] while they are still being spoken. The next call puts its own in their place. */
     fun hear(words: String, isFinal: Boolean = false) {

@@ -1,0 +1,150 @@
+package com.example.ime
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+
+/** Above the keys: what Gemini should do with the text. The keys type into the prompt. */
+@Composable
+internal fun PromptPanel(keyboard: Keyboard, look: KeyLook) {
+    val ai = keyboard.ai
+    // A phone that is held sideways has no height to spare.
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    Column(
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (ai.source.isNotEmpty()) {
+            val preview = ai.source.trim().replace(SPACES, " ")
+            PanelText("“$preview”", look, Modifier.padding(horizontal = 4.dp).testTag("ai_source"), maxLines = 1)
+            if (!isWide) TaskKeys(ai, look, Modifier.fillMaxWidth())
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isWide && ai.source.isNotEmpty()) TaskKeys(ai, look, Modifier.weight(1f).padding(end = 3.dp))
+            Prompt(ai, look, Modifier.weight(1f))
+            PanelKey(
+                "GO",
+                look,
+                ai::askOwn,
+                Modifier.padding(start = 3.dp).width(64.dp).height(44.dp),
+                isMain = true,
+                isEnabled = ai.prompt.isNotBlank(),
+            )
+        }
+    }
+}
+
+private val SPACES = Regex("\\s+")
+
+@Composable
+private fun TaskKeys(ai: AiCore, look: KeyLook, modifier: Modifier) =
+    Row(modifier.height(42.dp)) {
+        for (task in AiTask.entries) PanelKey(task.label, look, { ai.ask(task) }, Modifier.weight(1f).fillMaxHeight())
+    }
+
+/** Shows the end of the prompt, with a cursor behind it. */
+@Composable
+private fun Prompt(ai: AiCore, look: KeyLook, modifier: Modifier) {
+    Box(modifier.heightIn(min = 44.dp, max = 72.dp).then(look.pane()).padding(horizontal = 10.dp), Alignment.CenterStart) {
+        var cursor by remember { mutableStateOf(Rect.Zero) }
+        val isEmpty = ai.prompt.isEmpty()
+        val hint = if (ai.source.isEmpty()) AiCore.ASK_WITHOUT_TEXT else AiCore.ASK_WITH_TEXT
+        Box(Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true).padding(vertical = 6.dp)) {
+            PanelText(
+                ai.prompt.ifEmpty { hint },
+                look,
+                Modifier.fillMaxWidth().testTag("ai_prompt").drawBehind {
+                    drawRect(look.accent, cursor.topLeft, Size(2.dp.toPx(), cursor.height))
+                }.padding(start = if (isEmpty) 6.dp else 0.dp).alpha(if (isEmpty) 0.6f else 1f),
+                onTextLayout = { cursor = it.getCursorRect(if (isEmpty) 0 else it.layoutInput.text.length) },
+            )
+        }
+    }
+}
+
+/** In the place of the keys: Gemini's answer, or why there is none. */
+@Composable
+internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) {
+    val ai = keyboard.ai
+    Column(modifier) {
+        val room = Modifier.weight(1f).fillMaxWidth().padding(3.dp)
+        when (val state = ai.state) {
+            AiCore.State.Asking -> Unit
+            AiCore.State.Thinking -> {
+                Box(room, Alignment.Center) { SpinningStar() }
+                PanelKeys { PanelKey("CANCEL", look, ai::stop, Modifier.weight(1f).fillMaxHeight()) }
+            }
+            is AiCore.State.Answer -> {
+                Reading(state.text, look, room)
+                if (ai.hasTextChanged) PanelText(AiCore.HAS_CHANGED, look, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                PanelKeys {
+                    val canReplace = ai.source.isNotEmpty() && !ai.hasTextChanged
+                    PanelKey("AGAIN", look, ai::askAgain, Modifier.weight(1f).fillMaxHeight())
+                    PanelKey("INSERT", look, keyboard::insertAnswer, Modifier.weight(1f).fillMaxHeight(), isMain = !canReplace)
+                    if (canReplace) PanelKey("REPLACE", look, keyboard::replaceWithAnswer, Modifier.weight(1f).fillMaxHeight(), isMain = true)
+                }
+            }
+            is AiCore.State.Problem -> {
+                Reading(state.message, look, room)
+                PanelKeys {
+                    PanelKey("ABC", look, { keyboard.show(Panel.None) }, Modifier.weight(1f).fillMaxHeight())
+                    if (state.canRetry) {
+                        PanelKey("OPEN THE APP", look, keyboard::openSettings, Modifier.weight(1.5f).fillMaxHeight())
+                        PanelKey("AGAIN", look, ai::askAgain, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Reading(text: String, look: KeyLook, modifier: Modifier) =
+    Box(modifier.then(look.pane())) {
+        PanelText(text, look, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp))
+    }
+
+@Composable
+private fun SpinningStar() {
+    val angle by rememberInfiniteTransition(label = "star").animateFloat(
+        0f,
+        360f,
+        infiniteRepeatable(tween(1_400, easing = LinearEasing)),
+        label = "angle",
+    )
+    Image(painterResource(R.drawable.star_six), "Gemini is thinking", Modifier.size(72.dp).rotate(angle))
+}
