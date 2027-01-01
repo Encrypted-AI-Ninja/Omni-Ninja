@@ -29,12 +29,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -867,7 +865,7 @@ fun DojoTab(
                     TitlePlate("THE CHRONO-DOJO", arrows = true)
                     Gap(10.dp)
                     val isAway = profile.boundaryUntil > System.currentTimeMillis()
-                    DojoStage(isSick, isAway) { NinjaPortrait(isSashEquipped, isSick, isAway) }
+                    DojoStage(isSick, isAway, isSashEquipped)
                     Gap(18.dp)
                     Column(Modifier.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -953,6 +951,8 @@ fun DojoTab(
                     Gap(18.dp)
                     Heading("GEAR CONFIG", Modifier.align(Alignment.CenterHorizontally))
                     Gap(14.dp)
+                    StyleChoice()
+                    Gap(14.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -962,6 +962,8 @@ fun DojoTab(
                     }
                 }
             }
+
+            item { ClipsCard() }
 
             item {
                 // Slang Lexicon List Header
@@ -991,40 +993,6 @@ fun DojoTab(
                 }
             }
         }
-    }
-}
-
-/** The ninja in his ring. The sash is a picture of its own on top, so that it can come off. */
-@Composable
-private fun NinjaPortrait(isSashEquipped: Boolean, isSick: Boolean, isAway: Boolean) {
-    Box(contentAlignment = Alignment.Center) {
-        Image(
-            painterResource(R.drawable.dojo_ring),
-            contentDescription = "Omni Ninja",
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1080f / 967f)
-                .drawWithContent {
-                    drawContent()
-                    // Where the gold ring is in the picture.
-                    val middle = Offset(size.width * 0.4971f, size.height * 0.4969f)
-                    val ring = size.width * 0.2752f
-                    if (isSick) {
-                        drawCircle(WarningOrange.copy(alpha = 0.25f), ring, middle, style = Stroke(16.dp.toPx()))
-                        drawCircle(WarningOrange, ring, middle, style = Stroke(5.dp.toPx()))
-                    }
-                    if (isAway) drawCircle(Color.Black.copy(alpha = 0.78f), ring - 2.5.dp.toPx(), middle)
-                }
-        )
-        if (isSashEquipped && !isAway) {
-            Image(
-                painterResource(R.drawable.dojo_sash),
-                contentDescription = "Red sash",
-                modifier = Modifier.align(BiasAlignment(0.6961f, -0.1253f)).fillMaxWidth(0.3176f).aspectRatio(343f / 185f)
-            )
-        }
-        // "Kick rocks" visual boundary shield overlay
-        if (isAway) Heading("BOUNDS", color = Coral)
     }
 }
 

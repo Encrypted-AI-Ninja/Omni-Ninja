@@ -12,7 +12,6 @@ enum class Quip(@param:RawRes val sound: Int, val words: String) {
     rocks(R.raw.quip_rocks, "Kick rocks? Say less. I'm gone."),
     form(R.raw.quip_form, "Form 47 B? What in the dee-nut is that?"),
     water(R.raw.quip_water, "Two minutes. Drink some water. I'll guard the door."),
-    pushups(R.raw.quip_pushups, "Push-ups on your space bar. You're welcome."),
     cage(R.raw.quip_cage, "Cage thirteen? Cozy. The Wi-Fi is garbage."),
     boom(R.raw.quip_boom, "Bada bing, bada boom. Done."),
     bug(R.raw.quip_bug, "That's a flaminga. Somebody hit it with a shoe."),

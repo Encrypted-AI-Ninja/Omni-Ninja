@@ -13,6 +13,7 @@ import com.example.avatar.Quip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -56,7 +57,8 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
         val mine = scope.launch {
             before?.cancelAndJoin()
             val track = lips ?: ear.hear(sound)
-            val player = withContext(Dispatchers.IO) {
+            // Whatever gets opened has to be closed again, also if he was told to be quiet in the meantime.
+            val player = withContext(NonCancellable + Dispatchers.IO) {
                 try {
                     open(sound)
                 } catch (e: RuntimeException) { // No free audio track, or a broken one.
@@ -64,6 +66,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
                     null
                 }
             } ?: return@launch
+            if (!isActive) return@launch player.stop()
             @Suppress("DEPRECATION") // The newer way needs Android 8.
             audio.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             now = Playing(sound, track, player)

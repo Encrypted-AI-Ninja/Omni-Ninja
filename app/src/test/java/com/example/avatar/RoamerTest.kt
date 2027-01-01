@@ -9,9 +9,17 @@ import org.junit.Test
 
 class RoamerTest {
   private var poofs = 0
-  private val roamer = Roamer(step = 300f, reach = 400f, random = Random(7)) { poofs++ }
+  private var clips = 0
+  private val roamer = Roamer(Random(7), { clips }) { poofs++ }
   private val screen = Ground(1_000, 2_000)
   private val keyboard = Ground(1_000, 1_200, isKeyboard = true)
+
+  private fun run(seconds: Float, ground: Ground, mayRoam: Boolean = true, look: () -> Unit = {}) = repeat((seconds * 30).toInt()) {
+    roamer.update(1 / 30f, ground, mayRoam)
+    look()
+  }
+
+  private val Move.isStanding get() = this != Move.Crouch && this != Move.Throw && this != Move.Clip
 
   @Test
   fun `in ten minutes he does everything he can, and never leaves the screen`() {
@@ -19,36 +27,49 @@ class RoamerTest {
     run(600f, screen) {
       seen += roamer.move
       assertTrue("${roamer.x}", roamer.x in 0f..1_000f)
-      assertTrue("${roamer.feet}", roamer.feet in 1_500f..2_001f)
+      assertEquals(2_000f, roamer.feet, 0.1f)
     }
 
-    for (move in listOf(Move.Idle, Move.Run, Move.Jacks, Move.Pushups, Move.Spin, Move.Throw, Move.Flip, Move.Wave)) assertTrue(move.name, move in seen)
-    assertTrue("$poofs", poofs > 1)
+    assertEquals(setOf(Move.Idle, Move.Spin, Move.Crouch, Move.Throw), seen)
+    assertTrue("$poofs", poofs > 20)
   }
 
   @Test
-  fun `he glides and never jumps, unless it is in a cloud of smoke`() {
-    var last = -1f
-    run(300f, screen) {
-      if (last >= 0 && roamer.isThere && abs(roamer.x - last) > 300f / 30 + 1) assertTrue("jumped without smoke", poofs > 0)
-      last = roamer.x
-    }
-  }
-
-  @Test
-  fun `he looks where he runs, and his scarf flies behind him`() {
+  fun `he only gets to another place, and into another drawing, through a cloud of smoke`() {
+    var lastX = -1f
+    var lastMove = roamer.move
+    var lastPoofs = 0
     run(600f, screen) {
-      if (roamer.move == Move.Run && abs(roamer.turn) > 80) assertTrue(roamer.wind.x * roamer.turn <= 0.5f)
+      if (lastX >= 0 && (abs(roamer.x - lastX) > 0.5f || roamer.move.isStanding != lastMove.isStanding)) assertTrue("no smoke", poofs > lastPoofs)
+      lastX = roamer.x
+      lastMove = roamer.move
+      lastPoofs = poofs
     }
   }
 
   @Test
-  fun `when the keyboard opens he hops onto its rim, and down again when it closes`() {
-    run(3f, screen)
-    run(2f, keyboard)
+  fun `he is out of sight only inside the smoke`() {
+    var gone = 0
+    run(600f, screen) {
+      gone = if (roamer.isThere) 0 else gone + 1
+      assertTrue("gone for too long", gone < 15)
+    }
+  }
+
+  @Test
+  fun `in his low stance he looks to where there is room`() {
+    run(600f, screen) { if (!roamer.move.isStanding) assertEquals(roamer.x < 450, roamer.isMirrored) }
+  }
+
+  @Test
+  fun `when the keyboard opens he is on its rim in a puff, and falls down again when it closes`() {
+    run(1f, screen)
+    run(1f, keyboard)
     assertEquals(1_200f, roamer.feet, 1f)
 
-    run(2f, screen)
+    run(0.2f, screen)
+    assertTrue("on his way down", roamer.feet > 1_201f && roamer.feet < 2_000f)
+    run(1f, screen)
     assertEquals(2_000f, roamer.feet, 1f)
   }
 
@@ -56,18 +77,23 @@ class RoamerTest {
   fun `a ninja who may not roam stays where he is`() {
     run(0.1f, screen, mayRoam = false)
     val x = roamer.x
-    run(120f, screen, mayRoam = false) { assertEquals(x, roamer.x, 0.01f) }
+    run(120f, screen, mayRoam = false) {
+      assertEquals(x, roamer.x, 0.01f)
+      assertEquals(Move.Idle, roamer.move)
+    }
   }
 
   @Test
-  fun `he dangles from the finger and falls down when it lets go`() {
+  fun `he hangs on the finger, his scarf flies behind him, and he falls down when it lets go`() {
     run(1f, screen)
     roamer.grab()
-    roamer.drag(100f, -900f)
-    run(0.5f, screen)
-    assertEquals(Move.Hang, roamer.move)
-    assertEquals(600f, roamer.x, 1f)
-    assertEquals(1_100f, roamer.feet, 1f)
+    repeat(20) {
+      roamer.drag(15f, -40f)
+      run(1 / 30f, screen)
+    }
+    assertEquals(Move.Idle, roamer.move)
+    assertEquals(1_200f, roamer.feet, 1f)
+    assertTrue("${roamer.wind}", roamer.wind < -0.1f)
 
     roamer.letGo()
     run(2f, screen)
@@ -78,32 +104,53 @@ class RoamerTest {
   fun `a stunned ninja sees stars, also in the hand, and comes round after a while`() {
     run(1f, screen)
     roamer.stun()
-    run(1f, screen)
+    run(0.2f, screen)
     assertEquals(Move.Dizzy, roamer.move)
     roamer.grab()
-    run(1f, screen)
+    roamer.drag(10f, -300f)
+    run(0.5f, screen)
     assertEquals(Move.Dizzy, roamer.move)
+    roamer.letGo()
+    run(1f, screen)
     assertTrue(roamer.isStunned)
 
-    roamer.letGo()
     run(Roamer.STUNNED + 1, screen)
     assertFalse(roamer.isStunned)
   }
 
   @Test
-  fun `he stands still while he talks`() {
-    run(3f, screen)
+  fun `he stays where he is while he talks`() {
+    run(1f, screen)
     roamer.isTalking = true
-    run(30f, screen)
+    run(1f, screen)
     val x = roamer.x
-    run(30f, screen)
-    assertEquals(x, roamer.x, 0.01f)
+    run(60f, screen) { assertEquals(x, roamer.x, 0.01f) }
   }
 
-  private fun run(seconds: Float, ground: Ground, mayRoam: Boolean = true, each: () -> Unit = {}) {
-    repeat((seconds * 30).toInt()) {
-      roamer.update(1 / 30f, ground, mayRoam)
-      each()
+  @Test
+  fun `the user's own clips play now and then, and he comes back when one is over`() {
+    clips = 3
+    val seen = mutableSetOf<Int>()
+    run(600f, screen) {
+      if (roamer.move == Move.Clip) {
+        seen += roamer.clip
+        roamer.clipIsOver()
+      }
     }
+
+    assertEquals(setOf(0, 1, 2), seen)
+  }
+
+  @Test
+  fun `a clip that never ends is stopped`() {
+    clips = 1
+    var longest = 0
+    var now = 0
+    run(900f, screen) {
+      now = if (roamer.move == Move.Clip && roamer.isThere) now + 1 else 0
+      longest = maxOf(longest, now)
+    }
+
+    assertTrue("$longest", longest in 30..((Roamer.CLIP + 1) * 30).toInt())
   }
 }

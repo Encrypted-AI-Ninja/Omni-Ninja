@@ -2,61 +2,55 @@ package com.example.avatar
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * What the ninja can do. The names are those of the movements in his model.
+ * What the ninja does. He is never bent into a pose that nobody has drawn: each of these shows one of the user's own drawings.
  *
- * @property headRoom how freely he may turn his head meanwhile, from 0 to 1. Some movements need it where it is.
+ * @property headRoom how freely he may turn his head meanwhile, from 0 to 1
  */
-enum class Move(val isLoop: Boolean = true, val showsStar: Boolean = false, val headRoom: Float = 1f) {
-    Idle, Talk, Think,
-    Wave(isLoop = false),
-    Jacks(headRoom = 0.7f),
-    Pushups(headRoom = 0.7f),
-    Spin(showsStar = true, headRoom = 0.5f),
-    Throw(isLoop = false, showsStar = true, headRoom = 0.2f),
-    Run,
-    Flip(isLoop = false, headRoom = 0f),
-    Hang,
-    Zen(headRoom = 0.45f),
-    Dizzy(headRoom = 0.3f),
-    Bars(headRoom = 0.6f),
-    Land(isLoop = false),
+enum class Move(val isLoop: Boolean = true, val headRoom: Float = 1f) {
+    Idle,
+
+    /** His low stance. */
+    Crouch,
+
+    /** The throwing star turns on his finger. */
+    Spin(headRoom = 0.6f),
+
+    /** Out of the low stance. */
+    Throw(isLoop = false, headRoom = 0.3f),
+
+    /** He sees stars. */
+    Dizzy(headRoom = 0.4f),
+
+    /** One of the user's own clips plays in his place. */
+    Clip,
 }
 
-/** How he feels. It shows in his brows, his eyes and his mouth. */
+/** How he feels. It shows in his brows and his eyes, and in how he holds his head. */
 enum class Mood(val face: Map<String, Float>) {
-    Calm(mapOf("smile" to 0.75f, "glow" to 0.5f)),
-    Happy(mapOf("smile" to 1f, "browUp" to 0.45f, "eyeSquint" to 0.15f, "glow" to 0.6f)),
-    Sly(mapOf("smile" to 0.45f, "smirk" to 0.9f, "browDown" to 0.4f, "eyeSquint" to 0.5f, "glow" to 0.7f)),
-    Thinking(mapOf("browInner" to 0.35f, "browUp" to 0.2f, "frown" to 0.2f, "glow" to 0.4f)),
-    Kind(mapOf("browInner" to 0.55f, "browUp" to 0.2f, "smile" to 0.6f, "glow" to 0.4f)),
-    Startled(mapOf("browUp" to 1f, "browInner" to 0.3f, "eyeWide" to 1f, "glow" to 0.9f)),
+    Calm(emptyMap()),
+    Happy(mapOf("browUp" to 0.55f, "eyeSquint" to 0.25f)),
+    Sly(mapOf("browDown" to 0.5f, "eyeSquint" to 0.5f)),
+    Thinking(mapOf("browInner" to 0.35f, "browUp" to 0.25f, "eyeSquint" to 0.1f)),
+    Kind(mapOf("browInner" to 0.60f, "browUp" to 0.25f)),
+    Startled(mapOf("browUp" to 1f, "browInner" to 0.3f, "eyeWide" to 1f)),
 }
 
 /** How his head is turned, in radians: to his left, up, and leaning to his right shoulder. */
 data class HeadTurn(val aside: Float = 0f, val up: Float = 0f, val lean: Float = 0f)
 
-/** Plays the ninja: which movement runs, how it flows into the next one, and what his face does. Knows nothing of 3D. */
-class Actor(private val random: Random = Random.Default, private val lengthOf: (Move) -> Float = { 2f }) {
+/** Plays the ninja: what he does, where he looks, and what his face says. Knows nothing of how he is drawn. */
+class Actor(private val random: Random = Random.Default) {
     var move = Move.Idle
         private set
 
     /** In seconds since the movement began. */
     var time = 0f
-        private set
-
-    /** The movement before, as long as it still shows through. */
-    var last: Move? = null
-        private set
-    var lastTime = 0f
-        private set
-
-    /** From 0 to 1: how far the new movement has taken over. */
-    var blend = 1f
         private set
 
     var mood = Mood.Calm
@@ -73,11 +67,15 @@ class Actor(private val random: Random = Random.Default, private val lengthOf: (
     var isSpeaking = false
 
     private var then = Move.Idle
+
+    /** How much his brows go along with his voice. */
+    private var talk = 0f
     private val face = mutableMapOf<String, Float>()
     private var clock = 0f
     private var blinkAt = 2f
     private var blink = 0f
     private var lookAt = 1.5f
+    private var held = HeadTurn()
     private var headGoal = HeadTurn()
     private var headSpeed = HeadTurn()
 
@@ -88,20 +86,15 @@ class Actor(private val random: Random = Random.Default, private val lengthOf: (
     fun play(new: Move, next: Move = Move.Idle) {
         then = next
         if (new == move && new.isLoop) return
-        last = move
-        lastTime = time
         move = new
         time = 0f
-        blend = 0f
     }
 
     fun update(seconds: Float) {
         clock += seconds
         time += seconds
-        lastTime += seconds
-        if (blend < 1f) blend = (blend + seconds / FADE).coerceAtMost(1f)
-        if (blend == 1f) last = null
-        if (!move.isLoop && time > lengthOf(move) - FADE) play(then)
+        if (!move.isLoop && time > THROW) play(then)
+        talk += ((if (isSpeaking) 1f else 0f) - talk) * (seconds * 7).coerceAtMost(1f)
         blinkNow(seconds)
         lookAround(seconds)
         for (name in FACES) {
@@ -132,10 +125,11 @@ class Actor(private val random: Random = Random.Default, private val lengthOf: (
             val new = (speed + (to * room - at) * STIFF * seconds) / (1 + 2 * sqrt(STIFF) * seconds + STIFF * seconds * seconds)
             return at + new * seconds to new
         }
-        val (aside, asideSpeed) = swing(head.aside, headSpeed.aside, headGoal.aside)
-        val (up, upSpeed) = swing(head.up, headSpeed.up, headGoal.up)
-        val (lean, leanSpeed) = swing(head.lean, headSpeed.lean, headGoal.lean)
-        head = HeadTurn(aside, up, lean)
+        val (aside, asideSpeed) = swing(held.aside, headSpeed.aside, headGoal.aside)
+        val (up, upSpeed) = swing(held.up, headSpeed.up, headGoal.up)
+        val (lean, leanSpeed) = swing(held.lean, headSpeed.lean, headGoal.lean)
+        held = HeadTurn(aside, up, lean)
+        head = if (move == Move.Dizzy) HeadTurn(aside, up + 0.05f * cos(clock * 2.4f), lean + 0.13f * sin(clock * 2.4f)) else held
         headSpeed = HeadTurn(asideSpeed, upSpeed, leanSpeed)
         // Eyes jump ahead, and come back to the middle while the head follows.
         val f = (seconds * 18).coerceAtMost(1f)
@@ -146,11 +140,11 @@ class Actor(private val random: Random = Random.Default, private val lengthOf: (
     /** Somewhere else than now. */
     private fun newDirection(): HeadTurn {
         // Who speaks to somebody does not look away so far.
-        val wide = if (isSpeaking) 0.5f else HEAD_ASIDE
+        val wide = if (isSpeaking) 0.34f else HEAD_ASIDE
         // Every now and then he looks straight at the user, but with his head at a slant.
-        if (random.nextInt(5) == 0) return HeadTurn(between(-0.1f, 0.1f), between(-0.08f, 0.10f), between(0.10f, HEAD_LEAN) * if (random.nextBoolean()) 1 else -1)
+        if (random.nextInt(5) == 0) return HeadTurn(between(-0.1f, 0.1f), between(-0.08f, 0.10f), between(0.07f, HEAD_LEAN) * if (random.nextBoolean()) 1 else -1)
         var aside: Float
-        do aside = between(-wide, wide) while (abs(aside - headGoal.aside) < 0.25f)
+        do aside = between(-wide, wide) while (abs(aside - headGoal.aside) < 0.16f)
         return HeadTurn(aside, between(-HEAD_UP, HEAD_UP), between(-HEAD_LEAN, HEAD_LEAN))
     }
 
@@ -158,28 +152,29 @@ class Actor(private val random: Random = Random.Default, private val lengthOf: (
 
     private fun now(feature: String) = face[feature] ?: 0f
 
-    /** @param mouth in the order of [Viseme], or null while he says nothing */
-    fun eyes(mouth: FloatArray?): EyeLook {
-        // The brows go along with what he says.
-        val along = (mouth?.sum() ?: 0f).coerceAtMost(1f) * 0.28f * (0.5f + 0.5f * sin(clock * 2.1f))
+    fun eyes(): EyeLook {
+        // His brows go along with what he says.
+        val along = talk * 0.32f * (0.5f + 0.5f * sin(clock * 2.1f))
         // He winks when he is up to something.
         val wink = if (mood == Mood.Sly && blink > 0f) 0f else shut
-        return EyeLook(shut, wink, now("eyeWide"), now("eyeSquint"), (now("browUp") + along).coerceAtMost(1f), now("browDown"), now("browInner"), gaze.first, gaze.second, glow = (now("glow") + (mouth?.sum() ?: 0f).coerceAtMost(1f) * 0.4f).coerceAtMost(1f))
+        val isDizzy = move == Move.Dizzy
+        return EyeLook(
+            shut, wink, now("eyeWide"), if (isDizzy) 0.9f else now("eyeSquint"), (now("browUp") + along).coerceAtMost(1f), now("browDown"), if (isDizzy) 0.9f else now("browInner"),
+            if (isDizzy) 0.2f * sin(clock * 5f) else gaze.first, if (isDizzy) 0.1f * cos(clock * 5f) else gaze.second,
+        )
     }
-
-    fun mouth(mouth: FloatArray?) = MouthLook.of(mouth, now("smile") - now("frown"), now("smirk"))
 
     private fun between(low: Float, high: Float) = low + random.nextFloat() * (high - low)
 
     private companion object {
         /** In seconds. */
-        const val FADE = 0.22f
+        const val THROW = 1.1f
         const val BLINK = 0.19f
 
         /** How far he turns his head, in radians. */
-        const val HEAD_ASIDE = 0.72f
-        const val HEAD_UP = 0.30f
-        const val HEAD_LEAN = 0.26f
+        const val HEAD_ASIDE = 0.46f
+        const val HEAD_UP = 0.20f
+        const val HEAD_LEAN = 0.15f
 
         /** How quickly his head swings over. */
         const val STIFF = 60f

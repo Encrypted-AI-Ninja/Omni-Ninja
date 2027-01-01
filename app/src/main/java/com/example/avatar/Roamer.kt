@@ -1,30 +1,32 @@
 package com.example.avatar
 
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sign
-import kotlin.math.sin
 import kotlin.random.Random
 
 /** Where the floating ninja can be. In pixels. [floor] is what he stands on: the lower edge of the screen, or the rim of the keyboard. */
 data class Ground(val width: Int, val floor: Int, val isKeyboard: Boolean = false)
 
 /**
- * Decides what the floating ninja does, and where. Knows nothing of windows: it only moves [x], the middle of him, and [feet].
+ * Decides what the floating ninja does, and where. Knows nothing of windows: it only moves [x], the middle of him, and [feet]. From one
+ * place to another, and from one stance to another, he only gets through a cloud of smoke. That way he is always drawn cleanly.
  *
- * @param step how far he runs in a second, in pixels
+ * @param clips how many clips of his own the user has added. They play now and then.
  * @param onPoof a smoke bomb goes off where he is
  */
-class Roamer(private val step: Float, private val reach: Float, private val random: Random = Random.Default, private val onPoof: () -> Unit = {}) {
+class Roamer(private val random: Random = Random.Default, private val clips: () -> Int = { 0 }, private val onPoof: () -> Unit = {}) {
     var x = -1f
         private set
     var feet = 0f
         private set
-
-    /** In degrees. He looks where he runs. */
-    var turn = 0f
-        private set
     var move = Move.Idle
+        private set
+
+    /** Which of the user's clips plays during [Move.Clip]. */
+    var clip = 0
+        private set
+
+    /** True if he looks to the right edge of the screen. */
+    var isMirrored = false
         private set
 
     /** False for a moment inside the smoke. */
@@ -32,7 +34,7 @@ class Roamer(private val step: Float, private val reach: Float, private val rand
         private set
 
     /** What the air does to his scarf. */
-    var wind = Vec.Zero
+    var wind = 0f
         private set
 
     var isStunned = false
@@ -45,18 +47,15 @@ class Roamer(private val step: Float, private val reach: Float, private val rand
         /** Stays for so many seconds. */
         class Stay(val move: Move, val seconds: Float) : Act
 
-        class RunTo(val goal: Float) : Act
+        /** Gone in smoke, and back somewhere else, or as somebody else. */
+        class Vanish(val goal: Float, val then: Stay) : Act
 
-        /** Over to another floor, or down after a fall. */
-        class Jump(val fromX: Float, val fromFeet: Float, val seconds: Float, val move: Move) : Act
-
-        /** Gone in smoke, and back somewhere else. */
-        class Vanish(val goal: Float) : Act
+        class Fall(val from: Float, val then: Stay) : Act
 
         object Held : Act
     }
 
-    private var act: Act = Act.Stay(Move.Wave, 2.4f)
+    private var act: Act = Act.Stay(Move.Idle, 2.4f)
     private var time = 0f
 
     /** @param mayRoam false if he should stay where the user has put him */
@@ -67,96 +66,100 @@ class Roamer(private val step: Float, private val reach: Float, private val rand
             feet = ground.floor.toFloat()
         }
         val now = act
-        if (now != Act.Held && now !is Act.Jump && abs(feet - ground.floor) > 1f) {
-            // The keyboard came or went, or he was let go in the air.
-            val isFall = feet < ground.floor
-            start(Act.Jump(x, feet, if (isFall) 0.55f else 0.9f, if (isFall) Move.Hang else Move.Flip))
+        if (now is Act.Stay && abs(feet - ground.floor) > 1f) {
+            // The keyboard came or went. He is down at once, or up in smoke.
+            if (feet < ground.floor) start(Act.Fall(feet, now)) else vanish(x, Act.Stay(Move.Idle, 2f))
         }
+        var breeze = 0f
         when (val act = act) {
             is Act.Stay -> {
-                face(0f, seconds)
-                move = if (isTalking && act.move in CALM) Move.Talk else act.move
+                move = act.move
                 if (time > act.seconds && !isTalking) {
                     isStunned = false
-                    start(if (mayRoam) next(ground) else Act.Stay(Move.Idle, 5f))
-                }
-            }
-            is Act.RunTo -> {
-                val way = act.goal - x
-                move = Move.Run
-                face(90f * sign(way), seconds)
-                x += sign(way) * minOf(abs(way), step * seconds)
-                if (abs(act.goal - x) < 1f || !mayRoam) start(Act.Stay(Move.Idle, 1f + random.nextFloat() * 2))
-            }
-            is Act.Jump -> {
-                val f = (time / act.seconds).coerceIn(0f, 1f)
-                val high = if (act.move == Move.Flip) reach * 0.25f * sin(PI * f).toFloat() else 0f
-                val fall = if (act.move == Move.Flip) f else f * f
-                feet = act.fromFeet + (ground.floor - act.fromFeet) * fall - high
-                move = act.move
-                face(0f, seconds)
-                if (f >= 1f) {
-                    feet = ground.floor.toFloat()
-                    start(if (isStunned) Act.Stay(Move.Dizzy, 4f) else Act.Stay(Move.Land, 0.9f))
+                    if (mayRoam) next(ground) else start(Act.Stay(Move.Idle, 5f))
                 }
             }
             is Act.Vanish -> {
-                move = Move.Idle
-                if (isThere && time < SMOKE) isThere = false
-                if (time > SMOKE) {
+                if (time < SMOKE) {
+                    isThere = time < HIDDEN
+                } else {
                     x = act.goal
+                    feet = ground.floor.toFloat()
                     isThere = true
+                    // He looks to where there is more room.
+                    isMirrored = x < ground.width * 0.45f
+                    move = act.then.move
                     onPoof()
-                    start(Act.Stay(if (random.nextBoolean()) Move.Wave else Move.Spin, 2.4f))
+                    start(act.then)
                 }
             }
-            Act.Held -> {
-                move = if (isStunned) Move.Dizzy else Move.Hang
-                face(0f, seconds)
+            is Act.Fall -> {
+                move = if (isStunned) Move.Dizzy else Move.Idle
+                val f = (time / FALL).coerceIn(0f, 1f)
+                feet = act.from + (ground.floor - act.from) * f * f
+                breeze = -0.5f * f
+                if (f >= 1f) start(act.then)
             }
+            Act.Held -> move = if (isStunned) Move.Dizzy else Move.Idle
         }
         x = x.coerceIn(0f, ground.width.toFloat())
-        val blow = if (act is Act.RunTo) 1f else 0f
-        wind = Vec(0f, 0f, 0f).let { w -> wind + (Vec(-sign(turn) * 6f * blow, 0f, 0f) - wind) * (seconds * 4).coerceAtMost(1f) }
+        wind += (breeze + pulled - wind) * (seconds * 6).coerceAtMost(1f)
+        pulled *= (1 - seconds * 5).coerceAtLeast(0f)
     }
 
-    private fun next(ground: Ground): Act {
-        val exercise = 3f + random.nextInt(4)
+    /** How hard the user pulls him to one side. */
+    private var pulled = 0f
+
+    private fun next(ground: Ground) {
         val edge = ground.width * 0.12f
         val goal = edge + random.nextFloat() * (ground.width - 2 * edge)
-        return when (random.nextInt(100)) {
-            in 0..39 -> Act.Stay(Move.Idle, 4f + random.nextFloat() * 6)
-            in 40..59 -> if (abs(goal - x) > step * 0.4f) Act.RunTo(goal) else Act.Stay(Move.Idle, 3f)
-            in 60..67 -> Act.Stay(Move.Jacks, exercise)
-            // On the rim of the keyboard he likes push-ups even more.
-            in 68..75 -> Act.Stay(Move.Pushups, exercise * 1.5f)
-            in 76..80 -> Act.Stay(if (ground.isKeyboard) Move.Pushups else Move.Zen, exercise * 1.5f)
-            in 81..88 -> Act.Stay(Move.Spin, 4f)
-            in 89..92 -> Act.Stay(Move.Throw, 1.3f)
-            in 93..95 -> Act.Stay(Move.Flip, 1.1f)
-            else -> {
-                onPoof()
-                Act.Vanish(goal)
+        when (random.nextInt(100)) {
+            in 0..34 -> quietly(Act.Stay(Move.Idle, 4f + random.nextFloat() * 6))
+            in 35..54 -> quietly(Act.Stay(Move.Spin, 3.5f + random.nextFloat() * 2))
+            in 55..69 -> vanish(goal, Act.Stay(Move.Crouch, 3.5f + random.nextFloat() * 3))
+            in 70..79 -> vanish(goal, Act.Stay(Move.Throw, 1f))
+            in 80..89 -> if (clips() > 0) {
+                clip = random.nextInt(clips())
+                vanish(goal, Act.Stay(Move.Clip, CLIP))
+            } else {
+                vanish(goal, Act.Stay(Move.Spin, 3f))
             }
+            else -> vanish(goal, Act.Stay(Move.Idle, 4f + random.nextFloat() * 4))
         }
+    }
+
+    /** Goes on with something else. If that is another drawing, he changes in the smoke. */
+    private fun quietly(then: Act.Stay) = if (move.isStanding == then.move.isStanding) start(then) else vanish(x, then)
+
+    private val Move.isStanding get() = this == Move.Idle || this == Move.Spin || this == Move.Dizzy
+
+    private fun vanish(goal: Float, then: Act.Stay) {
+        onPoof()
+        start(Act.Vanish(goal, then))
     }
 
     private fun start(next: Act) {
         act = next
         time = 0f
+        isThere = true
     }
 
-    private fun face(goal: Float, seconds: Float) {
-        turn += (goal - turn) * (seconds * 9).coerceAtMost(1f)
+    /** The clip has come to its end. */
+    fun clipIsOver() {
+        if ((act as? Act.Stay)?.move == Move.Clip) vanish(x, Act.Stay(Move.Idle, 3f))
     }
 
     // --- The user's hand ---
 
-    fun grab() = start(Act.Held)
+    fun grab() {
+        if (!move.isStanding) onPoof()
+        start(Act.Held)
+    }
 
     fun drag(byX: Float, byY: Float) {
         x += byX
         feet += byY
+        pulled = (pulled - byX / 60f).coerceIn(-1f, 1f)
     }
 
     /** Falls down from where he is. */
@@ -166,18 +169,24 @@ class Roamer(private val step: Float, private val reach: Float, private val rand
 
     /** Sees stars for a while, and can be carried off to his cage. */
     fun stun() {
+        if (!move.isStanding) onPoof()
         isStunned = true
         start(Act.Stay(Move.Dizzy, STUNNED))
     }
 
+    /** The user has tapped him. */
     fun greet() {
-        if (act is Act.Stay) start(Act.Stay(Move.Wave, 2.4f))
+        if (act is Act.Stay) quietly(Act.Stay(Move.Spin, 2.4f))
     }
 
     companion object {
         /** In seconds. */
         const val STUNNED = 7f
+
+        /** The longest that one of the user's clips may play. */
+        const val CLIP = 12f
         private const val SMOKE = 0.45f
-        private val CALM = setOf(Move.Idle, Move.Wave, Move.Spin, Move.Land)
+        private const val HIDDEN = 0.10f
+        private const val FALL = 0.45f
     }
 }

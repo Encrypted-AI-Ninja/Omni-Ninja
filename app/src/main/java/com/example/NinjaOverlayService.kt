@@ -18,7 +18,6 @@ import android.provider.Settings
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -29,20 +28,25 @@ import android.widget.ImageView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.example.avatar.ActionClip
+import com.example.avatar.ActionClips
 import com.example.avatar.CageView
-import com.example.avatar.Direction
+import com.example.avatar.ClipPlayer
 import com.example.avatar.Ground
+import com.example.avatar.MaskLight
 import com.example.avatar.Move
+import com.example.avatar.NinjaArt
+import com.example.avatar.NinjaFigure
+import com.example.avatar.NinjaFrame
+import com.example.avatar.NinjaStyle
 import com.example.avatar.Quip
 import com.example.avatar.Roamer
 import com.example.avatar.Shot
 import com.example.avatar.SmokeView
-import com.example.avatar.Stage
 import com.example.data.Kennel
 import com.example.data.KennelPlace
 import com.example.data.Quiet
 import com.example.data.Saved
-import com.example.avatar.MaskLight
 import com.example.data.ninjaRoams
 import com.example.ime.KeyboardRim
 import com.example.voice.Speaker
@@ -57,9 +61,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The ninja who floats over all other apps: he roams along the edge of the screen and on the rim of the keyboard, until he sits in his cage. */
 class NinjaOverlayService : Service() {
@@ -208,7 +214,7 @@ class NinjaOverlayService : Service() {
         val naughtyGibberish = listOf("Kick Rocks", "Twat Smellers", "Flipping the bean", "Up yours, buddy", "Bite me", "Eat my shorts")
 
         // Now and then he says something that makes sense.
-        if ((0..2).random() == 0) return say(Quip.entries.minus(listOf(Quip.cage, Quip.rocks, Quip.scarf, Quip.pushups)).random())
+        if ((0..2).random() == 0) return say(Quip.entries.minus(listOf(Quip.cage, Quip.rocks, Quip.scarf)).random())
         val phrase = if (naughtyModeEnabled) (normalGibberish + naughtyGibberish).random() else normalGibberish.random()
         say(phrase)
     }
@@ -280,15 +286,17 @@ class NinjaOverlayService : Service() {
         PendingIntent.getService(this, action.hashCode(), Intent(this, NinjaOverlayService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
     /** His window, and what happens in it. */
-    private inner class FloatingNinja : Choreographer.FrameCallback, Direction {
+    private inner class FloatingNinja : Choreographer.FrameCallback {
         private val wide = (132 * density).toInt()
         private val tall = (200 * density).toInt()
         private val cageWide = (84 * density).toInt()
         private val cageTall = (112 * density).toInt()
         private val smoke = SmokeView(this@NinjaOverlayService)
         private val cage = CageView(this@NinjaOverlayService).apply { visibility = View.GONE }
-        private val picture: View
-        private val stage: Stage?
+        private val picture = NinjaFrame(this@NinjaOverlayService)
+        private val clips = ActionClips(this@NinjaOverlayService)
+        private var ownClips = emptyList<ActionClip>()
+        private val player = ClipPlayer(this@NinjaOverlayService) { roamer.clipIsOver() }.apply { visibility = View.GONE }
         private val lock = ImageView(this@NinjaOverlayService).apply {
             setImageResource(R.drawable.ic_cage)
             contentDescription = "Put him in his cage"
@@ -304,7 +312,7 @@ class NinjaOverlayService : Service() {
         private val window = params(wide, tall)
         private var dock: CageView? = null
         private val dockWindow = params(cageWide, cageTall)
-        private val roamer = Roamer(step = 190 * density, reach = tall.toFloat()) { smoke.poof() }
+        private val roamer = Roamer(clips = { ownClips.size }) { smoke.poof() }
         private val clock = Choreographer.getInstance()
         private var lastFrame = 0L
         private var isCaged = false
@@ -312,6 +320,9 @@ class NinjaOverlayService : Service() {
         private var isScreenOn = true
         private var isRunning = false
         private var played: Move? = null
+        private var isAtRest = false
+        private var rate = 30
+        private val shot = MutableStateFlow(Shot.Full)
         private val side = Saved.text(this@NinjaOverlayService, "kennel_side", "right")
         private val screenWatcher = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -320,39 +331,26 @@ class NinjaOverlayService : Service() {
             }
         }
 
-        @Volatile override var shot = Shot.Full
-        @Volatile override var light = 0
-        @Volatile override var turn = 0f
-        @Volatile override var wind = com.example.avatar.Vec.Zero
-        @Volatile override var rate = 30
-
-        override fun mouth() = Speaker.of(this@NinjaOverlayService).mouth()
-
         init {
             val context = this@NinjaOverlayService
-            stage = if (Stage.isPossible(context)) Stage(context, this) { if (it == Stage.State.Broken) paint() } else null
-            picture = if (stage != null) TextureView(context).also(stage::attachTo) else ImageView(context).apply { setImageResource(R.drawable.ninja_floating) }
             root.contentDescription = "Omni Ninja"
             root.addView(picture, FrameLayout.LayoutParams(-1, -1))
+            root.addView(player, FrameLayout.LayoutParams(-1, -1))
             root.addView(smoke, FrameLayout.LayoutParams(-1, -1))
             root.addView(cage, FrameLayout.LayoutParams(-1, -1))
             val button = (44 * density).toInt()
             root.addView(lock, FrameLayout.LayoutParams(button, button, Gravity.TOP or Gravity.END))
             listen()
             windowManager.addView(root, window)
-            scope.launch { MaskLight.saved(context).changes.collect { light = it.or(MaskLight.Green) } }
+            scope.launch { MaskLight.saved(context).changes.collect { picture.figure.light = it.or(MaskLight.Green) } }
+            scope.launch { combine(NinjaStyle.saved(context).changes, shot) { style, shot -> style to shot }.collectLatest { (style, shot) -> picture.figure.art = NinjaArt.load(context, style, shot) } }
+            scope.launch { clips.changes.collect { ownClips = withContext(Dispatchers.IO) { clips.all() } } }
             scope.launch { Speaker.of(context).isSpeaking.collect { roamer.isTalking = it } }
             ContextCompat.registerReceiver(
                 context, screenWatcher, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             smoke.poof()
             wake()
-        }
-
-        /** Phones without 3D get the painted one. */
-        private fun paint() {
-            root.removeView(picture)
-            root.addView(ImageView(this@NinjaOverlayService).apply { setImageResource(R.drawable.ninja_floating) }, 0, FrameLayout.LayoutParams(-1, -1))
         }
 
         private fun params(width: Int, height: Int) = LayoutParams(
@@ -391,10 +389,12 @@ class NinjaOverlayService : Service() {
             root.visibility = if (isHidden) View.GONE else View.VISIBLE
             window.width = if (caged) cageWide else wide
             window.height = if (caged) cageTall else tall
-            shot = if (caged) Shot.Half else Shot.Full
+            shot.value = if (caged) Shot.Bust else Shot.Full
             rate = if (caged) 15 else 30
-            turn = 0f
+            isAtRest = false
             played = null
+            player.stop()
+            picture.alpha = 1f
             if (caged) putInCorner() else smoke.poof()
             if (root.isAttachedToWindow || root.parent != null) windowManager.updateViewLayout(root, window)
             wake()
@@ -402,7 +402,7 @@ class NinjaOverlayService : Service() {
                 // After a while he stands still. That saves the battery.
                 scope.launch {
                     delay(RESTLESS)
-                    if (isCaged) stage?.setRunning(false)
+                    if (isCaged) isAtRest = true
                 }
             }
         }
@@ -414,9 +414,7 @@ class NinjaOverlayService : Service() {
         }
 
         fun wake() {
-            val runs = isScreenOn && !isHidden
-            stage?.setRunning(runs)
-            if (runs && !isRunning) {
+            if (isScreenOn && !isHidden && !isRunning) {
                 isRunning = true
                 lastFrame = 0
                 clock.postFrameCallback(this)
@@ -434,7 +432,8 @@ class NinjaOverlayService : Service() {
             lastFrame = now
             smoke.update(seconds)
             if (isCaged) {
-                play(Move.Bars)
+                play(Move.Idle)
+                if (!isAtRest) picture.update(seconds, Speaker.of(this@NinjaOverlayService).mouth())
                 val x = window.x
                 val y = window.y
                 if (!isHeld) putInCorner()
@@ -443,12 +442,15 @@ class NinjaOverlayService : Service() {
             }
             val isCalm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
             roamer.update(seconds, screen(), mayRoam = roams.isOn && !isCalm && lock.visibility != View.VISIBLE)
-            turn = roamer.turn
-            wind = roamer.wind
             play(roamer.move)
-            picture.alpha = if (roamer.isThere) 1f else 0f
+            picture.figure.wind = roamer.wind
+            picture.figure.isMirrored = roamer.isMirrored
+            picture.alpha = if (roamer.isThere && roamer.move != Move.Clip) 1f else 0f
+            val mouth = Speaker.of(this@NinjaOverlayService).mouth()
+            rate = if (mouth != null || picture.figure.bars.isVisible) 60 else 30
+            picture.update(seconds, mouth)
             val x = (roamer.x - wide / 2f).toInt()
-            val y = (roamer.feet - tall * FEET).toInt()
+            val y = (roamer.feet - tall * NinjaFigure.FEET).toInt()
             if (x != window.x || y != window.y) {
                 window.x = x
                 window.y = y
@@ -463,7 +465,10 @@ class NinjaOverlayService : Service() {
         private fun play(move: Move) {
             if (move == played) return
             played = move
-            stage?.play(move)
+            val clip = if (move == Move.Clip) ownClips.getOrNull(roamer.clip) else null
+            if (clip != null) player.play(clip) else player.stop()
+            if (move == Move.Clip && clip == null) roamer.clipIsOver()
+            picture.figure.actor.play(move)
         }
 
         // --- The user's finger ---
@@ -590,7 +595,7 @@ class NinjaOverlayService : Service() {
         fun remove() {
             clock.removeFrameCallback(this)
             unregisterReceiver(screenWatcher)
-            stage?.release()
+            player.stop()
             hideDock()
             windowManager.removeView(root)
         }
@@ -599,6 +604,3 @@ class NinjaOverlayService : Service() {
 
 /** In milliseconds: how long he rattles at the bars. */
 private const val RESTLESS = 12_000L
-
-/** Where his feet are in his picture, from the top. */
-private const val FEET = 0.938f

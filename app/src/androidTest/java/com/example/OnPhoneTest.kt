@@ -7,11 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.view.TextureView
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -23,11 +21,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import com.example.avatar.Direction
-import com.example.avatar.MaskLight
-import com.example.avatar.Move
+import com.example.avatar.NinjaArt
+import com.example.avatar.NinjaFrame
+import com.example.avatar.NinjaStyle
 import com.example.avatar.Shot
-import com.example.avatar.Stage
 import com.example.data.Vault
 import com.example.data.VaultFiles
 import com.example.paper.PdfMaker
@@ -115,38 +112,29 @@ class OnPhoneTest {
     assertEquals(0, PdfMaker.write(emptySequence(), ByteArrayOutputStream()))
   }
 
-  /** The graphics of virtual phones are slow, but the ninja has to appear, and nothing may crash. */
+  /** With Android's own graphics, which draw nets of a picture differently than the tests on the computer. */
   @Test
-  fun theNinjaAppearsInThreeDimensions() {
-    val state = AtomicReference(Stage.State.Loading)
-    val views = mutableListOf<TextureView>()
-    ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-      lateinit var stage: Stage
-      scenario.onActivity { activity ->
-        stage = Stage(activity, Front) { state.set(it) }
-        val view = TextureView(activity).also(stage::attachTo).also(views::add)
-        activity.setContentView(FrameLayout(activity).apply { background = ColorDrawable(Color.WHITE); addView(view, 360, 540) })
+  fun bothNinjasAreDrawnOnARealScreen() {
+    for (style in NinjaStyle.entries) {
+      val art = runBlocking { NinjaArt.load(app, style, Shot.Bust) }
+      ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        lateinit var frame: NinjaFrame
+        scenario.onActivity { activity ->
+          frame = NinjaFrame(activity).apply { figure.art = art; setBackgroundColor(Color.WHITE) }
+          activity.setContentView(FrameLayout(activity).apply { addView(frame, 400, 486) })
+        }
+        popups.waitUntil("$style has a place on the screen", 60) { frame.isLaidOut && frame.width == 400 }
+        var picture: Bitmap? = null
+        popups.waitUntil("$style is drawn", 60) {
+          scenario.onActivity { frame.update(0.05f, null) }
+          picture = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+          picture!!.copy(Bitmap.Config.ARGB_8888, false).let { screen ->
+            picture = screen
+            screen.count { Color.red(it) > 90 && Color.red(it) > Color.green(it) * 2 } > 800 && screen.count { Color.red(it) < 60 && Color.green(it) < 60 && Color.blue(it) < 70 } > 8_000
+          }
+        }
       }
-      popups.waitUntil("the ninja is on the stage", 180) { state.get() != Stage.State.Loading }
-      assertEquals(Stage.State.Ready, state.get())
-      for (move in listOf(Move.Talk, Move.Jacks, Move.Zen)) stage.play(move)
-
-      var picture: Bitmap? = null
-      popups.waitUntil("he is drawn", 60) {
-        scenario.onActivity { picture = views.single().bitmap }
-        picture?.let { it.count { color -> Color.alpha(color) > 200 } > it.width * it.height / 20 } == true
-      }
-      assertTrue("his scarf is red", picture!!.count { Color.alpha(it) > 200 && Color.red(it) > 90 && Color.red(it) > Color.green(it) * 2 } > 200)
-      scenario.onActivity { stage.release() }
     }
-  }
-
-  private object Front : Direction {
-    override val shot = Shot.Full
-    override val light = MaskLight.Green.color!!
-    override val turn = 0f
-
-    override fun mouth(): FloatArray? = null
   }
 
   private fun Bitmap.count(isSo: (Int) -> Boolean) = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }.count(isSo)

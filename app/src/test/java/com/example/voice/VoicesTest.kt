@@ -13,6 +13,8 @@ import com.example.data.Brain
 import com.example.data.BrainKey
 import com.example.data.SavedSwitch
 import com.example.onPhone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -154,13 +156,38 @@ class VoicesTest {
     assertNotNull(Sound.ofWav(sound.toWav().copyOf(120)))
   }
 
+  /** Or else Android runs out of sounds after a while. */
+  @Test
+  fun `a voice that is stopped in the moment it is opened never sounds, and is closed again`() {
+    val isOpening = CountDownLatch(1)
+    val mayGoOn = CountDownLatch(1)
+    val late = FakePlayer(Sound(ShortArray(240_000), 24_000))
+    val speaker = Speaker(context, LipSync(context)) {
+      isOpening.countDown()
+      mayGoOn.await(5, TimeUnit.SECONDS)
+      late
+    }
+    onPhone {
+      val talk = launch { speaker.play(late.sound) }
+      withTimeout(5_000) { while (isOpening.count > 0) delay(5) }
+      speaker.stop()
+      mayGoOn.countDown()
+      talk.join()
+      withTimeout(5_000) { while (late.stops == 0) delay(5) }
+    }
+
+    assertEquals(0, late.starts)
+    assertEquals(1, late.stops)
+    assertFalse(speaker.isSpeaking.value)
+  }
+
   private fun say(words: String, by: Talker = Talker.Ninja) = onPhone { voices.say(words, by) }
 
   private fun saveKey() = assertNull(runBlocking { BrainKey(context, Brain.Gemini).save("AIza-test-key") })
 }
 
 /** Plays nothing, and is done at once unless the test holds it. */
-class FakePlayer(val sound: Sound) : Speaker.Player {
+class FakePlayer(val sound: Sound, private val onStart: (FakePlayer) -> Unit = {}) : Speaker.Player {
   var starts = 0
   var stops = 0
   var isEndless = false
@@ -168,6 +195,7 @@ class FakePlayer(val sound: Sound) : Speaker.Player {
 
   override fun start() {
     starts++
+    onStart(this)
   }
 
   override fun stop() {

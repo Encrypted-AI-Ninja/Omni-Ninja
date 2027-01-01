@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,11 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.avatar.Move
 import com.example.avatar.NinjaView
 import com.example.avatar.Shot
 import com.example.avatar.Smoke
@@ -61,14 +58,13 @@ import com.example.ui.theme.WarningOrange
 import com.example.voice.Speaker
 import com.example.voice.Talker
 
-/** The ninja, as large as the screen. He talks, listens and looks at the user. */
+/** The ninja from the waist up, as large as the screen. He slides in through the smoke, talks, listens and looks at the user. */
 @Composable
 fun SummonStage(summon: Summon) {
     val show by summon.show.collectAsState()
     val who = show.who ?: return
     val context = LocalContext.current
     val isSpeaking by remember { Speaker.of(context) }.isSpeaking.collectAsState()
-    var turn by remember { mutableFloatStateOf(0f) }
     var typed by rememberSaveable { mutableStateOf("") }
     val listener = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(summon::ask)
@@ -81,17 +77,9 @@ fun SummonStage(summon: Summon) {
             Modifier
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(Color(0xFF27313A), Color(0xFF12171B), Night)))
-                .pointerInput(Unit) { detectHorizontalDragGestures { _, by -> turn = (turn + by * 0.35f).coerceIn(-170f, 170f) } }
                 .testTag("summon_stage"),
         ) {
-            NinjaView(
-                shot = if (isSpeaking || show.isThinking) Shot.Half else Shot.Full,
-                move = if (show.isThinking) Move.Think else if (isSpeaking) Move.Talk else Move.Idle,
-                mood = show.mood,
-                light = who.light,
-                turn = turn,
-                modifier = Modifier.fillMaxSize().padding(bottom = 150.dp),
-            )
+            NinjaView(Shot.Bust, Modifier.fillMaxSize().padding(top = 70.dp, bottom = 210.dp), mood = show.mood, light = who.light, entrance = who)
             SmokeBomb(who)
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(14.dp), Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
