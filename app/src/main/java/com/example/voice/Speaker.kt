@@ -41,6 +41,9 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
     private val audio = context.getSystemService(AudioManager::class.java)
     private var job: Job? = null
 
+    /** Somebody else needs the sound of the phone, such as a call. */
+    private val others = AudioManager.OnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) stop() }
+
     @Volatile
     private var now: Playing? = null
 
@@ -50,8 +53,8 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
     /** Null while nothing sounds. May be asked from any thread. */
     fun mouth(): FloatArray? = now?.let { it.lips.at(it.player.position) }
 
-    /** Takes the place of what he is saying right now. Returns when he is done. */
-    suspend fun play(sound: Sound, lips: LipTrack? = null) {
+    /** Takes the place of what he is saying right now. Returns when he is done. False if he was cut off. */
+    suspend fun play(sound: Sound, lips: LipTrack? = null): Boolean {
         val before = job
         val mine = scope.launch {
             before?.cancelAndJoin()
@@ -65,7 +68,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
                 }
             } ?: return@launch
             @Suppress("DEPRECATION") // The newer way needs Android 8.
-            audio.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            audio.requestAudioFocus(others, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             now = Playing(sound, track, player)
             _isSpeaking.value = true
             try {
@@ -77,7 +80,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
                 _isSpeaking.value = false
                 player.stop()
                 @Suppress("DEPRECATION")
-                audio.abandonAudioFocus(null)
+                audio.abandonAudioFocus(others)
             }
         }
         job = mine
@@ -86,6 +89,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
         } finally {
             if (!mine.isCompleted) mine.cancel()
         }
+        return !mine.isCancelled
     }
 
     /** One of the ready-made lines, with its timeline for the mouth. */

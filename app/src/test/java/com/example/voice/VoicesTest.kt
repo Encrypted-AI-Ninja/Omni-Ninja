@@ -1,6 +1,7 @@
 package com.example.voice
 
 import android.app.Application
+import android.media.AudioManager
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeCloud
@@ -29,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -142,6 +144,100 @@ class VoicesTest {
     }
   }
 
+  // --- Long texts and conversations ---
+
+  @Test
+  fun `a conversation is read line by line, each with the voice of the one who says it`() {
+    val lines = listOf(Line(Talker.Cypher, "Good morning."), Line(Talker.Sugartaint, "Is it? Look at this letter. " + "It goes on and on. ".repeat(20)), Line(Talker.Cypher, "Oh."))
+    val begun = mutableListOf<Int>()
+
+    assertTrue(onPhone { voices.say(lines) { begun += it } })
+
+    assertEquals("each line is announced once", listOf(0, 1, 2), begun)
+    assertEquals(listOf(Talker.Cypher.tone, Talker.Sugartaint.tone, Talker.Cypher.tone), phone.tones.fold(emptyList<Tone>()) { all, tone -> if (all.lastOrNull() == tone) all else all + tone })
+    assertEquals(lines.sumOf { Voices.split(it.words).size }, players.size)
+    assertFalse(voices.isBusy)
+  }
+
+  @Test
+  fun `a text of a hundred thousand letters is read to its end`() {
+    val page = "This is sentence number %d of a very long letter. "
+    val words = (1..2_000).joinToString("") { page.format(it) }
+    assertTrue(words.length > 100_000)
+
+    assertTrue(say(words, Talker.Reader))
+
+    assertEquals(words.trim(), phone.read.joinToString(" "))
+    assertTrue(phone.read.all { it.length <= 281 })
+  }
+
+  @Test
+  fun `a voice that gives up in the middle does not pass for one that is done`() {
+    phone.givesUpAfter = 1
+
+    assertFalse(say("One short sentence, and then quite a bit more of it. " + "And another sentence that is a bit longer than the first. ".repeat(8)))
+
+    assertEquals(1, players.size)
+  }
+
+  @Test
+  fun `once Google says no, the phone reads the rest, so that the voice does not change back and forth`() {
+    saveKey()
+    voices.source.value = VoiceSource.Gemini
+    var calls = 0
+    google.respond = { if (++calls == 2) 429 to "{}" else 200 to voiceAnswer(Sound(ShortArray(2_400), 24_000).toWav()) }
+    val words = "And another sentence that is a bit longer than the first one was. ".repeat(20)
+
+    assertTrue(say(words, Talker.Reader))
+
+    assertEquals(2, google.requests.size)
+    assertEquals(Voices.split(words).drop(1), phone.read)
+    say("A new text gets a new chance.")
+    assertEquals(3, google.requests.size)
+  }
+
+  @Test
+  fun `stop cuts off a long text in the middle of a word, and nothing more of it is heard`() {
+    FakePlayer.holds = true
+    try {
+      onPhone {
+        val reading = launch(start = CoroutineStart.UNDISPATCHED) { voices.say("And another sentence that is a bit longer than the first. ".repeat(50), Talker.Reader) }
+        withTimeout(5_000) { while (players.isEmpty() || players[0].starts == 0) delay(5) }
+        assertTrue(voices.isBusy)
+
+        voices.stop()
+        delay(1)
+
+        assertEquals(1, players.single().stops)
+        assertFalse(voices.isBusy)
+        reading.join()
+      }
+    } finally {
+      FakePlayer.holds = false
+    }
+    assertEquals(1, players.size)
+  }
+
+  /** A phone call, for example. */
+  @Test
+  fun `another app that needs the sound ends the reading`() {
+    FakePlayer.holds = true
+    try {
+      onPhone {
+        val reading = launch(start = CoroutineStart.UNDISPATCHED) { voices.say("And another sentence that is a bit longer than the first. ".repeat(50), Talker.Reader) }
+        withTimeout(5_000) { while (players.isEmpty() || players[0].starts == 0) delay(5) }
+
+        shadowOf(context.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+        withTimeout(5_000) { reading.join() }
+      }
+    } finally {
+      FakePlayer.holds = false
+    }
+    assertEquals(1, players.single().stops)
+    assertFalse(voices.isBusy)
+  }
+
   @Test
   fun `a sound file can be read and written`() {
     val sound = Sound(ShortArray(100) { (it * 300 - 15_000).toShort() }, 24_000)
@@ -182,10 +278,16 @@ class FakePlayer(val sound: Sound) : Speaker.Player {
 
 class FakePhoneVoice : Voice {
   val read = mutableListOf<String>()
+  val tones = mutableListOf<Tone>()
   var sound: Sound? = Sound(ShortArray(1_200), 24_000)
 
+  /** After so many pieces it has no more to say. */
+  var givesUpAfter = Int.MAX_VALUE
+
   override suspend fun read(words: String, tone: Tone): Sound? {
+    if (read.size >= givesUpAfter) return null
     read += words
+    tones += tone
     return sound
   }
 }

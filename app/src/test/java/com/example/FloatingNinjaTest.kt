@@ -25,9 +25,16 @@ import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
 import com.example.voice.FakePhoneVoice
 import com.example.voice.FakePlayer
+import com.example.voice.Sound
 import com.example.voice.Speaker
+import com.example.voice.Talker
+import com.example.voice.Tone
+import com.example.voice.Voice
 import com.example.voice.Voices
 import java.time.Duration
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -255,6 +262,24 @@ class FloatingNinjaTest {
 
     service.onStartCommand(shadowOf(manager.getNotification(1).actions[1].actionIntent).savedIntent, 0, 2)
     assertTrue(shadowOf(service).isStoppedBySelf)
+  }
+
+  /** Between two sentences nothing sounds, because the next one is still being made. */
+  @Test
+  fun `he does not interrupt somebody who reads a long text`() {
+    val slow = object : Voice {
+      override suspend fun read(words: String, tone: Tone): Sound? = awaitCancellation()
+    }
+    Voices.use(Voices(application, Speaker.of(application), slow))
+    showNinja()
+    val reading = MainScope().launch { Voices.of(application).say("Dear customer.", Talker.Reader) }
+
+    passFiveMinutes()
+
+    assertTrue(Voices.of(application).isBusy)
+    reading.cancel()
+    idle()
+    assertFalse(Voices.of(application).isBusy)
   }
 
   private val players = mutableListOf<FakePlayer>()
