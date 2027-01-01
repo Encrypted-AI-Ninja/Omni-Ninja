@@ -1,0 +1,116 @@
+package com.example.ime
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.shrinkToFit
+import com.example.ui.theme.Inconsolata
+
+/** In the place of the keys: what the user copied lately. A tap types it. */
+@Composable
+internal fun ClipsPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) {
+    val clips = keyboard.clips
+    val message = when {
+        keyboard.isLocked -> Clips.LOCKED
+        !keyboard.settings.keepsClips -> Clips.OFF
+        clips.isEmpty() -> Clips.NOTHING_YET
+        else -> null
+    }
+    Column(modifier) {
+        if (message != null) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Alignment.Center) { PanelText(message, look, isCentered = true) }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(clips, key = { it }) { ClipRow(it, keyboard, look) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(44.dp)) {
+            PanelKey("ABC", look, { keyboard.show(Panel.None) }, Modifier.weight(1f))
+            if (message == null) ClearAll(look, keyboard::clearClips, Modifier.weight(2f))
+        }
+    }
+}
+
+@Composable
+private fun ClipRow(clip: String, keyboard: Keyboard, look: KeyLook) {
+    Row(Modifier.fillMaxWidth().then(look.pane()), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).clickable { keyboard.useClip(clip) }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            PanelText(clip, look, maxLines = 2)
+        }
+        Box(Modifier.clickable(role = Role.Button) { keyboard.deleteClip(clip) }.padding(12.dp)) {
+            Icon(Icons.Filled.Close, "Delete ${clip.take(30)}", Modifier.size(20.dp), tint = look.accent)
+        }
+    }
+}
+
+/** Throwing everything away takes two taps. */
+@Composable
+private fun ClearAll(look: KeyLook, onClear: () -> Unit, modifier: Modifier) {
+    var isSure by remember { mutableStateOf(false) }
+    PanelKey(if (isSure) "TAP AGAIN TO CLEAR" else "CLEAR ALL", look, { if (isSure) onClear() else isSure = true }, modifier)
+}
+
+// --- Parts of all panels ---
+
+/** Grows with the phone's text size, unlike the letters on the keys: this is for reading. */
+@Composable
+internal fun PanelText(text: String, look: KeyLook, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, isCentered: Boolean = false) {
+    Text(
+        text,
+        modifier,
+        color = look.letters,
+        fontFamily = Inconsolata,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 19.sp,
+        textAlign = if (isCentered) TextAlign.Center else null,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** A button that looks like the keys. */
+@Composable
+internal fun PanelKey(text: String, look: KeyLook, onClick: () -> Unit, modifier: Modifier = Modifier, isMain: Boolean = false) {
+    val touch = remember { MutableInteractionSource() }
+    val isPressed by touch.collectIsPressedAsState()
+    val like = if (isMain) Key.Enter else Key.Turn(Page.Letters)
+    Box(
+        modifier.then(look.plate(like) { isPressed }).clickable(touch, indication = null, role = Role.Button, onClick = onClick),
+        Alignment.Center,
+    ) {
+        KeyText(text, 15.dp, look.ink(like), look, Modifier.padding(horizontal = 8.dp).shrinkToFit())
+    }
+}

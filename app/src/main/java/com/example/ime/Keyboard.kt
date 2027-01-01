@@ -1,5 +1,7 @@
 package com.example.ime
 
+import android.app.KeyguardManager
+import android.content.ClipboardManager
 import android.content.Context
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -10,11 +12,14 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/** What takes the place of the keys, or joins them. */
+enum class Panel { None, Clips }
+
 /**
  * The keyboard without its looks: which keys are there and what they do. Android's keyboard service opens it on a text
  * field, and [KeyboardView] shows it.
  */
-class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone) : KeyActions {
+class Keyboard(context: Context, private val scope: CoroutineScope, private val phone: Phone) : KeyActions {
 
     /** What only the keyboard service can do. */
     interface Phone {
@@ -28,11 +33,17 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
     }
 
     private val savedSettings = SavedKeyboardSettings(context)
+    private val savedClips = Clips(context)
+    private val lock = context.getSystemService(KeyguardManager::class.java)
 
     var settings by mutableStateOf(savedSettings.now)
         private set
 
     private var macros by mutableStateOf(emptyList<Macro>())
+
+    /** What the user copied lately, newest first. */
+    var clips by mutableStateOf(emptyList<String>())
+        private set
 
     /** Types into the open text field. Null before the first field is opened. */
     var typist by mutableStateOf<Typist?>(null)
@@ -40,6 +51,15 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
 
     var page by mutableStateOf(Page.Letters)
         private set
+
+    var panel by mutableStateOf(Panel.None)
+        private set
+
+    /** Somebody else may be holding the phone. Clips and macros stay out of sight until it is unlocked. */
+    var isLocked by mutableStateOf(false)
+        private set
+
+    private var isOpen = false
 
     /** The keys and the letters are hard to see while this is on. They still work. */
     var isStealth by mutableStateOf(false)
@@ -57,6 +77,8 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
     init {
         scope.launch { savedSettings.changes.collect { settings = it } }
         scope.launch { Macros(context).all.collect { macros = it } }
+        scope.launch { savedClips.all.collect { clips = it } }
+        scope.launch { context.getSystemService(ClipboardManager::class.java).copies().collect { keepCopy(it) } }
     }
 
     // --- The text field ---
@@ -68,7 +90,10 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
         val next = Typist(connection, info, { settings })
         if (isSameField && last?.shift == Shift.Locked) next.lockShift()
         if (!isSameField || last == null || last.field.wantsNumbers != next.field.wantsNumbers) page = openingPage(next.field)
+        if (!isSameField) panel = Panel.None
         typist = next
+        isLocked = lock.isDeviceLocked
+        isOpen = true
     }
 
     /** The app says where its cursor is. */
@@ -78,6 +103,7 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
 
     fun close() {
         typist?.leave()
+        isOpen = false
     }
 
     // --- Keys ---
@@ -114,7 +140,10 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
         val macro = macroOn(key)
         when {
             key == Key.Backspace -> typist.deleteWord()
-            key == HIDE -> isStealth = true
+            key == HIDE -> {
+                isStealth = true
+                panel = Panel.None
+            }
             key == SHOW && isStealth -> isStealth = false
             macro != null -> typist.insert(macro)
             else -> return false
@@ -133,9 +162,9 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
 
     /** What holding this key types. */
     fun macroOn(key: Key): String? =
-        if (key is Key.Sign) macros.find { it.letter.equals(key.text, ignoreCase = true) && it.text.isNotEmpty() }?.text else null
+        if (key is Key.Sign && !isLocked) macros.find { it.letter.equals(key.text, ignoreCase = true) && it.text.isNotEmpty() }?.text else null
 
-    fun macroText(number: Int) = macros.getOrNull(number)?.text.orEmpty()
+    fun macroText(number: Int) = if (isLocked) "" else macros.getOrNull(number)?.text.orEmpty()
 
     private fun turnTo(next: Page) {
         page = next
@@ -152,9 +181,35 @@ class Keyboard(context: Context, scope: CoroutineScope, private val phone: Phone
         typist?.redo()
     }
 
+    /** Opens a panel. The button of an open panel leads back to the keys. */
+    fun show(next: Panel) {
+        panel = if (panel == next) Panel.None else next
+    }
+
     fun openSettings() = phone.openSettings()
 
     fun chooseKeyboard() = phone.chooseKeyboard()
+
+    // --- Clips ---
+
+    /** A text was copied in some app. */
+    private suspend fun keepCopy(text: String) {
+        val isSecret = isOpen && typist?.field?.isPrivate == true
+        if (settings.keepsClips && !isSecret && !isStealth && !lock.isDeviceLocked) savedClips.add(text)
+    }
+
+    fun useClip(clip: String) {
+        typist?.insert(clip)
+        panel = Panel.None
+    }
+
+    fun deleteClip(clip: String) {
+        scope.launch { savedClips.remove(clip) }
+    }
+
+    fun clearClips() {
+        scope.launch { savedClips.clear() }
+    }
 
     companion object {
         /** Hold this key to hide the keyboard from curious eyes. */

@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.view.inputmethod.EditorInfo
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
@@ -33,7 +35,9 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -83,9 +87,12 @@ fun KeyboardView(keyboard: Keyboard) {
     val most = LocalConfiguration.current.screenHeightDp.dp * 0.55f
     val height = min(settings.heightIn(typist.field.app).dp, most)
 
-    Column(Modifier.fillMaxWidth().then(look.frame()).navigationBarsPadding()) {
-        Strip(keyboard, typist, look)
-        Keys(keyboard, look, Modifier.fillMaxWidth().height(height - STRIP).padding(start = 3.dp, end = 3.dp, bottom = 4.dp))
+    CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
+        Column(Modifier.fillMaxWidth().then(look.frame()).navigationBarsPadding()) {
+            Strip(keyboard, typist, look)
+            val room = Modifier.fillMaxWidth().height(height - STRIP).padding(start = 3.dp, end = 3.dp, bottom = 4.dp)
+            if (keyboard.panel == Panel.Clips) ClipsPanel(keyboard, look, room) else Keys(keyboard, look, room)
+        }
     }
 }
 
@@ -94,18 +101,26 @@ private fun Strip(keyboard: Keyboard, typist: Typist, look: KeyLook) {
     Row(Modifier.fillMaxWidth().height(STRIP), verticalAlignment = Alignment.CenterVertically) {
         Tool(Icons.AutoMirrored.Filled.Undo, "Undo", look, keyboard::undo, isEnabled = typist.canUndo)
         Tool(Icons.AutoMirrored.Filled.Redo, "Redo", look, keyboard::redo, isEnabled = typist.canRedo)
+        Tool(Icons.Filled.ContentPaste, "Clipboard", look, { keyboard.show(Panel.Clips) }, isOpen = keyboard.panel == Panel.Clips)
         Tool(Icons.Filled.Settings, "Keyboard settings", look, keyboard::openSettings)
         Tool(Icons.Filled.Language, "Other keyboards", look, keyboard::chooseKeyboard)
     }
 }
 
 @Composable
-private fun RowScope.Tool(icon: ImageVector, name: String, look: KeyLook, onClick: () -> Unit, isEnabled: Boolean = true) {
+private fun RowScope.Tool(
+    icon: ImageVector,
+    name: String,
+    look: KeyLook,
+    onClick: () -> Unit,
+    isEnabled: Boolean = true,
+    isOpen: Boolean = false,
+) {
     Box(
         Modifier.weight(1f).fillMaxHeight().clickable(isEnabled, role = Role.Button, onClick = onClick),
         Alignment.Center,
     ) {
-        Icon(icon, name, Modifier.size(22.dp).alpha(if (isEnabled) 1f else 0.35f), tint = look.letters)
+        Icon(icon, name, Modifier.size(22.dp).alpha(if (isEnabled) 1f else 0.35f), tint = if (isOpen) look.accent else look.letters)
     }
 }
 
@@ -226,7 +241,7 @@ private fun BoxScope.Hint(key: Key, keyboard: Keyboard, look: KeyLook, rowHeight
 
 /** Sized in dp: large system letters would not fit on the keys. The keyboard has a size setting of its own. */
 @Composable
-private fun KeyText(text: String, size: Dp, color: Color, look: KeyLook, modifier: Modifier = Modifier) {
+internal fun KeyText(text: String, size: Dp, color: Color, look: KeyLook, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier,

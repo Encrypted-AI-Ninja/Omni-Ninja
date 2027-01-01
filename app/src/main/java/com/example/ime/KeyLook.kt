@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.Night
+import com.example.ui.theme.SteelEdge
+import com.example.ui.theme.SteelPit
 
 /** How the keyboard is drawn: the user's theme and colors, or almost nothing while it is hidden. */
 class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
@@ -126,6 +128,17 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
         onDrawBehind {
             drawPath(pane, if (isPressed()) theme.accent.copy(alpha = 0.55f) else fill)
             drawPath(pane, theme.accent.copy(alpha = if (isPressed()) 1f else 0.25f), style = Stroke(1.dp.toPx()))
+        }
+    }
+
+    /** A sunken pane for a text in one of the panels. */
+    fun pane() = Modifier.drawWithCache {
+        val line = 1.dp.toPx()
+        val area = Rect(line / 2, line / 2, size.width - line / 2, size.height - line / 2)
+        val pane = if (isForged) octagon(area, 5.dp.toPx()) else rounded(area, 8.dp.toPx())
+        onDrawBehind {
+            if (isForged) drawPath(pane, SteelPit) else drawPath(pane, theme.key)
+            drawPath(pane, if (isForged) SteelEdge else theme.accent.copy(alpha = 0.3f), style = Stroke(line))
         }
     }
 

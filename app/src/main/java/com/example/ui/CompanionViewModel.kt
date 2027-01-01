@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.ime.Clips
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -272,7 +273,12 @@ class CompanionViewModel @JvmOverloads constructor(
     fun saveGeminiKey(text: String) {
         viewModelScope.launch {
             val problem = geminiKey.save(text)
-            if (problem == null) checkGeminiKey() else _keyReport.value = GeminiReply.Problem(problem)
+            if (problem == null) {
+                Clips(getApplication()).forget(text)
+                checkGeminiKey()
+            } else {
+                _keyReport.value = GeminiReply.Problem(problem)
+            }
         }
     }
 
