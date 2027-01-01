@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.net.Uri
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CompanionDatabase
@@ -8,6 +9,9 @@ import com.example.data.SlangTerm
 import com.example.data.Vault
 import com.example.debug.DebugDrop
 import com.example.debug.PhoneFiles
+import com.example.dictionary.DictionarySync
+import com.example.dictionary.LivingDictionary
+import com.example.dictionary.SyncPlace
 import com.example.ui.CompanionViewModel
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +45,18 @@ class EmergencyWipeTest {
 
     waitUntil("the key survived") { phoneKeyStore.size == 0 }
     assertNull("the secret survived", runBlocking { Vault(application).read("note") })
+  }
+
+  @Test
+  fun `code red wipe forgets the voice dictionary and its folders`() {
+    val dictionary = LivingDictionary(application)
+    runBlocking { dictionary.save("cal vara", "Kalvara", "", isAnywhere = true, staysHere = false) }
+    DictionarySync(application).pick(SyncPlace.Bridge, Uri.parse("content://com.example.nobody/tree/folder"))
+
+    CompanionViewModel(application).executeEmergencyWipe()
+
+    waitUntil("the folder is still known") { !DictionarySync(application).hasFolder }
+    assertTrue("the words survived", runBlocking { dictionary.load() }.entries.isEmpty())
   }
 
   @Test

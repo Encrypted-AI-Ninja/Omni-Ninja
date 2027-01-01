@@ -16,6 +16,7 @@ import com.example.data.Brains
 import com.example.data.LocalBrain
 import com.example.data.LocalModel
 import com.example.data.SavedSwitch
+import com.example.dictionary.VoiceCoach
 import com.example.files.OrganizerActivity
 import com.example.grab.CaptureActivity
 import com.example.grab.Catch
@@ -118,7 +119,10 @@ class Keyboard(
         }
     }
 
-    val dictation = Dictation(context, phone::askForMicrophone) { target }
+    /** Learns from what the user corrects after voice typing. */
+    private val coach = VoiceCoach(context, scope, { typist }, { !isDiscreet }, { notice = it })
+
+    val dictation = Dictation(context, phone::askForMicrophone, coach) { target }
 
     /** What the password manager offers for this field. */
     val logins = Logins(context)
@@ -216,6 +220,7 @@ class Keyboard(
         // Our own screen in front of the field. It has nothing to type into.
         if (isAway && info.packageName == context.packageName && info.inputType == InputType.TYPE_NULL) return
         dictation.stop()
+        if (!isSameField) coach.leave(isGone = true)
         val last = typist
         last?.leave()
         speller.forget()
@@ -243,12 +248,14 @@ class Keyboard(
         val typist = typist ?: return
         val wasHearing = typist.isHearing
         typist.cursorReported(start, end)
+        coach.moved()
         // The user tapped another place in the text. The rest of the sentence does not belong there.
         if (wasHearing && !typist.isHearing) dictation.stop()
     }
 
     fun close() {
         dictation.stop()
+        coach.leave()
         typist?.leave()
         speller.forget()
         val isAnswered = isBack && ai.state !is AiCore.State.Thinking
@@ -298,6 +305,7 @@ class Keyboard(
                 if (page in SIGNS && hasTypedSign) turnTo(Page.Letters)
             }
             Key.Enter -> {
+                coach.check() // The app may send the text and empty the field.
                 typist.enter()
                 if (page in SIGNS) turnTo(Page.Letters)
             }
@@ -342,6 +350,7 @@ class Keyboard(
         review.reset()
         replies.reset()
         speller.forget()
+        coach.forget()
         catches.dropAll()
         clipboard.forgetCopy()
         hasTypedSign = false
@@ -433,6 +442,7 @@ class Keyboard(
     private fun forgetNow() {
         typist?.forgetHistory()
         speller.forget()
+        coach.forget()
         ai.reset()
         review.reset()
     }
@@ -585,18 +595,25 @@ class Keyboard(
 
     fun insertAnswer() {
         val answer = ai.state as? AiCore.State.Answer ?: return
+        coach.check()
         typist?.add(answer.text)
+        coach.answered(ai.source, answer.text, ai.isVoiceFix)
         leaveAi()
     }
 
     fun replaceWithAnswer() {
         val answer = ai.state as? AiCore.State.Answer ?: return
-        if (typist?.replace(ai.source, answer.text) == true) leaveAi() else ai.noteTextChanged()
+        coach.check()
+        if (typist?.replace(ai.source, answer.text) != true) return ai.noteTextChanged()
+        coach.answered(ai.source, answer.text, ai.isVoiceFix)
+        leaveAi()
     }
 
     /** Puts the checked paragraphs in the place of the old ones. */
     fun replaceWithReview() {
+        coach.check()
         if (typist?.replaceWhole(review.source, review.result) != true) return review.noteTextChanged()
+        coach.answered(review.source, review.result, isVoiceFix = false)
         show(Panel.None)
         review.reset()
     }

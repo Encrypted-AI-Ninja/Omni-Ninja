@@ -20,7 +20,7 @@ class Radar(private val context: Context, private val folder: File = Environment
     val limit = Saved.number(context, "downloads_limit", 25)
 
     val maySee: Boolean
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager(folder) else context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     /** The files that lie around. Those in folders are sorted already. Null if the radar is blind. */
     suspend fun look(): List<File>? = if (!maySee) null else withContext(Dispatchers.IO) { folder.listFiles { file -> file.isFile && !file.name.startsWith(".") }?.sortedByDescending { it.lastModified() } }

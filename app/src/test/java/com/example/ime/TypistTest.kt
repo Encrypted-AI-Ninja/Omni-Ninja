@@ -658,6 +658,40 @@ class TypistTest {
     assertEquals("", text)
   }
 
+  @Test
+  fun `where the dictionary knew better, undo first brings back what was heard`() {
+    open(SENTENCES, "Hi.")
+    typist.hear("spiral")
+    val said = typist.hear("squirrel", isFinal = true, asHeard = "spiral")
+    settle()
+    assertEquals("Hi. Squirrel", text)
+    assertEquals(3 to " Squirrel", said.at to said.text)
+
+    typist.undo()
+    assertEquals("Hi. Spiral", text)
+    typist.undo()
+    assertEquals("Hi.", text)
+    typist.redo()
+    typist.redo()
+    assertEquals("Hi. Squirrel", text)
+  }
+
+  @Test
+  fun `noise goes away again, and undo brings it back`() {
+    open(PLAIN, "see you tonight ok")
+    moveCursor(8, 15)
+    typist.hear("get on")
+    settle()
+    typist.dropHeard("get on the ground")
+    settle()
+    assertEquals("see you tonight ok", text)
+
+    typist.undo()
+    assertEquals("see you get on the ground ok", text)
+    typist.redo()
+    assertEquals("see you tonight ok", text)
+  }
+
   // --- Text for Gemini ---
 
   @Test
@@ -728,6 +762,7 @@ class TypistTest {
     typist.insert("text")
     typist.hear("words")
     typist.hear("words", isFinal = true)
+    typist.dropHeard("words")
     typist.stopHearing()
     assertEquals("", typist.textToWorkOn())
     assertFalse(typist.replace("old", "new"))

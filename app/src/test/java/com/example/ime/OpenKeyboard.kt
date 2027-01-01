@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.app.Application
+import android.content.Intent
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
@@ -165,6 +166,7 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     var onReturn: () -> Unit = {}
     val felt = mutableListOf<Touch>()
     val opened = mutableListOf<String>()
+    val started = mutableListOf<Intent>()
 
     override fun feel(touch: Touch, settings: KeyboardSettings) {
       felt += touch
@@ -184,6 +186,10 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
 
     override fun askForMicrophone() {
       opened += "microphone"
+    }
+
+    override fun start(screen: Intent) {
+      started += screen
     }
 
     override suspend fun <T : Any> inFront(work: suspend () -> T): T? {
