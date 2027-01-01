@@ -50,6 +50,12 @@ class TouchesTest {
         if (canPurge) done += "purge"
         return canPurge
       }
+
+      override val isArmed = false
+
+      override fun fuse(burned: Float?) = Unit
+
+      override fun detonate() = Unit
     }
 
   @Test

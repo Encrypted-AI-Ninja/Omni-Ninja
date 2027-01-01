@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.app.Application
+import android.content.Intent
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
@@ -184,6 +185,10 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
 
     override fun askForMicrophone() {
       opened += "microphone"
+    }
+
+    override fun start(screen: Intent) {
+      opened += "screen"
     }
 
     override suspend fun <T : Any> inFront(work: suspend () -> T): T? {
