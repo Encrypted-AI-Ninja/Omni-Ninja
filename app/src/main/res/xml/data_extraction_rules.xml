@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What Android 12 and newer back up: everything but the vault, which only this phone can open. -->
+<!-- What Android 12 and newer copy. Only this phone can open the vault. The database may move to a new phone, but not into the cloud. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="vault.xml" />
+        <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="vault.xml" />

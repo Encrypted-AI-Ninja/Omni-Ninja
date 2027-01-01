@@ -4,7 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.res.XmlResourceParser
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.Protection
 import com.example.data.Vault
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -92,30 +96,87 @@ class VaultTest {
     assertNull(shown.first { it == null })
   }
 
+  /** Otherwise one bad moment would cost the user all their macros. */
+  @Test
+  fun `when the key store does not answer, no secret is replaced`() = runBlocking {
+    Vault(application).write("note", "my secret")
+
+    phoneKeyStore.failOnce()
+    assertFalse(Vault(application).update("note") { "$it and more" })
+
+    assertEquals("my secret", Vault(application).read("note"))
+  }
+
+  @Test
+  fun `a phone without a security chip keeps the key in its processor`() = runBlocking {
+    assertNull("says something before there is a key", Vault(application).protection())
+
+    Vault(application).write("note", "my secret")
+
+    assertEquals(Protection.Processor, Vault(application).protection())
+  }
+
+  /** The chip is slow: it needs seconds for the texts that the keyboard keeps. */
+  @Test
+  fun `the key in the key store only locks up other keys, never a long text`() = runBlocking {
+    Vault(application).write("note", "x".repeat(50_000))
+
+    val sealed = android.util.Base64.decode(onDisk.getString("note", null), 0)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    val key = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey("ronin_vault", null)
+    cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, 12))
+    cipher.updateAAD("note".toByteArray())
+    assertEquals("a key of 256 bits", 32, cipher.doFinal(sealed, 12, 48).size)
+  }
+
   /** The secrets are locked to this phone, so a copy in the cloud or on a new phone is useless. */
   @Test
   fun `the vault stays out of backups and out of the move to a new phone`() {
-    assertEquals(mapOf("full-backup-content" to "${Vault.FILE}.xml"), excluded(R.xml.backup_rules))
-    assertEquals(
-      mapOf("cloud-backup" to "${Vault.FILE}.xml", "device-transfer" to "${Vault.FILE}.xml"),
-      excluded(R.xml.data_extraction_rules),
-    )
+    assertTrue("sharedpref vault.xml" in excluded(R.xml.backup_rules)["full-backup-content"]!!)
+    assertTrue("sharedpref vault.xml" in excluded(R.xml.data_extraction_rules)["cloud-backup"]!!)
+    assertTrue("sharedpref vault.xml" in excluded(R.xml.data_extraction_rules)["device-transfer"]!!)
   }
 
-  /** The settings file that each part of the rules leaves out. */
-  private fun excluded(rules: Int): Map<String, String> {
-    val found = mutableMapOf<String, String>()
+  /** What the ninja has learned is for this phone. Google's servers don't need it. */
+  @Test
+  fun `the database stays out of the cloud but may move to a new phone`() {
+    assertTrue("database ." in excluded(R.xml.backup_rules)["full-backup-content"]!!)
+    assertTrue("database ." in excluded(R.xml.data_extraction_rules)["cloud-backup"]!!)
+    assertFalse("database ." in excluded(R.xml.data_extraction_rules)["device-transfer"]!!)
+  }
+
+  /** What each part of the rules leaves out. */
+  private fun excluded(rules: Int): Map<String, List<String>> {
+    val found = mutableMapOf<String, List<String>>()
     var part = ""
     val parser: XmlResourceParser = application.resources.getXml(rules)
     while (parser.next() != XmlPullParser.END_DOCUMENT) {
       if (parser.eventType != XmlPullParser.START_TAG) continue
-      if (parser.name == "exclude" && parser.getAttributeValue(null, "domain") == "sharedpref") {
-        found[part] = parser.getAttributeValue(null, "path")
+      if (parser.name == "exclude") {
+        val file = "${parser.getAttributeValue(null, "domain")} ${parser.getAttributeValue(null, "path")}"
+        found[part] = found[part].orEmpty() + file
       } else {
         part = parser.name
       }
     }
     return found
+  }
+}
+
+/** Pixels have a chip of their own for keys, the Titan. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SecurityChipTest {
+  @get:Rule val phoneKeyStore = PhoneKeyStore(hasChip = true)
+
+  @Test
+  fun `a phone with a security chip keeps the key in it`() = runBlocking {
+    val vault = Vault(ApplicationProvider.getApplicationContext<Application>())
+
+    assertTrue(vault.write("note", "my secret"))
+
+    assertEquals(Protection.Chip, vault.protection())
+    assertEquals("my secret", vault.read("note"))
   }
 }
 

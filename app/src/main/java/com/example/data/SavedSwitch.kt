@@ -41,6 +41,9 @@ class SavedSwitch private constructor(context: Context, private val key: String)
 
         /** The floating ninja keeps quiet while this is on. */
         fun ninjaMuted(context: Context) = SavedSwitch(context, "ninja_muted")
+
+        /** Screenshots, recordings and the list of recent apps show nothing of the app while this is on. */
+        fun screenShield(context: Context) = SavedSwitch(context, "screen_shield")
     }
 }
 

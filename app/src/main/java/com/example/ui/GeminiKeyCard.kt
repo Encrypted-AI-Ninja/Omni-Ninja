@@ -30,7 +30,7 @@ fun GeminiKeyCard(viewModel: CompanionViewModel) {
     val clipboard = LocalClipboardManager.current
     val browser = LocalUriHandler.current
 
-    ForgedCard {
+    ForgedCard(Modifier.ignoresCoveredTaps()) {
         Heading("GEMINI KEY")
         Gap(8.dp)
         Body("The ninja's brain. Chat, scans and the keyboard's AI CORE need your own key from Google.")

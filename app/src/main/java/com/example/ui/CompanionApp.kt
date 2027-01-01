@@ -172,7 +172,7 @@ fun CompanionApp(
                             )
                             1 -> OpsTab(viewModel = viewModel)
                             2 -> BioSyncTab(viewModel = viewModel)
-                            3 -> VaultTab(viewModel = viewModel)
+                            3 -> Box(Modifier.ignoresCoveredTaps()) { VaultTab(viewModel = viewModel) }
                             4 -> TacticalTab(viewModel = viewModel)
                         }
                     }
@@ -616,6 +616,7 @@ private fun ForgedDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .ignoresCoveredTaps()
                     .pointerInput(Unit) { detectTapGestures { onDismiss() } }
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 26.dp, vertical = 32.dp),
@@ -1796,6 +1797,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         KeyboardCard()
 
         GeminiKeyCard(viewModel)
+
+        ArmorCard()
 
         DojoQuizCard(viewModel)
 

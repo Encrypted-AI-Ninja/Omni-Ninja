@@ -15,6 +15,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.shieldWith
 
 /** The Ninja Seek keyboard as Android sees it. It opens whenever a text field is tapped, in any app. */
 class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner, Keyboard.Phone {
@@ -29,6 +30,7 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         savedState.performRestore(null)
         lifecycle.currentState = Lifecycle.State.CREATED
         keyboard = Keyboard(this, lifecycleScope, this)
+        window.window?.shieldWith(this)
     }
 
     override fun onCreateInputView(): View {

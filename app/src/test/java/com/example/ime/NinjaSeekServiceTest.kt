@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethod
 import android.view.inputmethod.InputMethodInfo
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.example.QuietMainThread
+import com.example.data.SavedSwitch
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
 import com.example.ime.OpenKeyboard.Companion.PLAIN
 import org.junit.After
@@ -81,6 +83,19 @@ class NinjaSeekServiceTest {
 
     assertEquals("hi", name.text.toString())
     assertEquals("y", city.text.toString())
+  }
+
+  @Test
+  fun `the screen shield hides the keyboard from screenshots too`() {
+    startKeyboard()
+    tapField()
+    fun isShielded() = service.window.window!!.attributes.flags and FLAG_SECURE != 0
+    assertFalse(isShielded())
+
+    SavedSwitch.screenShield(context).isOn = true
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertTrue(isShielded())
   }
 
   @Test
