@@ -173,6 +173,26 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- "Omni Ninja — Read & Analyze" in the menu over highlighted text in every app, and in the share menu. -->
+        <activity
+            android:name=".read.ReadActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/read_name"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- Sorts many files at once. -->
         <activity
             android:name=".files.OrganizerActivity"

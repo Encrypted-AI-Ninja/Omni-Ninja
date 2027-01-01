@@ -248,7 +248,7 @@ class NinjaOverlayService : Service() {
         if (mayMakeNoise()) scope.launch { voices.say(quip) }
     }
 
-    private fun mayMakeNoise() = !quiet.isOn && !Speaker.of(this).isSpeaking.value
+    private fun mayMakeNoise() = !quiet.isOn && !voices.isBusy
 
     override fun onBind(intent: Intent?): IBinder? = null
 

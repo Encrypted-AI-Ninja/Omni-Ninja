@@ -8,11 +8,14 @@ import com.example.data.Pathways
 import com.example.data.Saved
 import com.example.data.SavedSwitch
 import com.example.data.Scrubber
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /** Where voices come from. */
 enum class VoiceSource(val label: String) { Phone("PHONE"), Gemini("GOOGLE'S NEURAL") }
@@ -31,6 +34,9 @@ enum class Talker(val title: String, val voice: String, val tone: Tone, val styl
     }
 }
 
+/** What one of them says in a conversation. */
+data class Line(val by: Talker, val words: String)
+
 /** Says things out loud, with the voice that the user has chosen for each [Talker], and moves the ninja's mouth along. */
 class Voices(
     private val context: Context,
@@ -47,41 +53,57 @@ class Voices(
     /** What is being said right now, for people who would rather read it. */
     val line: StateFlow<String?> = _line.asStateFlow()
 
-    /** Returns when everything is said, or when somebody else has taken the word. False if there was no voice. */
-    suspend fun say(words: String, by: Talker = Talker.Ninja): Boolean = coroutineScope {
-        val parts = split(words)
-        if (parts.isEmpty()) return@coroutineScope false
-        val mine = Any().also { turn = it }
-        var hasSpoken = false
+    /** True from the first word to the last, also in the short silence between two sentences. */
+    val isBusy get() = turn != null
+
+    /** Returns when everything is said, or when somebody else has taken the word. False if there was no voice, or if it gave up before the end. */
+    suspend fun say(words: String, by: Talker = Talker.Ninja): Boolean = say(listOf(Line(by, words)))
+
+    /** A whole conversation. @param onLine is told which line begins */
+    suspend fun say(lines: List<Line>, onLine: (Int) -> Unit = {}): Boolean = withWord { isMine ->
+        // A long text takes a moment.
+        val parts = if (lines.sumOf { it.words.length } < 2_000) partsOf(lines) else withContext(Dispatchers.Default) { partsOf(lines) }
+        val call = Call()
         // The next part is made while this one plays, so that there is no gap.
-        var next = async { sound(parts[0], by) }
-        try {
-            for ((i, part) in parts.withIndex()) {
-                val sound = next.await()
-                if (i < parts.lastIndex) next = async { sound(parts[i + 1], by) }
-                if (sound == null) break
-                if (turn !== mine) break
-                _line.value = part
-                hasSpoken = true
-                speaker.play(sound)
-                if (turn !== mine) break
-            }
-        } finally {
-            next.cancel()
-            if (turn === mine) _line.value = null
+        var next = parts.firstOrNull()?.let { async { sound(it, call) } }
+        for ((i, part) in parts.withIndex()) {
+            val sound = next?.await()
+            if (!isMine()) break
+            if (sound == null) return@withWord false
+            next = parts.getOrNull(i + 1)?.let { async { sound(it, call) } }
+            if (part.line != parts.getOrNull(i - 1)?.line) onLine(part.line)
+            _line.value = part.words
+            if (!speaker.play(sound) || !isMine()) break
         }
-        hasSpoken
+        next?.cancel()
+        parts.isNotEmpty()
     }
 
+    /** A piece that is made and played in one go. @property line where it comes from */
+    private class Part(val line: Int, val by: Talker, val words: String)
+
+    private fun partsOf(lines: List<Line>) = lines.flatMapIndexed { i, line -> split(line.words).map { Part(i, line.by, it) } }
+
     /** A ready-made line of the ninja. */
-    suspend fun say(quip: com.example.avatar.Quip) {
-        val mine = Any().also { turn = it }
-        val (sound, lips) = speaker.load(quip) ?: return
+    suspend fun say(quip: com.example.avatar.Quip): Unit = withWord { isMine ->
+        val (sound, lips) = speaker.load(quip) ?: return@withWord
         // He may have been told to be quiet in the meantime.
-        if (turn !== mine) return
+        if (!isMine()) return@withWord
         _line.value = quip.words
         speaker.play(sound, lips)
-        if (turn === mine) _line.value = null
+    }
+
+    /** Has the word until the work is done, or until somebody else takes it. */
+    private suspend fun <T> withWord(work: suspend CoroutineScope.(isMine: () -> Boolean) -> T): T {
+        val mine = Any().also { turn = it }
+        try {
+            return coroutineScope { work { turn === mine } }
+        } finally {
+            if (turn === mine) {
+                turn = null
+                _line.value = null
+            }
+        }
     }
 
     fun stop() {
@@ -92,11 +114,18 @@ class Voices(
 
     private var turn: Any? = null
 
-    private suspend fun sound(words: String, by: Talker): Sound? {
+    /** Once Google has said no, the phone reads the rest of the text. Or else the voice would change back and forth. */
+    private class Call {
+        @Volatile var isGoogleOut = false
+    }
+
+    private suspend fun sound(part: Part, call: Call): Sound? {
+        val (words, by) = part.words to part.by
         // Private details are hidden from Google by not asking it at all. A voice can't read a placeholder.
         val isTooPrivate = privacy.isOn && Scrubber.isSensitive(words)
-        if (source.value == VoiceSource.Gemini && !isTooPrivate) {
+        if (source.value == VoiceSource.Gemini && !isTooPrivate && !call.isGoogleOut) {
             pathways.whileCloudIsOpen { cloud.read(words, profile(context, by).value, by.style) ?: NOTHING }?.takeIf { it !== NOTHING }?.let { return it }
+            call.isGoogleOut = true
         }
         return phone.read(words, by.tone)
     }
