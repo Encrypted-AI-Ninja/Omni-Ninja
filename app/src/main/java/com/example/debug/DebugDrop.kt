@@ -47,7 +47,9 @@ class DebugDrop(private val context: Context, private val readLog: () -> List<St
             val scrubber = Scrubber()
             own.mkdirs()
             val files = DebugReports(context, readLog).write().map { report ->
-                File(own, report.name).apply { writeText(scrubber.hide(report.text)) }
+                // Half a secret would no longer look like one. So they are hidden before anything is cut.
+                val text = scrubber.hide(report.text).lines().joinToString("\n", transform = Logcat::shorten)
+                File(own, report.name).apply { writeText(text) }
             }
             val zip = File(own, ZIP).also { pack(files, it) }
             Drop(files, zip, zip.lastModified(), if (save(files + zip)) place else null, if (Pathways(context).handoff.isOn) DropFolders(context).fill(files + zip) else emptyList())

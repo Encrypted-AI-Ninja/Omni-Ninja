@@ -36,6 +36,9 @@ object Logcat {
         return result
     }
 
+    /** Some lines of the log are longer than the rest of it. Only those are cut, never the words of a crash. */
+    fun shorten(line: String): String = if (line.length > LONGEST_LINE && tagOf(line) != null) "${line.take(LONGEST_LINE)} ..." else line
+
     /** The line without its time. */
     private fun textOf(line: String) = FORM.find(line)?.groups?.get(1)?.let { line.substring(it.range.first) } ?: line
 
@@ -45,6 +48,9 @@ object Logcat {
     /** 01-01 12:00:00.000  4711  4712 W Tag: text */
     private val FORM = Regex("""^\d\d-\d\d \d\d:\d\d:\d\d\.\d+ +\d+ +\d+ [VDIWEFA] (.*?) *: """)
     private const val MOST = 6_000
+
+    /** In letters. */
+    private const val LONGEST_LINE = 300
 
     /** In milliseconds. */
     private const val PATIENCE = 10_000L

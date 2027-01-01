@@ -191,6 +191,31 @@ class DebugDropTest {
   }
 
   @Test
+  fun `a line of the log that goes on and on is cut short, but the crash never is`() = runBlocking {
+    val endless = "IssueDrawCommandsStart=1136743611482, ".repeat(20)
+    CrashKeeper.keep(context, Thread.currentThread(), IllegalStateException(endless), null)
+    log = listOf(line("HWUI", "Davey! duration=11371ms; $endless"))
+
+    val files = debugDrop.chop().files.map { it.readText() }
+
+    assertTrue(files[0], endless in files[0])
+    for (text in files.drop(3)) {
+      assertTrue(text, "Davey! duration=11371ms" in text)
+      assertTrue(text, text.lines().all { it.length <= 310 })
+    }
+  }
+
+  @Test
+  fun `a secret where the line is cut leaves no half of itself behind`() = runBlocking {
+    for (place in 200..300 step 5) {
+      log = listOf(line("HWUI", "sk-ant-api03-abcdefghij1234567890 ".padStart(place, '.') + "and so on, ".repeat(30)))
+      val text = debugDrop.chop().files[4].readText()
+
+      assertFalse(text, Regex("sk-|api03|abcdef") in text)
+    }
+  }
+
+  @Test
   fun `a log that can't be read does not stop the rest`() = runBlocking {
     val drop = DebugDrop(context) { throw IOException("no logcat here") }.chop()
 
