@@ -120,7 +120,9 @@ internal class LoginRow(context: Context) : HorizontalScrollView(context) {
         val gap = (6 * resources.displayMetrics.density).toInt()
         for (chip in chips) {
             (chip.parent as? ViewGroup)?.removeView(chip) // The strip was away in the meantime.
-            row.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = gap })
+            // Android's chips have no size of their own. It stands in here.
+            val size = chip.layoutParams ?: ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+            row.addView(chip, LinearLayout.LayoutParams(size.width, size.height).apply { marginEnd = gap })
         }
     }
 

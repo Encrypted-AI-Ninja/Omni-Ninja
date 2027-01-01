@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PersistableBundle
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.ActivityCompat
@@ -40,6 +41,8 @@ class RoninDebugChopperWorker : JobService() {
     var drop = { DebugDrop(this) }
 
     override fun onStartJob(job: JobParameters): Boolean {
+        // From here on this crash is done, even if the drop should break. Otherwise it could come back forever.
+        getSharedPreferences(SETTINGS, MODE_PRIVATE).edit { putLong(SEEN, job.extras.getLong(SEEN)) }
         scope.launch {
             try {
                 announce(this@RoninDebugChopperWorker, drop().chop(), isAfterCrash = true)
@@ -68,17 +71,24 @@ class RoninDebugChopperWorker : JobService() {
         private const val CHANNEL = "debug_drop"
         private const val SEEN = "debug_last_end"
 
+        /** In milliseconds after the start of the app. */
+        private const val SOONEST = 20_000L
+        private const val LATEST = 60_000L
+
         /** Called at each start of the app's process. Android keeps the reasons since version 11. */
         fun startAfterCrash(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
             val end = DebugReports.ends(context, most = 5).firstOrNull { it.reason in TROUBLES } ?: return
             val saved = context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
             if (end.timestamp <= saved.getLong(SEEN, 0)) return
-            saved.edit { putLong(SEEN, end.timestamp) }
             if (!Pathways(context).handoff.isOn) return
+            // A starting app has no time for it. On a slow phone, Android would call the app frozen.
             val job = JobInfo.Builder(JOB, ComponentName(context, RoninDebugChopperWorker::class.java))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) job.setExpedited(true) else job.setOverrideDeadline(0)
-            context.getSystemService(JobScheduler::class.java).schedule(job.build())
+                .setMinimumLatency(SOONEST)
+                .setOverrideDeadline(LATEST)
+                .setExtras(PersistableBundle().apply { putLong(SEEN, end.timestamp) })
+                .build()
+            context.getSystemService(JobScheduler::class.java).schedule(job)
         }
 
         private val TROUBLES = setOf(

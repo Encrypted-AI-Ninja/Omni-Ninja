@@ -9,6 +9,7 @@ import android.app.NotificationManager
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import com.example.PhoneKeyStore
@@ -53,6 +54,17 @@ class RoninDebugChopperWorkerTest {
     assertEquals(RoninDebugChopperWorker::class.java.name, jobs.single().service.className)
   }
 
+  /** While the app is starting, a slow phone has no time for a job, and Android would call the app frozen. */
+  @Test
+  fun `the worker lets the app start first`() {
+    end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
+    start()
+
+    val job = jobs.single()
+    assertTrue("after ${job.minLatencyMillis} ms", job.minLatencyMillis >= 15_000)
+    assertTrue("at last after ${job.maxExecutionDelayMillis} ms", job.maxExecutionDelayMillis in 15_001..120_000)
+  }
+
   @Test
   fun `each crash makes one drop, and an ordinary end makes none`() {
     end(ApplicationExitInfo.REASON_USER_REQUESTED, time = 1_000)
@@ -63,13 +75,35 @@ class RoninDebugChopperWorkerTest {
     start()
     assertEquals(1, jobs.size)
 
-    context.getSystemService(JobScheduler::class.java).cancelAll()
+    work()
     start()
     assertEquals("the same crash again", 0, jobs.size)
 
     end(ApplicationExitInfo.REASON_ANR, time = 3_000)
     start()
     assertEquals(1, jobs.size)
+  }
+
+  @Test
+  fun `a worker that Android never let start is sent again`() {
+    end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
+    start()
+    context.getSystemService(JobScheduler::class.java).cancelAll()
+
+    start()
+
+    assertEquals(1, jobs.size)
+  }
+
+  @Test
+  fun `a drop that breaks is not tried over and over`() {
+    end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
+    start()
+    work { DebugDrop(context) { error("broken") } }
+
+    start()
+
+    assertEquals(0, jobs.size)
   }
 
   @Test
@@ -121,7 +155,10 @@ class RoninDebugChopperWorkerTest {
   private fun work(drop: () -> DebugDrop = { DebugDrop(context) { emptyList() } }) {
     val worker = Robolectric.buildService(RoninDebugChopperWorker::class.java).create()
     worker.get().drop = drop
-    worker.get().onStartJob(ReflectionHelpers.newInstance(JobParameters::class.java))
+    val job = ReflectionHelpers.newInstance(JobParameters::class.java)
+    ReflectionHelpers.setField(job, "extras", jobs.singleOrNull()?.extras ?: PersistableBundle())
+    context.getSystemService(JobScheduler::class.java).cancelAll()
+    worker.get().onStartJob(job)
     val end = System.currentTimeMillis() + 10_000
     while (!shadowOf(worker.get()).isJobFinished && System.currentTimeMillis() < end) {
       shadowOf(Looper.getMainLooper()).idle()

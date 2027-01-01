@@ -1,11 +1,13 @@
 package com.example.ime
 
 import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.inline.InlineContentView
 import androidx.autofill.inline.UiVersions
 import androidx.autofill.inline.UiVersions.INLINE_UI_VERSION_1
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,6 +24,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /** Logins from a password manager such as Proton Pass, above the keys. */
 @RunWith(RobolectricTestRunner::class)
@@ -134,6 +138,19 @@ class LoginsTest {
     row.scrollTo(150, 0)
     assertEquals(150, chips[0].clipBounds.left)
     assertEquals(200, chips[1].clipBounds.width())
+  }
+
+  /** Android's own view for a chip has no size of its own. Android only writes it into the layout parameters. */
+  @Test
+  fun `a chip gets the size that Android has drawn it in`() {
+    val chip = ReflectionHelpers.callConstructor(InlineContentView::class.java, ClassParameter.from(Context::class.java, context))
+    chip.layoutParams = ViewGroup.LayoutParams(220, 80)
+    val row = LoginRow(context)
+    row.show(listOf(chip))
+    row.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(80, MeasureSpec.EXACTLY))
+    row.layout(0, 0, 600, 80)
+
+    assertEquals("220 x 80", "${chip.width} x ${chip.height}")
   }
 
   private fun abilities(): Bundle = UiVersions.newStylesBuilder().let {
