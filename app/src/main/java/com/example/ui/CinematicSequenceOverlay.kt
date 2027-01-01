@@ -1,10 +1,10 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,16 +71,20 @@ fun CinematicSequenceOverlay(
         "Rapid camera push-in. Backflip smoke bomb evasion. Ninja vanishes; shuriken spins in place."
     )
 
+    BackHandler(onBack = onDismiss)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.95f))
+            .pointerInput(Unit) {} // Keeps taps from reaching the screen behind
             .testTag("cinematic_overlay_container"),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(12.dp)
         ) {
             // Top Bar Controls
@@ -90,7 +95,7 @@ fun CinematicSequenceOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.Movie,
                         contentDescription = "Cinematic Mode",
@@ -118,9 +123,9 @@ fun CinematicSequenceOverlay(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { isPlaying = !isPlaying },
+                        colors = IconButtonDefaults.iconButtonColors(containerColor = SlateGrey),
                         modifier = Modifier
                             .size(36.dp)
-                            .background(SlateGrey, CircleShape)
                             .testTag("btn_cinematic_play_pause")
                     ) {
                         Icon(
@@ -133,9 +138,9 @@ fun CinematicSequenceOverlay(
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(
                         onClick = onDismiss,
+                        colors = IconButtonDefaults.iconButtonColors(containerColor = SlateGrey),
                         modifier = Modifier
                             .size(36.dp)
-                            .background(SlateGrey, CircleShape)
                             .testTag("btn_close_cinematic")
                     ) {
                         Icon(
@@ -269,29 +274,27 @@ fun CinematicSequenceOverlay(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Bottom Diagnostics & Interactive Controls
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SlateGrey, RoundedCornerShape(8.dp))
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(8.dp)
             ) {
-                Column {
-                    Text(
-                        text = "AESTHETIC: Cel-Shaded Anime | 24fps",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = SuccessGreen,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "VFX: Parchment Scrolls, Neon Matrix, Shuriken Spin",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        color = MutedSlate
-                    )
-                }
+                Text(
+                    text = "AESTHETIC: Cel-Shaded Anime | 24fps",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = SuccessGreen,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "VFX: Parchment Scrolls, Neon Matrix, Shuriken Spin",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    color = MutedSlate
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
@@ -305,7 +308,8 @@ fun CinematicSequenceOverlay(
                         colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
                         border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(36.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f).height(36.dp)
                     ) {
                         Text(
                             text = "${playbackSpeed}x SPEED",
@@ -322,7 +326,8 @@ fun CinematicSequenceOverlay(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = CyberCrimson),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(36.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f).height(36.dp)
                     ) {
                         Text(
                             text = "NEXT SCENE",

@@ -1,21 +1,36 @@
 package com.example
 
+import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
+import com.example.ui.CinematicSequenceOverlay
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.max
@@ -45,6 +60,58 @@ class NewLookTest {
     composeTestRule.onNodeWithText("ANIME CINEMATIC SEQUENCE").performClick()
 
     composeTestRule.onNodeWithTag("cinematic_overlay_container").assertExists()
+  }
+
+  @Test
+  fun `the cutscene's buttons keep clear of the clock and the phone's own buttons`() {
+    lateinit var view: View
+    composeTestRule.setContent {
+      view = LocalView.current
+      MyApplicationTheme { CompanionApp() }
+    }
+    composeTestRule.onNodeWithText("ANIME CINEMATIC SEQUENCE").performClick()
+
+    val phoneBars = Insets.of(0, 100, 0, 150)
+    composeTestRule.runOnIdle {
+      ViewCompat.dispatchApplyWindowInsets(
+        view,
+        WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.systemBars(), phoneBars).build(),
+      )
+    }
+
+    val screen = composeTestRule.onNodeWithTag("cinematic_overlay_container").fetchSemanticsNode().boundsInRoot
+    val close = composeTestRule.onNodeWithTag("btn_close_cinematic").fetchSemanticsNode().boundsInRoot
+    val speed = composeTestRule.onNodeWithText("1.0x SPEED").fetchSemanticsNode().boundsInRoot
+    assertTrue("close button at $close", close.top >= phoneBars.top)
+    assertTrue("speed button at $speed on $screen", speed.bottom <= screen.bottom - phoneBars.bottom)
+  }
+
+  @Test
+  fun `taps on the cutscene do not reach the screen behind it`() {
+    var tapsBehind = 0
+    composeTestRule.setContent {
+      Box(Modifier.fillMaxSize().clickable { tapsBehind++ })
+      CinematicSequenceOverlay(onDismiss = {})
+    }
+
+    composeTestRule.onNodeWithTag("cinematic_overlay_container").performTouchInput { click(Offset(4f, 4f)) }
+
+    assertEquals(0, tapsBehind)
+  }
+
+  @Test
+  fun `the back gesture closes the cutscene and not the app`() {
+    lateinit var back: OnBackPressedDispatcher
+    composeTestRule.setContent {
+      back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+      MyApplicationTheme { CompanionApp() }
+    }
+    composeTestRule.onNodeWithText("ANIME CINEMATIC SEQUENCE").performClick()
+
+    composeTestRule.runOnIdle { back.onBackPressed() }
+
+    composeTestRule.onNodeWithTag("cinematic_overlay_container").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Dojo").assertExists()
   }
 
   @Test
@@ -113,6 +180,9 @@ class NewLookTest {
     openApp()
     val misfits = mutableListOf<String>()
 
+    composeTestRule.onNodeWithText("ANIME CINEMATIC SEQUENCE").performClick()
+    misfits += misfitsOn("Cutscene")
+    composeTestRule.onNodeWithTag("btn_close_cinematic").performClick()
     for (tab in TABS) {
       composeTestRule.onNodeWithText(tab).performClick()
       misfits += misfitsOn(tab)
@@ -147,7 +217,7 @@ class NewLookTest {
       val problem =
         when {
           layout.lineCount > 1 -> "wraps"
-          layout.hasVisualOverflow -> "is cut off"
+          layout.multiParagraph.maxIntrinsicWidth > layout.size.width || layout.didOverflowHeight -> "is cut off"
           control.boundsInRoot.union(label.boundsInRoot) != control.boundsInRoot -> "sticks out"
           else -> return@mapNotNull null
         }
