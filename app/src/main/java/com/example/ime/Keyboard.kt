@@ -3,6 +3,7 @@ package com.example.ime
 import android.app.KeyguardManager
 import android.content.ClipboardManager
 import android.content.Context
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.derivedStateOf
@@ -26,7 +27,7 @@ enum class Panel { None, Clips, AiCore }
  * field, and [KeyboardView] shows it.
  */
 class Keyboard(
-    context: Context,
+    private val context: Context,
     private val scope: CoroutineScope,
     private val phone: Phone,
     brains: Brains = Brains(context),
@@ -73,7 +74,12 @@ class Keyboard(
 
     private val local = LocalBrain(context, localModel) {
         isAway = true
-        phone.inFront(it)
+        try {
+            phone.inFront(it)
+        } finally {
+            isAway = false
+            isBack = true
+        }
     }
 
     val ai = AiCore(context, scope, brains, local) { settings }
@@ -98,8 +104,14 @@ class Keyboard(
 
     private var isOpen = false
 
-    /** True while another screen is in front of the text field, because the phone's own AI wants that. The field comes back. */
+    /** True while our own screen is in front of the text field, because the phone's own AI wants that. The field comes back. */
     private var isAway = false
+
+    /**
+     * True from then on until the user goes on. Android may open and close the field more than once on the way back, and the
+     * answer has to outlast that.
+     */
+    private var isBack = false
 
     /** Nothing is remembered, suggested or sent: in passwords, in private tabs, on a locked phone, before curious eyes. */
     private val isDiscreet get() = isStealth || isLocked || typist?.field?.isPrivate == true
@@ -138,6 +150,8 @@ class Keyboard(
 
     /** @param isSameField true if the app only starts its field again, as some do after every letter */
     fun open(connection: InputConnection, info: EditorInfo, isSameField: Boolean = false) {
+        // Our own screen in front of the field. It has nothing to type into.
+        if (isAway && info.packageName == context.packageName && info.inputType == InputType.TYPE_NULL) return
         dictation.stop()
         val last = typist
         last?.leave()
@@ -146,11 +160,11 @@ class Keyboard(
         if (isSameField && last?.shift == Shift.Locked) next.lockShift()
         if (!isSameField || last == null || last.field.wantsNumbers != next.field.wantsNumbers) page = openingPage(next.field)
         if (!isSameField) {
-            if (!isAway || last?.field?.isSameAs(next.field) != true) {
+            if (!isAway && !isBack || last?.field?.isSameAs(next.field) != true) {
                 panel = Panel.None
+                isBack = false
                 ai.reset()
             }
-            isAway = false
         }
         typist = next
         isLocked = lock.isDeviceLocked
@@ -170,7 +184,8 @@ class Keyboard(
         dictation.stop()
         typist?.leave()
         speller.forget()
-        if (!isAway) ai.stop()
+        val isAnswered = isBack && ai.state !is AiCore.State.Thinking
+        if (!isAway && !isAnswered) ai.stop()
         logins.clear()
         isOpen = false
     }
@@ -184,6 +199,7 @@ class Keyboard(
     override fun press(key: Key) {
         val typist = target ?: return
         dictation.stop()
+        isBack = false
         when (key) {
             is Key.Sign -> {
                 typist.type(key.text)
@@ -285,6 +301,7 @@ class Keyboard(
     /** Opens a panel. The button of an open panel leads back to the keys. */
     fun show(next: Panel) {
         dictation.stop()
+        isBack = false
         panel = if (panel == next) Panel.None else next
         if (panel == Panel.AiCore) openAi() else ai.stop()
         target?.let { turnTo(openingPage(it.field)) }

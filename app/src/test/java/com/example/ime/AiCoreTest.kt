@@ -2,6 +2,8 @@ package com.example.ime
 
 import android.app.KeyguardManager
 import android.text.InputType
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -397,6 +399,47 @@ class AiCoreTest {
     phone.find("Local reply").assertExists()
     phone.tap("REPLACE")
     assertEquals("Local reply", phone.text)
+  }
+
+  /** Android does not simply swap the two screens. It starts our screen as if it had a text field, and the real one twice. */
+  @Test
+  fun `the answer survives all that Android does on the way there and back`() {
+    useLocalAi()
+    phone.phone.model.needsFront = true
+    phone.phone.onLeave = {
+      phone.keyboard.open(BaseInputConnection(View(phone.context), false), EditorInfo().apply { packageName = phone.context.packageName })
+      phone.keyboard.close()
+    }
+    phone.open(PLAIN, "i has cheezburger")
+
+    phone.tap("AI CORE", "FIX TYPOS")
+    phone.waitFor("Local reply")
+    phone.open(PLAIN, "i has cheezburger")
+    phone.close()
+    phone.open(PLAIN, "i has cheezburger")
+
+    phone.find("Local reply").assertExists()
+    phone.tap("REPLACE")
+    assertEquals("Local reply", phone.text)
+  }
+
+  @Test
+  fun `back from our own screen, leaving the field stops a question to the cloud as always`() {
+    useLocalAi()
+    phone.phone.model.needsFront = true
+    phone.open(PLAIN, "hello")
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("Local reply")
+    val patience = CountDownLatch(1)
+    google.respond = { patience.await(); 200 to answer("Too late") }
+    phone.phone.model.status = LocalModel.Status.Missing
+
+    phone.tap("AGAIN")
+    phone.waitUntil { google.calls.size == 1 }
+    phone.close()
+
+    phone.waitUntil { google.calls[0].isCanceled() }
+    patience.countDown()
   }
 
   @Test

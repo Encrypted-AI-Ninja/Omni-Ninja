@@ -88,6 +88,12 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     settle()
   }
 
+  /** The keyboard goes away, and the field keeps its text. */
+  fun close() {
+    rule.runOnIdle { keyboard.close() }
+    rule.waitForIdle()
+  }
+
   private fun show() {
     if (isShown) return
     isShown = true
