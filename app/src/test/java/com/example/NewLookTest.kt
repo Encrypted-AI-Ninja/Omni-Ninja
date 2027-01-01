@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.toSize
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -264,12 +265,15 @@ class NewLookTest {
         when {
           layout.lineCount > 1 -> "wraps"
           layout.multiParagraph.maxIntrinsicWidth > layout.size.width || layout.didOverflowHeight -> "is cut off"
-          control.boundsInRoot.union(label.boundsInRoot) != control.boundsInRoot -> "sticks out"
+          control.place().union(label.place()) != control.place() -> "sticks out"
           else -> return@mapNotNull null
         }
       "$screen: ${layout.layoutInput.text} $problem"
     }
   }
+
+  /** Also where the edge of the screen cuts something off: one only has to scroll for that. */
+  private fun SemanticsNode.place() = Rect(positionInRoot, size.toSize())
 
   private fun Rect.union(other: Rect) =
     Rect(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))

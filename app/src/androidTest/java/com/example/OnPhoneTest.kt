@@ -8,7 +8,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.view.TextureView
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -28,6 +30,7 @@ import com.example.avatar.Shot
 import com.example.avatar.Stage
 import com.example.data.Vault
 import com.example.data.VaultFiles
+import com.example.paper.PdfMaker
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
@@ -85,6 +88,31 @@ class OnPhoneTest {
     } finally {
       files.delete("on_phone_test")
     }
+  }
+
+  @Test
+  fun sixPagesOfWordsBecomeAPdf() {
+    val out = ByteArrayOutputStream()
+    PdfMaker.write((1..260).joinToString("\n") { "Line $it of a long letter" }, "Letter", out)
+    val file = File(app.cacheDir, "on_phone.pdf").apply { writeBytes(out.toByteArray()) }
+
+    PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
+      assertTrue("${pdf.pageCount} pages", pdf.pageCount in 5..8)
+      pdf.openPage(pdf.pageCount - 1).use { page ->
+        val picture = Bitmap.createBitmap(612, 792, Bitmap.Config.ARGB_8888)
+        page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        assertTrue("the last page has words on it", picture.count { Color.alpha(it) > 200 } > 200)
+      }
+    }
+    file.delete()
+  }
+
+  @Test
+  fun eachPictureGetsAPageOfItsOwn() {
+    val out = ByteArrayOutputStream()
+    assertEquals(3, PdfMaker.write(generateSequence { Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888) }.take(3), out))
+    assertEquals("%PDF-", out.toByteArray().decodeToString(0, 5))
+    assertEquals(0, PdfMaker.write(emptySequence(), ByteArrayOutputStream()))
   }
 
   /** The graphics of virtual phones are slow, but the ninja has to appear, and nothing may crash. */
