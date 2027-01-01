@@ -11,9 +11,13 @@ import com.google.mlkit.genai.common.GenAiException.ErrorCode
 import com.google.mlkit.genai.prompt.Candidate
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.withContext
 
 /** The AI that some phones bring along. Android keeps it and runs it for the apps. */
 interface LocalModel {
@@ -61,10 +65,13 @@ interface LocalModel {
 /** Gemini Nano, through Google's library. */
 @RequiresApi(Build.VERSION_CODES.O)
 private class GeminiNano(context: Context) : LocalModel {
-    private val model by lazy { client(context) }
+    private val library by lazy { client(context) }
+
+    /** The first time takes a while: the library looks through the whole app file for its parts. */
+    private suspend fun model() = withContext(Dispatchers.IO) { library }
 
     override suspend fun status(): LocalModel.Status = try {
-        when (model.checkStatus()) {
+        when (model().checkStatus()) {
             FeatureStatus.AVAILABLE -> LocalModel.Status.Ready
             FeatureStatus.DOWNLOADING -> LocalModel.Status.Downloading
             FeatureStatus.DOWNLOADABLE -> LocalModel.Status.CanDownload
@@ -84,7 +91,7 @@ private class GeminiNano(context: Context) : LocalModel {
 
     override fun download(): Flow<Float?> {
         var size = 0L
-        return model.download().transform { news ->
+        return flow { emitAll(model().download()) }.transform { news ->
             when (news) {
                 is DownloadStatus.DownloadStarted -> {
                     size = news.bytesToDownload
@@ -99,7 +106,7 @@ private class GeminiNano(context: Context) : LocalModel {
 
     override suspend fun answer(prompt: String): String {
         val answer = try {
-            model.generateContent(prompt).candidates.firstOrNull()
+            model().generateContent(prompt).candidates.firstOrNull()
         } catch (e: GenAiException) {
             throw trouble(e)
         }

@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.BrainReply
 import com.example.data.LocalBrain
@@ -12,10 +13,14 @@ import com.example.data.LocalModel.Status
 import com.example.data.LocalModel.Trouble
 import com.example.data.Pathways
 import com.example.data.Question
+import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerativeModel
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -23,6 +28,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -74,6 +83,15 @@ class LocalBrainTest {
       brain.look()
       assertEquals(State.Missing, brain.state.value)
     }
+  }
+
+  @Test
+  @Config(shadows = [WatchedLibrary::class])
+  fun `the app does not wait while Google's library starts`() = runBlocking {
+    LocalBrain(context).look()
+
+    assertNotNull(WatchedLibrary.startedOn)
+    assertNotSame(Looper.getMainLooper().thread, WatchedLibrary.startedOn)
   }
 
   @Test
@@ -184,4 +202,20 @@ class LocalBrainTest {
   }
 
   private suspend fun problem() = (brain.ask(Question("hello", "Be nice.")) as BrainReply.Problem).message
+}
+
+/** Google's library, with an eye on who starts it. */
+@Implements(Generation::class)
+class WatchedLibrary {
+  @RealObject private lateinit var library: Generation
+
+  @Implementation
+  fun getClient(): GenerativeModel {
+    startedOn = Thread.currentThread()
+    return Shadow.directlyOn(library, Generation::class.java, "getClient")
+  }
+
+  companion object {
+    var startedOn: Thread? = null
+  }
 }
