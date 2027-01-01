@@ -1,5 +1,7 @@
 package com.example.avatar
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -77,6 +79,58 @@ class ActorTest {
     assertEquals(0f, silent.loud)
     assertEquals(0.8f, speaking.open, 0.01f)
     assertTrue(speaking.smile < silent.smile && speaking.loud > 0.5f)
+  }
+
+  /** Where his head points to in every picture of a while. */
+  private fun headsIn(seconds: Int, move: Move = Move.Idle): List<HeadTurn> {
+    actor.play(move)
+    repeat(60) { actor.update(1 / 30f) }
+    return List(seconds * 30) { actor.update(1 / 30f).let { actor.head } }
+  }
+
+  @Test
+  fun `his head hardly ever points the same way`() {
+    val heads = headsIn(120)
+
+    val directions = heads.chunked(30).map { second -> second.last().let { (it.aside * 6).roundToInt() to (it.up * 6).roundToInt() } }
+    assertTrue("only ${directions.toSet().size} directions", directions.toSet().size >= 12)
+    assertTrue("far to his left", heads.any { it.aside > 0.45f })
+    assertTrue("far to his right", heads.any { it.aside < -0.45f })
+    assertTrue("up", heads.any { it.up > 0.15f })
+    assertTrue("down", heads.any { it.up < -0.15f })
+    assertTrue("at a slant", heads.any { it.lean > 0.12f } && heads.any { it.lean < -0.12f })
+  }
+
+  @Test
+  fun `his head swings over softly, and never too far`() {
+    val heads = headsIn(120)
+
+    for ((a, b) in heads.zipWithNext()) assertTrue("jumps from $a to $b", abs(a.aside - b.aside) < 0.16f && abs(a.up - b.up) < 0.1f)
+    assertTrue(heads.all { abs(it.aside) < 0.8f && abs(it.up) < 0.35f && abs(it.lean) < 0.3f })
+  }
+
+  @Test
+  fun `a long pause between two pictures does not throw his head around`() {
+    repeat(50) {
+      actor.update(3f)
+      assertTrue("${actor.head}", abs(actor.head.aside) < 0.9f)
+    }
+  }
+
+  @Test
+  fun `he often keeps an eye on the user while his head is turned`() {
+    actor.play(Move.Idle)
+    val seen = List(120 * 30) { actor.update(1 / 30f).let { abs(actor.head.aside + actor.gaze.first) < 0.06f && abs(actor.head.aside) > 0.1f } }
+
+    assertTrue(seen.count { it } > seen.size / 10)
+  }
+
+  @Test
+  fun `a flip needs his head where it is`() {
+    assertTrue(Move.Flip.headRoom == 0f)
+    actor.play(Move.Dizzy)
+    repeat(60) { actor.update(1 / 30f) }
+    assertTrue(List(60 * 30) { actor.update(1 / 30f).let { abs(actor.head.aside) } }.max() < 0.25f)
   }
 
   @Test

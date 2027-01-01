@@ -137,6 +137,7 @@ class NinjaSeekServiceTest {
     startKeyboard()
     tapField()
 
+    press("More tools")
     press("Keyboard settings")
 
     val page = shadowOf(context).nextStartedActivity

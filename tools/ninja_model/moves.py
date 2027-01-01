@@ -149,14 +149,14 @@ def wave(t, turns=1.0, shift=0.0):
 
 def idle(p, t):
     pose = stand(wave(t, 1), wave(t, 1, 0.3))
-    pose["head"] = euler(-2, 7 * wave(t, 1, 0.1), 1.5 * wave(t, 1))
+    pose["head"] = euler(-2 + 3 * wave(t, 2, 0.3), 9 * wave(t, 1, 0.1), 4 * wave(t, 1))
     return legs(p, pose)
 
 
 def talk(p, t):
     pose = stand(wave(t, 2) * 0.6, wave(t, 1))
     pose["spine_03"] = euler(0, 5 * wave(t, 1), 0)
-    pose["head"] = euler(-1 + 3.5 * wave(t, 3), 5 * wave(t, 1, 0.2), 3 * wave(t, 2, 0.1))
+    pose["head"] = euler(-4 + 4 * wave(t, 3), 12 * wave(t, 1, 0.2), 6 * wave(t, 2, 0.1))
     a, b = 0.5 + 0.5 * wave(t, 2), 0.5 + 0.5 * wave(t, 2, 0.37)
     pose |= {"upperarm_l": (0.45, -1, 0.25 + 0.15 * a), "lowerarm_l": (0.10 + 0.5 * a, -0.35 + 0.7 * a, 1), "hand_l": (0.35 * a, 0.2 + 0.5 * a, 1), "fist_l": 0.25 + 0.2 * (1 - a)}
     pose |= {"upperarm_r": (-0.45, -1, 0.20 + 0.15 * b), "lowerarm_r": (-0.10 - 0.45 * b, -0.45 + 0.7 * b, 1), "hand_r": (-0.35 * b, 0.1 + 0.5 * b, 1), "fist_r": 0.2 + 0.25 * (1 - b)}
@@ -165,11 +165,11 @@ def talk(p, t):
 
 def think(p, t):
     pose = stand(wave(t, 1) * 0.5, 0.6)
-    pose["head"] = euler(3, -9 + 3 * wave(t, 1), 7)
+    pose["head"] = euler(-7 + 3 * wave(t, 2), 20 + 5 * wave(t, 1), -9)
     pose["fist_r"], pose["point_r"] = 0.9, True
     p.solve(pose)
     chin = p.place["head"] + np.array([-0.015, 0.045, 0.125])
-    p.reach(pose, "arm", "r", chin + [-0.045, -0.115, 0.055], (-0.6, -1, 0.35))
+    p.reach(pose, "arm", "r", chin + [-0.045, -0.235, 0.095], (-0.6, -1, 0.35))
     pose["hand_r"] = (0.25, 0.9, 0.15)
     pose |= {"upperarm_l": (0.22, -1, 0.12), "lowerarm_l": (-0.95, 0.10, 0.62), "hand_l": (-1, 0.05, 0.3), "fist_l": 0.3}
     return legs(p, pose)
@@ -184,7 +184,7 @@ def greet(p, t):
     pose["lowerarm_r"] = rest_l * (1 - up) + np.array([-0.35 - k, 1.1, 0.25]) * up
     pose["hand_r"] = np.array([-0.05, -1, 0.40]) * (1 - up) + np.array([-0.2 - k * 1.3, 1, 0.15]) * up
     pose["fist_r"] = 0.7 * (1 - up) + 0.05 * up
-    pose["head"] = euler(-3, -6 * up, 5 * up)
+    pose["head"] = euler(-3 - 5 * up, -18 * up, 12 * up)
     return legs(p, pose)
 
 
@@ -192,6 +192,7 @@ def jacks(p, t):
     u = 0.5 - 0.5 * np.cos(2 * np.pi * t)
     hop = 0.085 * np.abs(np.sin(2 * np.pi * t))
     pose = stand()
+    pose["head"] = euler(4 - 16 * u, 10 * wave(t, 1), 0)
     pose["at"] = (0, hop - 0.03 - 0.03 * np.abs(np.cos(2 * np.pi * t)) ** 4, 0)
     a = np.radians(-72 + 148 * u)
     for s, x in (("l", 1), ("r", -1)):
@@ -224,7 +225,7 @@ def pushups(p, t):
 
 def spin(p, t):
     pose = stand(wave(t, 1), 0.4)
-    pose["head"] = euler(4, -16, 3 * wave(t, 1))
+    pose["head"] = euler(9, -30 + 4 * wave(t, 1), 8 + 3 * wave(t, 1))
     pose |= {"upperarm_r": (-0.30, -1, 0.35), "lowerarm_r": (-0.10, 0.35 + 0.05 * wave(t, 2), 1), "hand_r": (-0.05, 0.75, 0.9), "fist_r": 0.85, "point_r": True, "star": quat([0, 0, 1], 2 * np.pi * t * 3)}
     pose |= {"upperarm_l": (0.55, -1, -0.15), "lowerarm_l": (-0.55, -0.60, 0.25), "hand_l": (-0.5, -0.8, 0.2), "fist_l": 1.0}
     return legs(p, pose)
@@ -235,7 +236,7 @@ def throw(p, t):
     pose = stand()
     pose["spine_02"] = euler(0, -28 * back + 24 * out)
     pose["spine_03"] = euler(4 * out, -22 * back + 20 * out)
-    pose["head"] = euler(0, 36 * back - 28 * out)
+    pose["head"] = euler(5 * back - 4 * out, 36 * back - 28 * out, -8 * back + 7 * out)
     rest_u, rest_l = np.array([-0.34, -1, 0.02]), np.array([-0.16, -1, 0.34])
     left = max(0, 1 - back - out)
     pose["upperarm_r"] = rest_u * left + np.array([0.15, -0.15, 1]) * back * 0.9 + np.array([-0.62, 0.05, 0.9]) * out
@@ -247,7 +248,7 @@ def throw(p, t):
 
 
 def run(p, t):
-    pose = {"at": (0, -0.05 + 0.035 * abs(wave(t, 1)), 0), "pelvis": euler(10, 8 * wave(t, 1)), "spine_01": euler(6), "spine_02": euler(4, -8 * wave(t, 1)), "spine_03": euler(4, -8 * wave(t, 1)), "neck_01": euler(-8), "head": euler(-10, 6 * wave(t, 1))}
+    pose = {"at": (0, -0.05 + 0.035 * abs(wave(t, 1)), 0), "pelvis": euler(10, 8 * wave(t, 1)), "spine_01": euler(6), "spine_02": euler(4, -8 * wave(t, 1)), "spine_03": euler(4, -8 * wave(t, 1)), "neck_01": euler(-8), "head": euler(-10, 14 + 5 * wave(t, 1), 5 * wave(t, 1))}
     for s, x, shift in (("l", 1, 0.0), ("r", -1, 0.5)):
         # The arms of a ninja stay behind him.
         k = wave(t, 1, shift + 0.5)
@@ -289,7 +290,7 @@ def flip(p, t):
 def hang(p, t):
     """From the edge of something above him."""
     k = wave(t, 1)
-    pose = {"at": (0.02 * k, 0, 0), "pelvis": euler(4, 0, 5 * k), "spine_01": euler(0, 0, -2 * k), "spine_02": euler(-4), "spine_03": euler(-4, 0, -3 * k), "neck_01": euler(4), "head": euler(8 + 4 * wave(t, 1, 0.2), 14 * wave(t, 1, 0.25))}
+    pose = {"at": (0.02 * k, 0, 0), "pelvis": euler(4, 0, 5 * k), "spine_01": euler(0, 0, -2 * k), "spine_02": euler(-4), "spine_03": euler(-4, 0, -3 * k), "neck_01": euler(4), "head": euler(12 + 6 * wave(t, 1, 0.2), -24 * wave(t, 1, 0.1), 7 * wave(t, 1, 0.4))}
     for s, x in (("l", 1), ("r", -1)):
         p.reach(pose, "arm", s, (x * 0.22, 2.06, 0.14), (x * 1, -0.2, -0.4))
         pose[f"hand_{s}"] = (x * 0.05, 1, 0.35)
@@ -303,7 +304,7 @@ def hang(p, t):
 def zen(p, t):
     """Cross-legged, a hand's width above the ground."""
     b = wave(t, 1)
-    pose = {"at": (0, -0.74 + 0.02 * b, 0), "pelvis": euler(-4), "spine_01": euler(4), "spine_02": euler(2 - b), "spine_03": euler(-b), "neck_01": euler(4), "head": euler(4)}
+    pose = {"at": (0, -0.74 + 0.02 * b, 0), "pelvis": euler(-4), "spine_01": euler(4), "spine_02": euler(2 - b), "spine_03": euler(-b), "neck_01": euler(6), "head": euler(13 + 2 * b, 0, 5 * wave(t, 1, 0.3))}
     for s, x in (("l", 1), ("r", -1)):
         pose[f"thigh_{s}"] = (x * 0.82, -0.28, 0.75)
         pose[f"calf_{s}"] = (-x * 1.0, -0.22 - 0.06 * x, 0.22 + 0.10 * x)
@@ -335,7 +336,7 @@ def bars(p, t):
     pose = stand(wave(t, 2) * 0.5, 0.5 * wave(t, 1))
     pose["at"] = (0.012 * wave(t, 1), -0.03, 0.03)
     pose["spine_02"], pose["spine_03"] = euler(4), euler(3)
-    pose["head"] = euler(2 + 3 * wave(t, 2), 20 * wave(t, 1), 6 * wave(t, 1, 0.25))
+    pose["head"] = euler(1 + 6 * wave(t, 2), 30 * wave(t, 1), 10 * wave(t, 1, 0.25))
     for s, x in (("l", 1), ("r", -1)):
         p.reach(pose, "arm", s, (x * 0.20, 1.38 + 0.02 * wave(t, 2), 0.34), (x * 1, -1, -0.1))
         pose[f"hand_{s}"] = (-x * 0.10, 0.55, 1)
@@ -348,7 +349,7 @@ def crouch(p, t):
     d = smooth(t / 0.12) * smooth((1 - t) / 0.55)
     pose = stand()
     pose["at"] = (0, -0.022 - 0.50 * d, -0.06 * d)
-    pose["pelvis"], pose["spine_02"], pose["spine_03"], pose["head"] = euler(22 * d), euler(16 * d), euler(10 * d), euler(-38 * d)
+    pose["pelvis"], pose["spine_02"], pose["spine_03"], pose["head"] = euler(22 * d), euler(16 * d), euler(10 * d), euler(-36 * d, 20 * d, -6 * d)
     ease = lambda a, b: np.array(a, float) * (1 - d) + np.array(b, float) * d
     pose["upperarm_r"], pose["lowerarm_r"], pose["hand_r"] = ease((-0.34, -1, 0.02), (-0.35, -0.9, 0.55)), ease((-0.16, -1, 0.34), (0.05, -1, 0.15)), ease((-0.05, -1, 0.4), (0, -0.7, 0.7))
     pose["upperarm_l"], pose["lowerarm_l"], pose["hand_l"] = ease((0.34, -1, 0.02), (0.75, -0.15, -0.65)), ease((0.16, -1, 0.34), (0.55, 0.35, -0.75)), ease((0.05, -1, 0.4), (0.5, 0.3, -0.7))

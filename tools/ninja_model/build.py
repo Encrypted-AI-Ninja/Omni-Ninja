@@ -1,19 +1,19 @@
-"""Builds the ninja: python build.py <MPFB data folder> <MakeHuman system assets> <out.glb>
+"""Builds the ninja: python build.py <MPFB data folder> <MakeHuman system assets> <folder with the drawing> <out.glb>
 
-Only the proportions, the hands and the boots come from MakeHuman (CC0). His face, his hair and everything he wears is computed here.
+His looks come from the drawing on his model sheet: see shell.py. Only his proportions and his hands come from MakeHuman (CC0).
 See README.md.
 """
-import io, os, sys
+import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image
 from body import Body
 from glb import Glb
-from head import Head
 from human import Human
-from kit import ink, joined, normals_of
+from kit import ink, joined, normals_of, shade
 from moves import all_moves
+from shell import Shell, tuck
 
 BUILD = {
     "macrodetails/asian-male-young": 1.0,
@@ -24,7 +24,7 @@ BUILD = {
 }
 
 # The app replaces all of them with its own. The picture is only there so that the engine keeps the places in the picture.
-MATERIALS = ("toon", "ink", "face", "led")
+MATERIALS = ("toon", "ink", "face", "led", "shell")
 
 
 class Rig:
@@ -42,7 +42,7 @@ def materials(glb):
     dot = glb.image(Image.new("RGBA", (4, 4), (255, 255, 255, 255)))
     for name in MATERIALS:
         pbr = dict(baseColorFactor=[1, 1, 1, 1], metallicFactor=0.0, roughnessFactor=1.0)
-        if name in ("face", "led"):
+        if name in ("face", "led", "shell"):
             pbr["baseColorTexture"] = dict(index=dot)
         glb.json["materials"].append(dict(name=name, pbrMetallicRoughness=pbr, doubleSided=name != "ink", **(dict(alphaMode="BLEND") if name == "led" else {})))
     return {n: i for i, n in enumerate(MATERIALS)}
@@ -78,9 +78,9 @@ def write(path, rig, groups, animations=()):
                 POSITION=glb.accessor(p.pos, "VEC3", "f4", 34962, bounds=True), NORMAL=glb.accessor(p.normals, "VEC3", "f4", 34962),
                 JOINTS_0=glb.accessor(top, "VEC4", "u1", 34962), WEIGHTS_0=glb.accessor(share, "VEC4", "f4", 34962),
             )
-            if material == "toon":
+            if material in ("toon", "shell"):
                 attributes["COLOR_0"] = glb.accessor(np.round(np.clip(p.color, 0, 1) * 65535), "VEC4", "u2", 34962, normalized=True)
-            elif material != "ink":
+            if material in ("shell", "face", "led"):
                 attributes["TEXCOORD_0"] = glb.accessor(p.uv, "VEC2", "f4", 34962)
             primitive = dict(attributes=attributes, indices=glb.accessor(p.tris.ravel(), "SCALAR", "u2" if len(p.pos) < 65535 else "u4", 34963), material=ids[material])
             if targets:
@@ -111,27 +111,31 @@ def write(path, rig, groups, animations=()):
     print("triangles", counts, sum(counts.values()), "| file", os.path.getsize(path) // 1024, "KB")
 
 
-def ninja(data, system):
+def ninja(data, system, art):
     """The bones and every piece of him."""
     human = Human(data, system)
     human.shape(BUILD)
     bones, names, matrix = human.skeleton()
     rig = Rig(bones, names)
-    head = Head(rig)
-    body = Body(human, rig, matrix, head)
-    groups = head.parts()
-    groups["body"] = body.suit() + body.legs() + body.boots() + body.jacket() + body.belt() + body.straps() + body.arms() + body.sword()
-    groups["scarf"] = body.scarf() + body.band_ends()
+    body = Body(human, rig, matrix)
+    groups = {}
+    groups["body"] = body.hands() + body.boots()
+    groups["scarf"] = body.tails() + body.band_ends()
+    groups["sword"] = body.sword()
     groups["star"] = body.throwing_star()
+    shell = Shell(rig, os.path.join(art, "atlas.json"), os.path.join(art, "masks.npz"))
+    groups["shell"] = shell.body() + shell.body(under=True) + shell.body(behind=True) + shell.heads()
+    tuck([p for p in groups["body"] if p.name in ("boots", "shaft")], [p for p in groups["shell"] if p.name in ("shell", "shell_head")])
+    shade(groups["sword"])
     for part in (p for parts in groups.values() for p in parts):
         part.weights = np.concatenate([part.weights, np.zeros((len(part.weights), len(rig.names) - part.weights.shape[1]))], 1)
     return rig, groups
 
 
-def main(data, system, out):
-    rig, groups = ninja(data, system)
+def main(data, system, art, out):
+    rig, groups = ninja(data, system, art)
     write(out, rig, groups, all_moves(rig))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

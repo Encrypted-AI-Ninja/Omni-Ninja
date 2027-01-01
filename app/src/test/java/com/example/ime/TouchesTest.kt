@@ -31,6 +31,8 @@ class TouchesTest {
   private val map = KeyMap(rowsOf(Page.Letters, field), Rect(0f, 0f, 1000f, 500f))
   private val done = mutableListOf<String>()
   private var canPurge = true
+  private var armed = true
+  private val sparks = mutableListOf<Float?>()
 
   private val actions =
     object : KeyActions {
@@ -49,6 +51,17 @@ class TouchesTest {
       override fun swipeLeft(): Boolean {
         if (canPurge) done += "purge"
         return canPurge
+      }
+
+      override val isArmed
+        get() = armed
+
+      override fun fuse(burned: Float?) {
+        sparks += burned
+      }
+
+      override fun detonate() {
+        done += "boom"
       }
     }
 
@@ -253,6 +266,73 @@ class TouchesTest {
     done.clear()
     pause(1_000)
     assertEquals(emptyList<String>(), done)
+  }
+
+  // --- The detonator ---
+
+  @Test
+  fun `holding the space bar for two and a half seconds blows the text up, and types no space`() = fingers {
+    down(1, Key.Space)
+    pause(2_400)
+    assertEquals("not yet", emptyList<String>(), done)
+    pause(200)
+    assertEquals(listOf("boom"), done)
+    up(1)
+
+    assertEquals(listOf("boom"), done)
+    assertEquals("the fuse is out", null, sparks.last())
+    assertEquals("it burned down evenly", sparks.filterNotNull().sorted(), sparks.filterNotNull())
+  }
+
+  @Test
+  fun `lifting the finger before the end puts the fuse out`() = fingers {
+    down(1, Key.Space)
+    pause(2_300)
+    assertTrue("it burns", sparks.last()!! > 0.8f)
+    up(1)
+    pause(3_000)
+
+    assertEquals("only a space", listOf("Space"), done)
+    assertEquals(null, sparks.last())
+  }
+
+  @Test
+  fun `an ordinary tap on the space bar shows no fuse at all`() = fingers {
+    down(1, Key.Space)
+    pause(300)
+    up(1)
+
+    assertEquals(emptyList<Float?>(), sparks)
+    assertEquals(listOf("Space"), done)
+  }
+
+  @Test
+  fun `the next finger and a touch that Android takes back put the fuse out`() = fingers {
+    down(1, Key.Space)
+    pause(1_500)
+    down(2, "h")
+    pause(2_000)
+    up(2)
+    assertEquals(listOf("Space", "h"), done)
+
+    done.clear()
+    down(1, Key.Space)
+    pause(1_500)
+    cancel()
+    pause(2_000)
+    assertEquals(emptyList<String>(), done)
+    assertEquals(null, sparks.last())
+  }
+
+  @Test
+  fun `while the detonator is switched off, the space bar stays a space bar`() = fingers {
+    armed = false
+    down(1, Key.Space)
+    pause(4_000)
+    up(1)
+
+    assertEquals(listOf("Space"), done)
+    assertEquals(emptyList<Float?>(), sparks)
   }
 
   // --- Helpers ---

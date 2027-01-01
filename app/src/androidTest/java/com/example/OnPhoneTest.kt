@@ -1,0 +1,205 @@
+package com.example
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
+import android.view.TextureView
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import com.example.avatar.Direction
+import com.example.avatar.MaskLight
+import com.example.avatar.Move
+import com.example.avatar.Shot
+import com.example.avatar.Stage
+import com.example.data.Vault
+import com.example.data.VaultFiles
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** What only a real Android can show: its key store, its graphics, its keyboards and its menus. */
+@RunWith(AndroidJUnit4::class)
+class OnPhoneTest {
+  @get:Rule val popups = SystemPopups()
+
+  private val app: Context = ApplicationProvider.getApplicationContext()
+  private val phone: UiDevice = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+
+  @Test
+  fun theAppIsCalledOmniNinja() {
+    assertEquals("Omni Ninja", app.applicationInfo.loadLabel(app.packageManager).toString())
+    ActivityScenario.launch(MainActivity::class.java).use { popups.waitUntil("the header says OMNI NINJA", 120) { phone.hasObject(By.textContains("OMNI NINJA")) } }
+  }
+
+  @Test
+  fun theVaultEncryptsWithTheKeyStoreOfThisPhone() = runBlocking {
+    val vault = Vault(app)
+    val secret = "not-a-real-key-${System.nanoTime()}"
+    try {
+      assertTrue(vault.write(NAME, secret))
+
+      assertEquals(secret, Vault(app).read(NAME))
+      assertTrue("the key is in the phone's key store", vault.protection() != null)
+      val leaks = File(app.applicationInfo.dataDir).walk().filter { it.isFile && it.length() < 20_000_000 }.filter { secret in it.readBytes().toString(Charsets.ISO_8859_1) }.toList()
+      assertEquals("nobody finds it on the disk", emptyList<File>(), leaks)
+    } finally {
+      vault.remove(NAME)
+    }
+  }
+
+  @Test
+  fun aLargeFileInTheVaultIsUnreadableOnTheDisk() {
+    val files = VaultFiles(app)
+    val key = files.newKey()
+    val sound = ByteArray(300_000) { (it % 7).toByte() }
+    try {
+      files.Writer("on_phone_test", key).use { it.write(sound) }
+
+      val back = ByteArrayOutputStream().also { out -> files.read("on_phone_test", key, out::write) }.toByteArray()
+      assertArrayEquals(sound, back)
+      val raw = File(app.filesDir, "vault_files/on_phone_test").readBytes()
+      assertFalse(String(sound, 0, 200, Charsets.ISO_8859_1) in String(raw, Charsets.ISO_8859_1))
+    } finally {
+      files.delete("on_phone_test")
+    }
+  }
+
+  /** The graphics of virtual phones are slow, but the ninja has to appear, and nothing may crash. */
+  @Test
+  fun theNinjaAppearsInThreeDimensions() {
+    val state = AtomicReference(Stage.State.Loading)
+    val views = mutableListOf<TextureView>()
+    ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+      lateinit var stage: Stage
+      scenario.onActivity { activity ->
+        stage = Stage(activity, Front) { state.set(it) }
+        val view = TextureView(activity).also(stage::attachTo).also(views::add)
+        activity.setContentView(FrameLayout(activity).apply { background = ColorDrawable(Color.WHITE); addView(view, 360, 540) })
+      }
+      popups.waitUntil("the ninja is on the stage", 180) { state.get() != Stage.State.Loading }
+      assertEquals(Stage.State.Ready, state.get())
+      for (move in listOf(Move.Talk, Move.Jacks, Move.Zen)) stage.play(move)
+
+      var picture: Bitmap? = null
+      popups.waitUntil("he is drawn", 60) {
+        scenario.onActivity { picture = views.single().bitmap }
+        picture?.let { it.count { color -> Color.alpha(color) > 200 } > it.width * it.height / 20 } == true
+      }
+      assertTrue("his scarf is red", picture!!.count { Color.alpha(it) > 200 && Color.red(it) > 90 && Color.red(it) > Color.green(it) * 2 } > 200)
+      scenario.onActivity { stage.release() }
+    }
+  }
+
+  private object Front : Direction {
+    override val shot = Shot.Full
+    override val light = MaskLight.Green.color!!
+    override val turn = 0f
+
+    override fun mouth(): FloatArray? = null
+  }
+
+  private fun Bitmap.count(isSo: (Int) -> Boolean) = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }.count(isSo)
+
+  @Test
+  fun omniNinjaIsInTheMenuForHighlightedText() {
+    val offers = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"), 0)
+    val own = offers.single { it.activityInfo.packageName == app.packageName }
+
+    assertTrue(own.activityInfo.exported)
+    assertTrue(own.loadLabel(app.packageManager).startsWith("Omni Ninja"))
+  }
+
+  @Test
+  fun ninjaSeekTypesIntoAnotherField() {
+    val own = ComponentName(app, "com.example.ime.NinjaSeekService").flattenToShortString()
+    val before = phone.executeShellCommand("settings get secure default_input_method").trim()
+    phone.executeShellCommand("ime enable $own")
+    phone.executeShellCommand("ime set $own")
+    try {
+      ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        lateinit var field: EditText
+        scenario.onActivity { activity ->
+          field = EditText(activity)
+          activity.setContentView(field, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+          field.requestFocus()
+          activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+        }
+        val keys = By.pkg(app.packageName).desc("q")
+        popups.waitUntil("the keyboard is there", 120) {
+          scenario.onActivity { it.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
+          phone.hasObject(keys)
+        }
+        phone.findObject(keys).click()
+
+        val typed = AtomicReference("")
+        popups.waitUntil("the letter is in the field", 60) {
+          scenario.onActivity { typed.set(field.text.toString()) }
+          typed.get().equals("q", ignoreCase = true)
+        }
+      }
+    } finally {
+      if (before.isNotEmpty() && before != "null") phone.executeShellCommand("ime set $before")
+      phone.executeShellCommand("ime disable $own")
+    }
+  }
+
+  /**
+   * Android's picker belongs to another app, and on virtual phones it often hangs. So it is never opened here: whoever asks for it gets
+   * a file at once. What is tested is this app's own way to it and back.
+   */
+  @Test
+  fun aPickedFileComesBackWithoutAndroidsPicker() {
+    val file = File(app.cacheDir, "picked.txt").apply { writeText("Claim 42 is due on Friday.") }
+    val answer = Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    // Blocks every picker and answers in its place.
+    val picker =
+      object : Instrumentation.ActivityMonitor() {
+        override fun onStartActivity(intent: Intent) = answer.takeIf { intent.action in PICKERS }
+      }
+    instrumentation.addMonitor(picker)
+    try {
+      ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        val picked = AtomicReference<Uri?>()
+        scenario.onActivity { activity ->
+          (activity as ComponentActivity).activityResultRegistry
+            .register("test", androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { picked.set(it) }
+            .launch(arrayOf("text/plain"))
+        }
+        popups.waitUntil("the file came back", 30) { picked.get() != null }
+        assertEquals("Claim 42 is due on Friday.", app.contentResolver.openInputStream(picked.get()!!)!!.use { it.readBytes().decodeToString() })
+      }
+    } finally {
+      instrumentation.removeMonitor(picker)
+      file.delete()
+    }
+  }
+
+  private companion object {
+    const val NAME = "on_phone_test"
+    val PICKERS = setOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT, Intent.ACTION_PICK, "android.provider.action.PICK_IMAGES")
+  }
+}

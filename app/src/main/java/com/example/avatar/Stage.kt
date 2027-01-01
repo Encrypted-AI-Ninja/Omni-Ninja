@@ -325,8 +325,10 @@ private class Figure(context: Context, private val engine: Engine, private val s
     private val ink = Ink(context, engine, asset)
     private val chains = listOf(
         Chain("scarf_l", 7, "spine_03", 0.030f, 0f, Vec(0f, -0.10f, 0f)), Chain("scarf_r", 7, "spine_03", 0.030f, 1.9f, Vec(0f, -0.088f, 0f)),
-        Chain("band_l", 4, "head", 0.10f, 3f, Vec(0.006f, -0.06f, -0.01f)), Chain("band_r", 4, "head", 0.10f, 4.2f, Vec(-0.006f, -0.06f, -0.01f)),
+        Chain("band_l", 4, "head", 0.10f, 3f, Vec(0.09f, -0.02f, 0f), BREEZE), Chain("band_r", 4, "head", 0.10f, 4.2f, Vec(0.085f, -0.06f, 0f), BREEZE),
     )
+    private val neck = listOf("spine_03" to 0.12f, "neck_01" to 0.33f, "head" to 0.55f).map { (name, share) -> bodies.getInstance(bone(name)) to share }
+    private val place = FloatArray(16)
     private var showsStar: Boolean? = null
 
     init {
@@ -362,6 +364,7 @@ private class Figure(context: Context, private val engine: Engine, private val s
             val f = actor.blend.let { it * it * (3 - 2 * it) }
             animator.applyCrossFade(indexOf(last), if (last.isLoop) actor.lastTime % before else actor.lastTime.coerceAtMost(before), f)
         }
+        turnHead(actor.head)
         turnTo(direction.turn)
         for (chain in chains) chain.swing(seconds)
         animator.updateBoneMatrices()
@@ -378,8 +381,17 @@ private class Figure(context: Context, private val engine: Engine, private val s
         bodies.setTransform(bodies.getInstance(asset.root), floatArrayOf(cos(a).toFloat(), 0f, -sin(a).toFloat(), 0f, 0f, 1f, 0f, 0f, sin(a).toFloat(), 0f, cos(a).toFloat(), 0f, 0f, 0f, 0f, 1f))
     }
 
+    /** On top of what the movement does: the shoulders follow a little, the neck more, and the head the most. */
+    private fun turnHead(head: HeadTurn) {
+        for ((bone, share) in neck) {
+            bodies.getTransform(bone, place)
+            val more = Turn.around(Vec(0f, 1f, 0f), head.aside * share) * Turn.around(Vec(1f, 0f, 0f), -head.up * share) * Turn.around(Vec(0f, 0f, 1f), head.lean * share)
+            bodies.setTransform(bone, (more * Turn.of(place)).matrix(Vec(place[12], place[13], place[14]), place))
+        }
+    }
+
     /** One end of the scarf. */
-    private inner class Chain(name: String, count: Int, parent: String, stiffness: Float, phase: Float, tip: Vec) {
+    private inner class Chain(name: String, count: Int, parent: String, stiffness: Float, phase: Float, tip: Vec, private val breeze: Vec = Vec.Zero) {
         private val joints = List(count) { bodies.getInstance(bone("${name}_$it")) }
         private val parent = bodies.getInstance(bone(parent))
         private val back = bodies.getInstance(bone("spine_02"))
@@ -394,8 +406,13 @@ private class Figure(context: Context, private val engine: Engine, private val s
             val root = Vec(matrix[12], matrix[13], matrix[14]) + body * places[0]
             bodies.getWorldTransform(back, matrix)
             val middle = Vec(matrix[12], matrix[13], matrix[14]) + Turn.of(matrix) * Vec(0f, 0.06f, 0.0f)
-            chain.move(seconds, root, body, direction.wind, middle, radius)
+            chain.move(seconds, root, body, direction.wind + breeze, middle, radius)
             joints.forEachIndexed { i, joint -> bodies.setTransform(joint, chain.turns[i].matrix(places[i], matrix)) }
         }
+    }
+
+    private companion object {
+        /** The ends of the headband are so light that they always fly to one side, as on his model sheet. */
+        val BREEZE = Vec(7f, 8f, -1f)
     }
 }

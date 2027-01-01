@@ -8,7 +8,7 @@ import kotlin.math.abs
 enum class MaskLight(val label: String, val color: Int?) {
     /** Everybody who speaks out of him has a color. */
     Auto("AUTO", null),
-    Green("GREEN", 0xFF78F5A8.toInt()),
+    Green("GREEN", 0xFF40F096.toInt()),
     Cyan("CYAN", 0xFF5AE6FF.toInt()),
     Gold("GOLD", 0xFFFFC450.toInt()),
     ;
@@ -32,6 +32,7 @@ enum class MaskLight(val label: String, val color: Int?) {
  * @property smile how far the corners go up. Below 0 they go down.
  * @property smirk how much further the left one goes up
  * @property loud how strong the wave is that runs out to both sides
+ * @property code how brightly the code rains down the rest of the mask
  */
 data class MouthLook(
     val open: Float = 0f,
@@ -42,6 +43,7 @@ data class MouthLook(
     val smile: Float = 0f,
     val smirk: Float = 0f,
     val loud: Float = 0f,
+    val code: Float = 0f,
 ) {
     fun isAbout(other: MouthLook) = listOf(open - other.open, wide - other.wide, round - other.round, teeth - other.teeth, tongue - other.tongue, smile - other.smile, smirk - other.smirk, loud - other.loud).all { abs(it) < 0.02f }
 
@@ -67,19 +69,22 @@ data class MouthLook(
 
         /** The mixed shape for a mixed mouth, in the order of [Viseme]. What is missing to a whole mouth is at rest. */
         fun of(mouth: FloatArray?, smile: Float, smirk: Float): MouthLook {
-            val rest = MouthLook(smile = smile, smirk = smirk)
+            val rest = MouthLook(smile = smile, smirk = smirk, code = QUIET_CODE)
             if (mouth == null) return rest
             val sum = mouth.sum()
             val scale = 1 / maxOf(1f, sum)
             val quiet = (1 - sum).coerceAtLeast(0f)
             fun mix(of: (MouthLook) -> Float) = of(rest) * quiet + Viseme.entries.sumOf { (of(OF.getValue(it)) * mouth[it.ordinal] * scale).toDouble() }.toFloat()
             val open = mix { it.open }
-            return MouthLook(open, mix { it.wide }, mix { it.round }, mix { it.teeth }, mix { it.tongue }, smile * (1 - 0.5f * open), smirk * (1 - open), loud = sum.coerceAtMost(1f) * (0.25f + 0.75f * open))
+            return MouthLook(open, mix { it.wide }, mix { it.round }, mix { it.teeth }, mix { it.tongue }, smile * (1 - 0.5f * open), smirk * (1 - open), loud = sum.coerceAtMost(1f) * (0.25f + 0.75f * open), code = QUIET_CODE + 0.35f * sum.coerceAtMost(1f))
         }
+
+        /** While he says nothing. */
+        private const val QUIET_CODE = 0.55f
     }
 }
 
-/** His eyes and brows. Everything but the gaze goes from 0 to 1. The gaze is in radians to his left and up. */
+/** His eyes and brows. Everything but the gaze goes from 0 to 1. The gaze is in radians to his left and up. [glow] lights his eyes up in the color of the mask. */
 data class EyeLook(
     val blinkLeft: Float = 0f,
     val blinkRight: Float = 0f,
@@ -91,6 +96,7 @@ data class EyeLook(
     val browInner: Float = 0f,
     val gazeX: Float = 0f,
     val gazeY: Float = 0f,
+    val glow: Float = 0f,
 ) {
-    fun isAbout(other: EyeLook) = listOf(blinkLeft - other.blinkLeft, blinkRight - other.blinkRight, wide - other.wide, squint - other.squint, browUp - other.browUp, browDown - other.browDown, browInner - other.browInner, (gazeX - other.gazeX) * 4, (gazeY - other.gazeY) * 4).all { abs(it) < 0.02f }
+    fun isAbout(other: EyeLook) = listOf(blinkLeft - other.blinkLeft, blinkRight - other.blinkRight, wide - other.wide, squint - other.squint, browUp - other.browUp, browDown - other.browDown, browInner - other.browInner, (gazeX - other.gazeX) * 4, (gazeY - other.gazeY) * 4, glow - other.glow).all { abs(it) < 0.02f }
 }

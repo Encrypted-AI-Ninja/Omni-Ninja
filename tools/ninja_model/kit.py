@@ -105,12 +105,6 @@ class Part:
         self.weights[:, rig.names.index(bone)] = 1
         return self
 
-    def bound_like(self, rig, mix):
-        self.weights = np.zeros((len(self.pos), len(rig.names)))
-        for bone, w in mix.items():
-            self.weights[:, rig.names.index(bone)] = w
-        return self
-
     def bound_by(self, tree, matrix, near=4):
         """Moves like the nearest spots of the body."""
         d, i = tree.query(self.pos, k=near)
@@ -184,6 +178,24 @@ def blade(name, points, width, thick, out, sides=14, start=0.55, full=0.30):
         grid = np.stack([a, b])
         strips.append(sheet(name, "toon", grid, np.zeros((2, sides, 2)), flip=True))
     return joined(name, "toon", strips, keep_normals=True)
+
+
+def shade(parts, cell=0.006, reach=0.045, most=0.62):
+    """Darkens what lies in corners and under other things, as light from everywhere would. Measured in a coarse grid of boxes."""
+    every = np.concatenate([p.pos for p in parts])
+    low = every.min(0) - 0.1
+    size = np.ceil((every.max(0) + 0.1 - low) / cell).astype(int)
+    full = np.zeros(size, np.float32)
+    for p in parts:
+        a, b, c = (p.pos[p.tris[:, k]] for k in range(3))
+        for u, v in ((0, 0), (1, 0), (0, 1), (0.5, 0), (0, 0.5), (0.5, 0.5), (0.33, 0.33), (0.2, 0.6), (0.6, 0.2)):
+            at = ((a + (b - a) * u + (c - a) * v - low) / cell).astype(int)
+            full[tuple(at.T)] = 1
+    near = gaussian_filter(full, reach / cell / 2)
+    for p in parts:
+        at = ((p.pos + p.normals * reach * 0.8 - low) / cell).astype(int)
+        dark = np.clip((near[tuple(at.T)] - 0.06) / 0.16, 0, 1)
+        p.color[:, :3] *= (1 - most * dark)[:, None]
 
 
 def edges(part):

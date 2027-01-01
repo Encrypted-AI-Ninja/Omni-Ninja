@@ -312,7 +312,7 @@ class KeyboardTest {
   fun `the strip leads to the settings and to the other keyboards`() {
     phone.open(PLAIN)
 
-    phone.tap("Keyboard settings", "Other keyboards")
+    phone.tap("More tools", "Keyboard settings", "Other keyboards")
 
     assertEquals(listOf("settings", "keyboards"), phone.phone.opened)
   }

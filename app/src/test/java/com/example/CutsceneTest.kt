@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -151,7 +152,7 @@ class CutsceneTest {
     for (title in titles) {
       composeTestRule.onNodeWithText("NEXT SCENE").performScrollTo().performClick()
       if (title == "THE REBOOT" || title == "THE SWIPE") giveItAScreen()
-      composeTestRule.onNodeWithText(": $title", substring = true).assertExists()
+      composeTestRule.onNode(hasText(": $title", substring = true) and hasText("SCENE", substring = true)).assertExists()
     }
   }
 
