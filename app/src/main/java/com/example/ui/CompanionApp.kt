@@ -346,7 +346,7 @@ fun CompanionApp(
                                 viewModel.triggerSmokeBomb()
                                 showEmergencyDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = SlateGrey),
+                            colors = ButtonDefaults.buttonColors(containerColor = SlateGrey, contentColor = OffWhite),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("btn_smoke_bomb")
@@ -363,7 +363,7 @@ fun CompanionApp(
                                 viewModel.triggerEmpGrenade()
                                 showEmergencyDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = SlateGrey),
+                            colors = ButtonDefaults.buttonColors(containerColor = SlateGrey, contentColor = OffWhite),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("btn_emp_grenade")
@@ -396,7 +396,7 @@ fun CompanionApp(
                         Text("CANCEL", color = CyberCyan, fontFamily = FontFamily.Monospace)
                     }
                 },
-                containerColor = SlateGrey
+                containerColor = DialogGrey
             )
         }
 
@@ -436,7 +436,7 @@ fun CompanionApp(
                         Text("CANCEL", color = CyberCyan, fontFamily = FontFamily.Monospace)
                     }
                 },
-                containerColor = SlateGrey
+                containerColor = DialogGrey
             )
         }
 
@@ -507,7 +507,7 @@ fun CompanionApp(
                         Text("CANCEL", color = CyberCyan, fontFamily = FontFamily.Monospace)
                     }
                 },
-                containerColor = SlateGrey
+                containerColor = DialogGrey
             )
         }
     }
@@ -1122,7 +1122,7 @@ fun DojoTab(
                 )
                 Button(
                     onClick = onAddSlang,
-                    colors = ButtonDefaults.buttonColors(containerColor = SlateGrey),
+                    colors = ButtonDefaults.buttonColors(containerColor = SlateGrey, contentColor = OffWhite),
                     modifier = Modifier.testTag("btn_add_slang")
                 ) {
                     Icon(imageVector = Icons.Filled.Add, contentDescription = "Add Slang", modifier = Modifier.size(16.dp))
@@ -1210,7 +1210,8 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     Button(
                         onClick = { viewModel.toggleCallConsent() },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isConsentActive) CyberCrimson else CarbonBlack
+                            containerColor = if (isConsentActive) CyberCrimson else CarbonBlack,
+                            contentColor = OffWhite
                         ),
                         modifier = Modifier.testTag("btn_call_consent")
                     ) {
@@ -1245,7 +1246,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     ) {
                         Button(
                             onClick = { viewModel.flagTimestampNote() },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("btn_flag_timestamp")
@@ -1258,7 +1259,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                         Button(
                             onClick = { viewModel.simulatePostCallProcessing() },
                             enabled = !isOffline,
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                             modifier = Modifier
                                 .weight(1.2f)
                                 .testTag("btn_summarize_call")
@@ -1351,7 +1352,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     Button(
                         onClick = { viewModel.triggerDocumentScan("Aflac Injury Claim Form.pdf") },
                         enabled = !isOffline,
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("btn_scan_aflac")
@@ -1362,7 +1363,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     Button(
                         onClick = { viewModel.triggerDocumentScan("25-Page Lease Agreement.pdf") },
                         enabled = !isOffline,
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("btn_scan_lease")
@@ -1868,7 +1869,7 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
 
                     Button(
                         onClick = { viewModel.triggerSmartwatchSync() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                         border = BorderStroke(1.dp, Color(0x30F97316)),
                         modifier = Modifier.testTag("btn_sync_wearable")
                     ) {
@@ -2011,7 +2012,7 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
 
                 Button(
                     onClick = { viewModel.startTeaCeremony() },
-                    colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                    colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                     border = BorderStroke(1.dp, CyberCyan),
                     enabled = teaState == "Idle",
                     modifier = Modifier
@@ -2306,7 +2307,7 @@ fun VaultTab(viewModel: CompanionViewModel) {
 
                             Button(
                                 onClick = { viewModel.toggleSubscription(sub.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                                colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                                 border = BorderStroke(1.dp, Color(0x30F97316)),
                                 modifier = Modifier
                                     .height(28.dp)
@@ -2389,7 +2390,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
 
                     Button(
                         onClick = { viewModel.repairArmor() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                         border = BorderStroke(1.dp, Color(0x30F97316)),
                         modifier = Modifier.testTag("btn_repair_armor")
                     ) {
@@ -2474,7 +2475,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                     }
                     Button(
                         onClick = { viewModel.generateDecoyVaults() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                         enabled = !isDecoyActive,
                         modifier = Modifier.testTag("btn_decoy_vault")
                     ) {
@@ -2515,7 +2516,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                         onClick = {
                             clipboardManager.setText(androidx.compose.ui.text.AnnotatedString("gradle :app:testDebugUnitTest"))
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
                         modifier = Modifier.testTag("btn_shadow_clip")
                     ) {
                         Text("MOCK SWALLOW", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
