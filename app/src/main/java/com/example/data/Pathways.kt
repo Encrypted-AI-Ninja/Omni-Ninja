@@ -1,0 +1,59 @@
+package com.example.data
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+
+/** Who works in the cloud. */
+enum class Team(val label: String) {
+    TagTeam("TAG-TEAM"),
+    GeminiOnly("GEMINI ONLY"),
+    ClaudeOnly("CLAUDE ONLY"),
+}
+
+/** Why nothing may go to the cloud right now. */
+enum class CloudStop(val reason: String) {
+    OfflineMode("Offline mode is on"),
+    SwitchedOff("The cloud pathway is off"),
+}
+
+/** The ways in which the app gets its work done. The user switches each of them on or off by itself. */
+class Pathways(context: Context) {
+    private val saved = context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
+    private val offlineMode = SavedSwitch.offlineMode(context)
+
+    /** Pathway A: the AIs in the cloud. */
+    val cloud = SavedSwitch(context, "pathway_cloud", isOnAtFirst = true)
+
+    var team: Team
+        get() = saved.getString(TEAM, null).let { name -> Team.entries.find { it.name == name } } ?: Team.TagTeam
+        set(value) = saved.edit { putString(TEAM, value.name) }
+
+    /** Starts with the team of now. */
+    val teams: Flow<Team> = saved.changes().map { team }.distinctUntilChanged()
+
+    /** Null while the way to the cloud is open. */
+    val cloudStop: CloudStop?
+        get() = when {
+            offlineMode.isOn -> CloudStop.OfflineMode
+            !cloud.isOn -> CloudStop.SwitchedOff
+            else -> null
+        }
+
+    /** Starts with what is true now. */
+    val cloudStops: Flow<CloudStop?> = saved.changes().map { cloudStop }.distinctUntilChanged()
+
+    /** Does the work only while the way to the cloud is open. Closing it cancels work that is still running. Returns null in both cases. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun <T : Any> whileCloudIsOpen(work: suspend () -> T): T? =
+        cloudStops.mapLatest { stop -> if (stop == null) work() else null }.first()
+
+    private companion object {
+        const val TEAM = "cloud_team"
+    }
+}

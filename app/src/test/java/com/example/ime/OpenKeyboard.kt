@@ -22,12 +22,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import com.example.FakeAnthropic
 import com.example.FakeGoogle
+import com.example.data.Brains
+import com.example.data.Claude
 import com.example.data.Gemini
 import org.robolectric.Shadows.shadowOf
 
 /** The keyboard on the screen, typing into a real text field. */
-class OpenKeyboard(private val rule: ComposeContentTestRule, private val google: FakeGoogle = FakeGoogle()) {
+class OpenKeyboard(private val rule: ComposeContentTestRule, private val google: FakeGoogle = FakeGoogle(), private val anthropic: FakeAnthropic = FakeAnthropic()) {
   val context: Application = ApplicationProvider.getApplicationContext()
   val settings = SavedKeyboardSettings(context)
   val phone = FakePhone()
@@ -83,7 +86,7 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     rule.setContent {
       val scope = rememberCoroutineScope()
       val density = LocalDensity.current.density
-      keyboard = remember { Keyboard(context, scope, phone, Gemini(context, google.api)) }
+      keyboard = remember { Keyboard(context, scope, phone, Brains(context, Gemini(context, google.api), Claude(context, anthropic.api))) }
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { KeyboardView(keyboard) }
     }
   }
@@ -135,6 +138,8 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     }
 
   fun waitFor(text: String) = waitUntil { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+  fun waitForPart(text: String) = waitUntil { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
   class FakePhone : Keyboard.Phone {
     var vibrations = 0

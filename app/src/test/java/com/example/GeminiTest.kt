@@ -5,10 +5,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.FakeGoogle.Companion.answer
 import com.example.FakeGoogle.Companion.error
 import com.example.data.Gemini
-import com.example.data.GeminiKey
-import com.example.data.GeminiReply
-import com.example.data.GeminiReply.Answer
-import com.example.data.GeminiReply.Problem
+import com.example.data.Question
+import com.example.data.Brain
+import com.example.data.BrainKey
+import com.example.data.BrainReply
+import com.example.data.BrainReply.Answer
+import com.example.data.BrainReply.Problem
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -47,7 +49,7 @@ class GeminiTest {
     assertEquals("AIza-test-key", request.header("x-goog-api-key"))
     assertFalse("the key is in the address, where logs can see it", "AIza-test-key" in request.url.toString())
     assertTrue(request.url.toString(), request.url.encodedPath.endsWith("/gemini-3.8-flash:generateContent"))
-    assertTrue(google.sent(), """"contents":[{"parts":[{"text":"Hello?"}]}]""" in google.sent())
+    assertTrue(google.sent(), """"contents":[{"role":"user","parts":[{"text":"Hello?"}]}]""" in google.sent())
     assertTrue(google.sent(), """"systemInstruction":{"parts":[{"text":"Be kind."}]}""" in google.sent())
   }
 
@@ -131,8 +133,8 @@ class GeminiTest {
       while (!google.calls.single().isCanceled()) Thread.sleep(5)
       throw IOException("Canceled")
     }
-    var reply: GeminiReply? = null
-    val question = launch(Dispatchers.Default) { reply = gemini.ask("Hello?", "Be kind.") }
+    var reply: BrainReply? = null
+    val question = launch(Dispatchers.Default) { reply = gemini.ask(Question("Hello?", "Be kind.")) }
     while (google.calls.isEmpty()) delay(5)
 
     question.cancelAndJoin()
@@ -153,8 +155,8 @@ class GeminiTest {
 
   @Test
   fun `text that cannot be a key is not saved and never lands in the log`() {
-    assertNotNull(runBlocking { GeminiKey(application).save("my sécret kéy") })
-    assertNotNull(runBlocking { GeminiKey(application).save("  \n ") })
+    assertNotNull(runBlocking { BrainKey(application, Brain.Gemini).save("my sécret kéy") })
+    assertNotNull(runBlocking { BrainKey(application, Brain.Gemini).save("  \n ") })
 
     assertTrue(ask() is Problem)
     assertEquals(0, google.requests.size)
@@ -178,14 +180,14 @@ class GeminiTest {
   fun `removing the key takes it off the phone`() {
     saveKey()
 
-    runBlocking { GeminiKey(application).remove() }
+    runBlocking { BrainKey(application, Brain.Gemini).remove() }
 
     assertTrue(ask() is Problem)
     assertEquals(0, google.requests.size)
   }
 
   private fun saveKey(key: String = "AIza-test-key") =
-    assertNull(runBlocking { GeminiKey(application).save(key) })
+    assertNull(runBlocking { BrainKey(application, Brain.Gemini).save(key) })
 
-  private fun ask(question: String = "Hello?"): GeminiReply = runBlocking { gemini.ask(question, "Be kind.") }
+  private fun ask(question: String = "Hello?"): BrainReply = runBlocking { gemini.ask(Question(question, "Be kind.")) }
 }

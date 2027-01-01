@@ -39,7 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 
-/** Above the keys: what Gemini should do with the text. The keys type into the prompt. */
+/** Above the keys: what the AI should do with the text. The keys type into the prompt. */
 @Composable
 internal fun PromptPanel(keyboard: Keyboard, look: KeyLook) {
     val ai = keyboard.ai
@@ -97,7 +97,7 @@ private fun Prompt(ai: AiCore, look: KeyLook, modifier: Modifier) {
     }
 }
 
-/** In the place of the keys: Gemini's answer, or why there is none. */
+/** In the place of the keys: the AI's answer, or why there is none. */
 @Composable
 internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) {
     val ai = keyboard.ai
@@ -105,12 +105,13 @@ internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) 
         val room = Modifier.weight(1f).fillMaxWidth().padding(3.dp)
         when (val state = ai.state) {
             AiCore.State.Asking -> Unit
-            AiCore.State.Thinking -> {
-                Box(room, Alignment.Center) { SpinningStar(look) }
+            is AiCore.State.Thinking -> {
+                Box(room, Alignment.Center) { SpinningStar("${state.brain ?: "The AI"} is thinking", look) }
                 PanelKeys { PanelKey("CANCEL", look, ai::stop, Modifier.weight(1f).fillMaxHeight()) }
             }
             is AiCore.State.Answer -> {
                 Reading(state.text, look, room)
+                state.checker?.let { PanelKeys { PanelKey("SECOND OPINION FROM ${it.name.uppercase()}", look, ai::askForSecondOpinion, Modifier.weight(1f).fillMaxHeight()) } }
                 if (ai.hasTextChanged) PanelText(AiCore.HAS_CHANGED, look, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 PanelKeys {
                     val canReplace = ai.source.isNotEmpty() && !ai.hasTextChanged
@@ -140,7 +141,7 @@ private fun Reading(text: String, look: KeyLook, modifier: Modifier) =
     }
 
 @Composable
-private fun SpinningStar(look: KeyLook) {
+private fun SpinningStar(description: String, look: KeyLook) {
     val angle by rememberInfiniteTransition(label = "star").animateFloat(
         0f,
         360f,
@@ -149,5 +150,5 @@ private fun SpinningStar(look: KeyLook) {
     )
     // The big one fills the room that it has.
     val size = if (look.isNinja) Modifier.sizeIn(maxWidth = 210.dp, maxHeight = 210.dp).fillMaxSize() else Modifier.size(72.dp)
-    Image(painterResource(if (look.isNinja) R.drawable.star_neon else R.drawable.star_six), "Gemini is thinking", size.rotate(angle))
+    Image(painterResource(if (look.isNinja) R.drawable.star_neon else R.drawable.star_six), description, size.rotate(angle))
 }

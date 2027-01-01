@@ -20,13 +20,21 @@ data class GenerateContentRequest(
 
 @JsonClass(generateAdapter = true)
 data class Content(
+    @Json(name = "role") val role: String? = null,
     @Json(name = "parts") val parts: List<Part>? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class Part(
     @Json(name = "text") val text: String? = null,
-    @Json(name = "thought") val thought: Boolean? = null
+    @Json(name = "thought") val thought: Boolean? = null,
+    @Json(name = "inlineData") val file: FilePart? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class FilePart(
+    @Json(name = "mimeType") val type: String,
+    @Json(name = "data") val data: String
 )
 
 @JsonClass(generateAdapter = true)

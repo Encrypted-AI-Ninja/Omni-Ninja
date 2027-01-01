@@ -10,7 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import com.example.data.Gemini
+import com.example.data.Brains
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -27,7 +27,7 @@ class Keyboard(
     context: Context,
     private val scope: CoroutineScope,
     private val phone: Phone,
-    gemini: Gemini = Gemini(context),
+    brains: Brains = Brains(context),
 ) : KeyActions {
 
     /** What only the keyboard service can do. */
@@ -37,7 +37,7 @@ class Keyboard(
 
         fun openSettings()
 
-        /** Where the user puts their Gemini key and switches offline mode. */
+        /** Where the user puts their keys for the AIs and switches offline mode. */
         fun openAiSettings()
 
         /** Shows the list of all keyboards on this phone. */
@@ -65,7 +65,7 @@ class Keyboard(
     var typist by mutableStateOf<Typist?>(null)
         private set
 
-    val ai = AiCore(context, scope, gemini) { settings }
+    val ai = AiCore(context, scope, brains) { settings }
 
     /** What the keys type into: the text field, or the prompt of the AI panel. */
     val target by derivedStateOf { if (panel == Panel.AiCore && ai.state == AiCore.State.Asking) ai.typist else typist }

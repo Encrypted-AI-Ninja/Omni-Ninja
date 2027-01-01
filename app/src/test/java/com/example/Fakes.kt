@@ -4,7 +4,12 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import com.example.data.BrainReply
+import com.example.data.ClaudeApiService
+import com.example.data.ClaudeClient
+import com.example.data.CloudBrain
 import com.example.data.GeminiApiService
+import com.example.data.Question
 import com.example.data.RetrofitClient
 import java.io.InputStream
 import java.io.OutputStream
@@ -28,6 +33,7 @@ import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactorySpi
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -171,36 +177,37 @@ class PhoneKeyStore(hasChip: Boolean = false) : ExternalResource() {
   }
 }
 
-/** Answers in Google's place. Everything up to the network card is the app's real code. */
-class FakeGoogle {
+/** Answers in the place of an AI's servers. Everything up to the network card is the app's real code. */
+abstract class FakeCloud(first: String) {
   val requests: MutableList<Request> = CopyOnWriteArrayList()
   val calls: MutableList<Call> = CopyOnWriteArrayList()
-  var respond: (Request) -> Pair<Int, String> = { 200 to answer("Gemini reply") }
+  var respond: (Request) -> Pair<Int, String> = { 200 to first }
 
-  val api: GeminiApiService =
-    RetrofitClient.create(
-      RetrofitClient.http
-        .newBuilder()
-        .addInterceptor { chain ->
-          calls += chain.call()
-          requests += chain.request()
-          val (code, body) = respond(chain.request())
-          Response.Builder()
-            .request(chain.request())
-            .protocol(Protocol.HTTP_1_1)
-            .code(code)
-            .message("")
-            .body(body.toResponseBody("application/json".toMediaType()))
-            .build()
-        }
-        .build()
-    )
+  protected fun OkHttpClient.faked() =
+    newBuilder()
+      .addInterceptor { chain ->
+        calls += chain.call()
+        requests += chain.request()
+        val (code, body) = respond(chain.request())
+        Response.Builder()
+          .request(chain.request())
+          .protocol(Protocol.HTTP_1_1)
+          .code(code)
+          .message("")
+          .body(body.toResponseBody("application/json".toMediaType()))
+          .build()
+      }
+      .build()
 
   /** Everything that left the phone in this request: address, headers and body. */
   fun sent(index: Int = requests.lastIndex): String {
     val request = requests[index]
     return "${request.url}\n${request.headers}\n${Buffer().also { request.body?.writeTo(it) }.readUtf8()}"
   }
+}
+
+class FakeGoogle : FakeCloud(answer("Gemini reply")) {
+  val api: GeminiApiService = RetrofitClient.create(RetrofitClient.http.faked())
 
   companion object {
     fun answer(vararg parts: String) =
@@ -208,5 +215,31 @@ class FakeGoogle {
 
     fun error(code: Int, status: String, message: String = "", reason: String = "") =
       """{"error":{"code":$code,"message":"$message","status":"$status","details":[{"reason":"$reason"}]}}"""
+  }
+}
+
+class FakeAnthropic : FakeCloud(claudeAnswer("Claude reply")) {
+  val api: ClaudeApiService = ClaudeClient.create(ClaudeClient.http.faked())
+}
+
+fun claudeAnswer(text: String, stopReason: String = "end_turn") =
+  """{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"$text"}],"stop_reason":"$stopReason","usage":{"input_tokens":9,"output_tokens":4}}"""
+
+fun claudeError(type: String, code: String? = null) =
+  """{"type":"error","error":{"type":"$type","message":"Some words that may change."${if (code == null) "" else ""","details":{"error_code":"$code"}"""}},"request_id":"req_1"}"""
+
+/** An AI without its servers. Answers with its own [name]. */
+class FakeBrain(private val name: String, var respond: suspend (Question) -> BrainReply = { BrainReply.Answer("$name reply") }) : CloudBrain {
+  val asked: MutableList<Question> = CopyOnWriteArrayList()
+  var checks = 0
+
+  override suspend fun ask(question: Question): BrainReply {
+    asked += question
+    return respond(question)
+  }
+
+  override suspend fun checkKey(): BrainReply {
+    checks++
+    return BrainReply.Answer("The key works.")
   }
 }

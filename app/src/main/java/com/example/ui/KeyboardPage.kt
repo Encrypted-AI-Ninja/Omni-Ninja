@@ -108,7 +108,7 @@ fun KeyboardCard() {
     ForgedCard {
         Heading("NINJA SEEK KEYBOARD")
         Gap(8.dp)
-        Body("Your own keyboard, in every app. It fixes typos, writes with Gemini, types what you say and keeps what you copy.")
+        Body("Your own keyboard, in every app. It fixes typos, writes with Gemini and Claude, types what you say and keeps what you copy.")
         Gap(12.dp)
         when (state) {
             KeyboardSetup.State.Off -> Label("NOT TURNED ON YET", color = WarningOrange)
@@ -154,7 +154,8 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         Arrangement.spacedBy(24.dp),
                     ) {
                         if (isForAi) {
-                            GeminiKeyCard(viewModel)
+                            MultiBrainKeyCard(viewModel)
+                            PathwaySettings()
                             AiCard()
                         }
                         TurnOnCard(setup, state)
@@ -162,7 +163,8 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         TypingCard(settings, saved::change)
                         MacrosCard()
                         if (!isForAi) {
-                            GeminiKeyCard(viewModel)
+                            MultiBrainKeyCard(viewModel)
+                            PathwaySettings()
                             AiCard()
                         }
                         MovesCard()
@@ -522,7 +524,7 @@ private fun AiCard() {
         Gap(14.dp)
         Setting(
             "Offline mode",
-            if (isOffline) "AI CORE can't answer while this is on. Nothing is sent to Gemini." else "AI CORE asks Gemini when you tap one of its buttons.",
+            if (isOffline) "AI CORE can't answer while this is on. Nothing goes to the cloud." else "AI CORE asks the cloud when you tap one of its buttons.",
             isOffline,
         ) { offlineMode.isOn = !isOffline }
         CardDivider()

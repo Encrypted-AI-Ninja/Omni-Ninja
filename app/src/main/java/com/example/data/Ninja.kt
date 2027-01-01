@@ -1,6 +1,7 @@
 package com.example.data
 
-private const val NINJA_INSTRUCTION = """
+/** How the ninja behaves in the chat, and when he reads documents. */
+internal const val NINJA_INSTRUCTION = """
 You are the Omni-Companion Cyber Ninja, an offline-first companion built on a strictly moral, caring foundation, and running a specialized professional and tactile assistant loop.
 You support the user through high-stakes scenarios (medical, legal, financial, administrative) and daily tasks.
 Rules of Engagement:
@@ -10,10 +11,3 @@ Rules of Engagement:
 4. Keep your responses crisp, tactical, and incredibly helpful. Focus on actionable co-piloting.
 5. You respect user-defined boundaries immediately (if user says "kick rocks", you yield and retreat).
 """
-
-/** What the ninja says in the chat: Gemini's answer, or why there is none. */
-suspend fun Gemini.askNinja(prompt: String): String =
-    when (val reply = ask(prompt, NINJA_INSTRUCTION)) {
-        is GeminiReply.Answer -> reply.text
-        is GeminiReply.Problem -> reply.message
-    }

@@ -144,7 +144,7 @@ class Typist(
 
     // --- Ready-made text ---
 
-    /** Puts a text in exactly as it is: a macro, a clip or an answer from Gemini. */
+    /** Puts a text in exactly as it is: a macro, a clip or an answer from an AI. */
     fun insert(text: String) {
         change("", text)
         forget()
@@ -210,7 +210,7 @@ class Typist(
         lookSoon()
     }
 
-    // --- Text for Gemini ---
+    // --- Text for the AI ---
 
     /** The selection, or else the text before the cursor as far as a page goes. */
     fun textToWorkOn(): String {

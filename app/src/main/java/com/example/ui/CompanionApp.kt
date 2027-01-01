@@ -79,7 +79,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.NinjaOverlayService
 import com.example.R
+import com.example.data.BrainReply
 import com.example.data.CompanionProfile
+import com.example.data.PickedFile
 import com.example.data.SavedSwitch
 import com.example.data.SlangTerm
 import com.example.ui.theme.*
@@ -290,7 +292,7 @@ fun CompanionApp(
                 title = "PERMANENT CLEANSE?",
                 onDismiss = { showWipeConfirmDialog = false }
             ) {
-                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your Gemini key and everything the keyboard has saved, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your keys, the memory you imported and everything the keyboard has saved, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
                 Gap(18.dp)
                 ForgedButton(
                     "ERASE MEMORY",
@@ -1007,7 +1009,7 @@ private fun NinjaPortrait(isSashEquipped: Boolean, isSick: Boolean, isAway: Bool
     }
 }
 
-// --- TAB 2: OPS TAB (Chat with Gemini + Call Advocacy + Admin co-pilot) ---
+// --- TAB 2: OPS TAB (Chat + Call Advocacy + Admin co-pilot) ---
 @Composable
 fun OpsTab(viewModel: CompanionViewModel) {
     val messages by viewModel.chatMessages.collectAsState()
@@ -1021,7 +1023,11 @@ fun OpsTab(viewModel: CompanionViewModel) {
     val docSummary by viewModel.scannedDocSummary.collectAsState()
     val adminStep by viewModel.adminStep.collectAsState()
     val isSensitiveDoc by viewModel.isSensitiveDoc.collectAsState()
-    val isOffline by viewModel.offlineSlmActive.collectAsState()
+    val cloudStop by viewModel.cloudStop.collectAsState()
+    val callProblem by viewModel.callProblem.collectAsState()
+    val scanProblem by viewModel.scanProblem.collectAsState()
+    val checker by viewModel.checker.collectAsState()
+    val secondOpinion by viewModel.secondOpinion.collectAsState()
 
     var chatInput by remember { mutableStateOf("") }
 
@@ -1069,12 +1075,11 @@ fun OpsTab(viewModel: CompanionViewModel) {
                         SmallChromeForge,
                         { viewModel.simulatePostCallProcessing() },
                         Modifier.weight(1.2f).testTag("btn_summarize_call"),
-                        enabled = !isOffline
+                        enabled = cloudStop == null
                     )
                 }
-                if (isOffline) {
-                    OfflineNotice("Offline mode is on. Call summaries need Gemini.")
-                }
+                cloudStop?.let { OfflineNotice("${it.reason}. Call summaries need an AI in the cloud.") }
+                callProblem?.let { OfflineNotice(it) }
 
                 // Display call stream highlights
                 if (callNotes.isNotEmpty()) {
@@ -1106,6 +1111,19 @@ fun OpsTab(viewModel: CompanionViewModel) {
             Gap(6.dp)
             Body("Scan massive fine print and bypass administrative bottlenecks.")
             Gap(16.dp)
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file -> file?.let(viewModel::scanFile) }
+            ForgedButton(
+                "SCAN MY OWN FILE",
+                ChromeForge,
+                { picker.launch(arrayOf(PickedFile.PDF, PickedFile.PICTURES)) },
+                Modifier.fillMaxWidth().testTag("btn_scan_file"),
+                enabled = cloudStop == null
+            )
+            Gap(8.dp)
+            Note("A PDF or a photo of a letter. The whole file goes to your AI. With Claude, every page costs a little.")
+            Gap(14.dp)
+            Note("Or try it out without a real document:")
+            Gap(8.dp)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1116,19 +1134,18 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     GreenChromeForge,
                     { viewModel.triggerDocumentScan("Aflac Injury Claim Form.pdf") },
                     Modifier.weight(1f).testTag("btn_scan_aflac"),
-                    enabled = !isOffline
+                    enabled = cloudStop == null
                 )
                 ForgedButton(
                     "25-Pg Lease PDF",
                     RedChromeForge,
                     { viewModel.triggerDocumentScan("25-Page Lease Agreement.pdf") },
                     Modifier.weight(1f).testTag("btn_scan_lease"),
-                    enabled = !isOffline
+                    enabled = cloudStop == null
                 )
             }
-            if (isOffline) {
-                OfflineNotice("Offline mode is on. Document scans need Gemini.")
-            }
+            cloudStop?.let { OfflineNotice("${it.reason}. Document scans need an AI in the cloud.") }
+            scanProblem?.let { OfflineNotice(it) }
 
             currentDoc?.let { doc ->
                 Gap(14.dp)
@@ -1151,6 +1168,17 @@ fun OpsTab(viewModel: CompanionViewModel) {
                         Body(summary)
                     }
                     Gap(12.dp)
+                    checker?.let { brain ->
+                        ForgedButton(
+                            "SECOND OPINION FROM ${brain.name.uppercase()}",
+                            ChromeForge,
+                            { viewModel.askForSecondOpinion() },
+                            Modifier.fillMaxWidth().testTag("btn_second_opinion"),
+                            enabled = cloudStop == null
+                        )
+                        Gap(12.dp)
+                    }
+                    secondOpinion?.let { SecondOpinionBox(it) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -1282,7 +1310,22 @@ private fun IconTile(icon: Painter, description: String, onClick: () -> Unit, mo
     }
 }
 
-/** Says why a button that needs Gemini is greyed out. */
+/** What the other AI says about the summary. */
+@Composable
+private fun SecondOpinionBox(opinion: SecondOpinion) {
+    SunkenBox(edge = Gold.copy(alpha = 0.6f)) {
+        Label("SECOND OPINION FROM ${opinion.from.name.uppercase()}:", color = Gold)
+        Gap(6.dp)
+        when (val reply = opinion.reply) {
+            null -> CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Gold)
+            is BrainReply.Answer -> Body(reply.text)
+            is BrainReply.Problem -> Body(reply.message, color = WarningOrange)
+        }
+    }
+    Gap(12.dp)
+}
+
+/** Says why there is no answer, or why a button that needs the cloud is greyed out. */
 @Composable
 private fun OfflineNotice(text: String) {
     Body(text, Modifier.padding(top = 10.dp), color = WarningOrange)
@@ -1796,7 +1839,9 @@ fun TacticalTab(viewModel: CompanionViewModel) {
 
         KeyboardCard()
 
-        GeminiKeyCard(viewModel)
+        PathwaySettings()
+
+        MultiBrainKeyCard(viewModel)
 
         ArmorCard()
 
@@ -1838,7 +1883,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         ForgedCard(art = { Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.12f, x = 60.dp, y = (-20).dp) }) {
             Heading("BLOCK 11: THE RONIN PROTOCOL")
             Gap(8.dp)
-            Body("Stops chat, document scans, call summaries and the keyboard's AI CORE from going to Gemini. The ninja can't answer while this is on.")
+            Body("Stops chat, document scans, call summaries and the keyboard's AI CORE from going to the cloud, whatever the pathways say. Gemini and Claude can't answer while this is on.")
             Gap(18.dp)
 
             Row(
@@ -1847,9 +1892,9 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Label(if (offlineSlm) "OFFLINE: Gemini Blocked" else "ONLINE: Gemini Cloud", color = if (offlineSlm) WarningOrange else SuccessGreen)
+                    Label(if (offlineSlm) "OFFLINE: Cloud Blocked" else "ONLINE: Cloud Open", color = if (offlineSlm) WarningOrange else SuccessGreen)
                     Gap(3.dp)
-                    Note(if (offlineSlm) "Nothing is sent to Gemini" else "Connected to high-stakes brain")
+                    Note(if (offlineSlm) "Nothing is sent to Gemini or Claude" else "Connected to high-stakes brains")
                 }
                 GoldSwitch(offlineSlm, { viewModel.toggleOfflineSlm() }, Modifier.testTag("switch_offline_slm"))
             }
@@ -1984,7 +2029,7 @@ fun DocumentKickingVisualizer(docName: String, isScanning: Boolean, isSensitive:
                     if (isSensitive) "COMPILING CLINICAL METRICS..." else "CHUCK NORRIS ADMIN BYPASS...",
                     color = if (isSensitive) Coral else SuccessGreen
                 )
-                Note(if (isSensitive) "Processing HIPAA Protocol safely..." else "KICKING FINE PRINT TO OBLIVION!")
+                Note(if (isSensitive) "Reading the document..." else "KICKING FINE PRINT TO OBLIVION!")
             }
         } else {
             // Static representation of a successfully kicked document
@@ -2011,7 +2056,7 @@ fun DocumentKickingVisualizer(docName: String, isScanning: Boolean, isSensitive:
                 }
                 Gap(5.dp)
                 Note(
-                    if (isSensitive) "Professional HIPAA summary generated. Tap SIGN DOC." else "Fine print shattered. 3-Bullet bypass active. Direct to signature line ⬇️",
+                    if (isSensitive) "The summary is ready. Read it, and the document itself, before you sign." else "Fine print shattered. 3-Bullet bypass active. Direct to signature line ⬇️",
                     textAlign = TextAlign.Center
                 )
             }

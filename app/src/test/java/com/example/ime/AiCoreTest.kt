@@ -7,10 +7,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import com.example.FakeAnthropic
 import com.example.FakeGoogle
 import com.example.FakeGoogle.Companion.answer
 import com.example.PhoneKeyStore
-import com.example.data.GeminiKey
+import com.example.claudeAnswer
+import com.example.data.Brain
+import com.example.data.BrainKey
 import com.example.data.SavedSwitch
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
 import com.example.ime.OpenKeyboard.Companion.PLAIN
@@ -34,8 +37,9 @@ class AiCoreTest {
   @get:Rule val composeTestRule = createComposeRule()
 
   private val google = FakeGoogle()
+  private val anthropic = FakeAnthropic()
   private val phone by lazy {
-    OpenKeyboard(composeTestRule, google).also { runBlocking { GeminiKey(it.context).save("AIzaNotARealKey") } }
+    OpenKeyboard(composeTestRule, google, anthropic).also { runBlocking { BrainKey(it.context, Brain.Gemini).save("AIzaNotARealKey") } }
   }
 
   /** The line for the user's own words. */
@@ -228,7 +232,7 @@ class AiCoreTest {
     SavedSwitch.offlineMode(phone.context).isOn = true
     phone.open(PLAIN, "secret")
     phone.tap("AI CORE", "REWRITE")
-    phone.waitFor(AiCore.OFFLINE)
+    phone.waitForPart("Offline mode is on, so nothing was sent")
 
     assertEquals(0, google.requests.size)
   }
@@ -263,7 +267,7 @@ class AiCoreTest {
 
   @Test
   fun `without a key the panel leads to the app`() {
-    runBlocking { GeminiKey(phone.context).remove() }
+    runBlocking { BrainKey(phone.context, Brain.Gemini).remove() }
     phone.open(PLAIN, "hello")
 
     phone.tap("AI CORE", "REWRITE")
@@ -273,6 +277,69 @@ class AiCoreTest {
     assertEquals(listOf("AI settings"), phone.phone.opened)
     assertEquals(0, google.requests.size)
   }
+
+  // --- Two brains ---
+
+  @Test
+  fun `dictated text gets its own repair`() {
+    google.respond = { 200 to answer("Call me tomorrow.") }
+    phone.open(PLAIN, "uh call me um call me tomorrow")
+
+    phone.tap("AI CORE", "FIX VOICE")
+    phone.waitFor("Call me tomorrow.")
+    phone.tap("REPLACE")
+
+    assertEquals("Call me tomorrow.", phone.text)
+    assertTrue(google.sent(), "dictated" in google.sent())
+  }
+
+  @Test
+  fun `Claude gives a second opinion on Gemini's answer, and that one can take the place of the text`() {
+    google.respond = { 200 to answer("Their going home.") }
+    anthropic.respond = { 200 to claudeAnswer("They're going home.") }
+    phone.open(PLAIN, "there going home")
+    saveClaudeKey()
+
+    phone.tap("AI CORE", "FIX TYPOS")
+    phone.waitFor("Their going home.")
+    assertEquals(0, anthropic.requests.size)
+    phone.tap("SECOND OPINION FROM CLAUDE")
+    phone.waitFor("They're going home.")
+    phone.find("SECOND OPINION FROM CLAUDE").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM GEMINI").assertDoesNotExist()
+    phone.tap("REPLACE")
+
+    assertEquals("They're going home.", phone.text)
+    for (part in listOf("there going home", "Their going home.", "Correct the spelling")) assertTrue(part, part in anthropic.sent())
+  }
+
+  @Test
+  fun `a second opinion that fails can be asked for again`() {
+    anthropic.respond = { 529 to "" }
+    phone.open(PLAIN, "hello")
+    saveClaudeKey()
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("Gemini reply")
+
+    phone.tap("SECOND OPINION FROM CLAUDE")
+    phone.waitFor("Claude is overloaded right now. Try again in a minute.")
+    anthropic.respond = { 200 to claudeAnswer("Claude agrees") }
+    phone.tap("AGAIN")
+
+    phone.waitFor("Claude agrees")
+    assertEquals(1, google.requests.size)
+  }
+
+  @Test
+  fun `without a key for Claude there is no second opinion`() {
+    phone.open(PLAIN, "hello")
+    phone.tap("AI CORE", "REWRITE")
+    phone.waitFor("Gemini reply")
+
+    phone.find("SECOND OPINION FROM CLAUDE").assertDoesNotExist()
+  }
+
+  private fun saveClaudeKey() = runBlocking { BrainKey(phone.context, Brain.Claude).save("sk-ant-not-a-real-key") }
 
   @Test
   fun `CANCEL stops the request, and so does leaving the field`() {

@@ -10,7 +10,8 @@ import android.os.PersistableBundle
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.PhoneKeyStore
-import com.example.data.GeminiKey
+import com.example.data.Brain
+import com.example.data.BrainKey
 import com.example.data.SavedSwitch
 import com.example.data.Vault
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
@@ -189,8 +190,8 @@ class ClipsTest {
     SavedSwitch.offlineMode(phone.context).isOn = true // So that nobody asks Google about the key.
     val app = CompanionViewModel(phone.context)
 
-    app.saveGeminiKey(" $FAKE_KEY\n")
-    phone.waitUntil { runBlocking { GeminiKey(phone.context).isSaved.first() } && saved.size == 1 }
+    app.keySlots.first { it.brain == Brain.Gemini }.save(" $FAKE_KEY\n")
+    phone.waitUntil { runBlocking { BrainKey(phone.context, Brain.Gemini).isSaved.first() } && saved.size == 1 }
 
     assertEquals(listOf("before"), saved)
   }

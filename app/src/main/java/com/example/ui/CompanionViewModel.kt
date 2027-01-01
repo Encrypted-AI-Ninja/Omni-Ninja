@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -24,6 +25,9 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+/** @property reply null while the other AI is still reading */
+data class SecondOpinion(val from: Brain, val reply: BrainReply?)
+
 data class SubscriptionItem(
     val id: Int,
     val name: String,
@@ -40,8 +44,7 @@ data class FlashCard(
 
 class CompanionViewModel @JvmOverloads constructor(
     application: Application,
-    private val gemini: Gemini = Gemini(application),
-    private val requestGemini: suspend (String) -> String = { prompt -> gemini.askNinja(prompt) }
+    private val brains: Brains = Brains(application)
 ) : AndroidViewModel(application) {
 
     private val repository: CompanionRepository
@@ -117,6 +120,10 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _postCallReport = MutableStateFlow<String?>(null)
     val postCallReport: StateFlow<String?> = _postCallReport.asStateFlow()
 
+    /** Why there is no summary of the call. */
+    private val _callProblem = MutableStateFlow<String?>(null)
+    val callProblem: StateFlow<String?> = _callProblem.asStateFlow()
+
     // --- State: Admin & Guidance (Core Block 2) ---
     private val _currentDocumentName = MutableStateFlow<String?>(null)
     val currentDocumentName: StateFlow<String?> = _currentDocumentName.asStateFlow()
@@ -126,6 +133,21 @@ class CompanionViewModel @JvmOverloads constructor(
 
     private val _adminStep = MutableStateFlow(0) // 0: Idle, 1: Scan Complete, 2: Signed, 3: Filed
     val adminStep: StateFlow<Int> = _adminStep.asStateFlow()
+
+    /** Why there is no summary of the document. */
+    private val _scanProblem = MutableStateFlow<String?>(null)
+    val scanProblem: StateFlow<String?> = _scanProblem.asStateFlow()
+
+    /** Who could give a second opinion on the summary. */
+    private val _checker = MutableStateFlow<Brain?>(null)
+    val checker: StateFlow<Brain?> = _checker.asStateFlow()
+
+    private val _secondOpinion = MutableStateFlow<SecondOpinion?>(null)
+    val secondOpinion: StateFlow<SecondOpinion?> = _secondOpinion.asStateFlow()
+
+    private var askChecker: suspend (Brain) -> BrainReply = { BrainReply.Problem("") }
+    private var opinion: Job? = null
+    private var scanning: Job? = null
 
     private val _isSensitiveDoc = MutableStateFlow(false)
     val isSensitiveDoc: StateFlow<Boolean> = _isSensitiveDoc.asStateFlow()
@@ -217,6 +239,12 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _armorHealth = MutableStateFlow(85) // Repair armor simulation
     val armorHealth: StateFlow<Int> = _armorHealth.asStateFlow()
 
+    private val pathways = Pathways(application)
+
+    /** Why nothing may go to the AIs in the cloud, or null. */
+    val cloudStop: StateFlow<CloudStop?> =
+        pathways.cloudStops.stateIn(viewModelScope, SharingStarted.Eagerly, pathways.cloudStop)
+
     private val offlineMode = SavedSwitch.offlineMode(application)
     val offlineSlmActive: StateFlow<Boolean> =
         offlineMode.changes.stateIn(viewModelScope, SharingStarted.Eagerly, offlineMode.isOn)
@@ -253,52 +281,41 @@ class CompanionViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Every request to Gemini goes through here. Returns null when offline mode is on or comes on. */
-    private suspend fun askGemini(prompt: String): String? = offlineMode.whileOff { requestGemini(prompt) }
+    /** Every request to an AI goes through here. */
+    private suspend fun askNinja(text: String, context: String = "", history: List<Turn> = emptyList(), file: PickedFile? = null) =
+        brains.ask(Work.Deep, Question(text, NINJA_INSTRUCTION, context, history, file))
 
-    // --- The user's own Gemini key ---
-    private val geminiKey = GeminiKey(application)
+    // --- The user's own keys for the AIs, and what the AIs should remember ---
+    val keySlots: List<KeySlot> = Brain.entries.map { KeySlot(application, it, brains, viewModelScope) }
 
-    /** Null until the phone has looked. */
-    val hasGeminiKey: StateFlow<Boolean?> =
-        geminiKey.isSaved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    private val soul = Soul(application)
 
-    private val _isCheckingKey = MutableStateFlow(false)
-    val isCheckingKey: StateFlow<Boolean> = _isCheckingKey.asStateFlow()
+    /** What the AIs know about the user. Null while there is nothing, or while the phone is still looking. */
+    val memory: StateFlow<String?> = soul.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** What the last save or check of the key found out. */
-    private val _keyReport = MutableStateFlow<GeminiReply?>(null)
-    val keyReport: StateFlow<GeminiReply?> = _keyReport.asStateFlow()
+    private val _memoryProblem = MutableStateFlow<String?>(null)
+    val memoryProblem: StateFlow<String?> = _memoryProblem.asStateFlow()
 
-    fun saveGeminiKey(text: String) {
+    fun importMemory(text: String) {
+        viewModelScope.launch { _memoryProblem.value = soul.save(text) }
+    }
+
+    fun importMemory(file: Uri) {
         viewModelScope.launch {
-            val problem = geminiKey.save(text)
-            if (problem == null) {
-                Clips(getApplication()).forget(text)
-                checkGeminiKey()
-            } else {
-                _keyReport.value = GeminiReply.Problem(problem)
-            }
+            val text = readText(getApplication(), file, most = Soul.LONGEST * 4)
+            _memoryProblem.value = if (text == null) "I could not open that file." else soul.save(text)
         }
     }
 
-    fun checkGeminiKey() {
-        if (_isCheckingKey.value) return
-        _isCheckingKey.value = true
-        _keyReport.value = null
-        viewModelScope.launch {
-            _keyReport.value = offlineMode.whileOff { gemini.checkKey() }
-                ?: GeminiReply.Problem("Offline mode is on, so I did not check the key with Google.")
-            _isCheckingKey.value = false
-        }
+    fun removeMemory() {
+        _memoryProblem.value = null
+        viewModelScope.launch { soul.remove() }
     }
 
-    fun removeGeminiKey() {
-        _keyReport.value = null
-        viewModelScope.launch { geminiKey.remove() }
-    }
+    /** What was said in the chat, for the AI. It remembers nothing by itself. */
+    private val talk = ArrayDeque<Turn>()
 
-    // --- Conversational Core + Gemini Call ---
+    // --- Conversational Core ---
     fun sendMessage(text: String) {
         if (text.isBlank()) return
         
@@ -355,7 +372,7 @@ class CompanionViewModel @JvmOverloads constructor(
                 """
             }
             
-            val systemContextPrompt = """
+            val companionContext = """
 Active Companion Context:
 - Active Outfit: ${profileVal.activeOutfit}
 - Companion Age: ${profileVal.age}
@@ -365,24 +382,25 @@ Active Companion Context:
 
 $communicationStyleGuide
 
-User's input: "$text"
-Provide your conversational response matching the posture protocol.
+Answer in a conversation and match the posture protocol.
 """
-            val startedOffline = offlineMode.isOn
-            val responseText = askGemini(systemContextPrompt)
+            val reply = askNinja(text, companionContext.trim(), talk.toList())
             _isChatLoading.value = false
-            if (responseText == null) {
-                val reply = if (startedOffline) OFFLINE_REPLY else CUT_OFF_REPLY
-                _chatMessages.update { it + ChatMessage("Ninja", reply) }
-                return@launch
+            val answer = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> reply.message
             }
-            _chatMessages.update { it + ChatMessage("Ninja", responseText) }
+            _chatMessages.update { it + ChatMessage("Ninja", answer) }
+            if (reply is BrainReply.Problem) return@launch
+            talk += Turn(isUser = true, text)
+            talk += Turn(isUser = false, answer)
+            while (talk.size > MOST_TURNS) talk.removeFirst()
             
             // Record interaction activity
             repository.insertAction(
                 CompanionAction(
                     title = "Conversational Query",
-                    description = "Interactive tactical prompt processed by Gemini API (Stress: $currentStress).",
+                    description = "Interactive tactical prompt processed in the cloud (Stress: $currentStress).",
                     category = "Ops",
                     starsGained = 15
                 )
@@ -436,7 +454,8 @@ Provide your conversational response matching the posture protocol.
     }
 
     fun simulatePostCallProcessing() {
-        if (!_isCallConsentActive.value || offlineMode.isOn) return
+        if (!_isCallConsentActive.value || pathways.cloudStop != null) return
+        _callProblem.value = null
         viewModelScope.launch {
             _isChatLoading.value = true
             val notesStr = _callNotes.value.joinToString("\n")
@@ -452,10 +471,16 @@ Identify:
 
 Present this beautifully, structured in short bullet points. Do not include introductory text.
 """
-            val responseText = askGemini(prompt)
+            val reply = askNinja(prompt)
             _isChatLoading.value = false
-            if (responseText == null) return@launch // Keep the call and its notes for later.
-            _postCallReport.value = responseText
+            val report = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> {
+                    _callProblem.value = reply.message
+                    return@launch // Keep the call and its notes for later.
+                }
+            }
+            _postCallReport.value = report
             _isCallConsentActive.value = false // Disconnect call
             
             repository.insertAction(
@@ -500,26 +525,47 @@ Present this beautifully, structured in short bullet points. Do not include intr
         }
     }
 
-    fun triggerDocumentScan(docName: String) {
-        if (offlineMode.isOn) return
+    /** A try-out without a real document. */
+    fun triggerDocumentScan(docName: String) = scan(docName, ONLY_A_NAME) { null }
+
+    /** Reads a real document. It goes to the AI as it is. */
+    fun scanFile(uri: Uri) {
+        if (SavedSwitch.privacy(getApplication()).isOn) {
+            _scanProblem.value = PRIVACY_STOPS_FILES
+            return
+        }
+        viewModelScope.launch {
+            when (val reading = PickedFile.read(getApplication(), uri)) {
+                is PickedFile.Reading.Problem -> _scanProblem.value = reading.message
+                is PickedFile.Reading.Done -> scan(reading.file.name, "The document is attached. Say so if you can't read a part of it.") { reading.file }
+            }
+        }
+    }
+
+    private fun scan(docName: String, about: String, file: () -> PickedFile?) {
+        if (pathways.cloudStop != null) return
+        closeDocument()
         _currentDocumentName.value = docName
         _adminStep.value = 1
-        val isSensitive = docName.contains("Aflac", ignoreCase = true) || docName.contains("Claim", ignoreCase = true) || docName.contains("Injury", ignoreCase = true)
+        val isSensitive = listOf("Aflac", "Claim", "Injury", "Medical", "Disability").any { docName.contains(it, ignoreCase = true) } || file() != null
         _isSensitiveDoc.value = isSensitive
         
-        viewModelScope.launch {
+        scanning?.cancel()
+        scanning = viewModelScope.launch {
             _isChatLoading.value = true
             val prompt = if (isSensitive) {
                 """
 The user has opened a SENSITIVE administrative document: "$docName".
+$about
 SENSITIVE DOCUMENT PROTOCOL ACTIVE: All jokes, playful banter, and Chuck Norris references are STRICTLY DISABLED. Speak in a serious, supportive, and extremely clear co-pilot tone.
 Please perform a professional "Chuck Norris Admin Bypass" on this SENSITIVE document:
-Provide exactly a 3-bullet-point summary of the core legal/medical/injury obligations or requirements, and then direct the user clearly to the signature line with a professional call to action.
+Provide exactly a 3-bullet-point summary of the core legal/medical/injury obligations or requirements, with every deadline and every amount of money in it, and then direct the user clearly to the signature line with a professional call to action.
 Do not include any introductory or meta text; output only the 3 bullet points and the signature line direction.
 """
             } else {
                 """
 The user has opened a simpler administrative document: "$docName".
+$about
 Please perform a "Chuck Norris Admin Bypass":
 Chuck Norris doesn't read the fine print; the fine print reads him and signs itself.
 Provide exactly a 3-bullet-point summary of the document in playful, punchy, ninja-banter bullet points (e.g., starting with "What the numb chucks!" or Chuck Norris style wisdom) summarizing the agreement fine-print!
@@ -527,13 +573,24 @@ Direct them to the signature line with a fun, high-energy call to action.
 Do not include any introductory or meta text; output only the 3 bullet points and the signature line direction.
 """
             }
-            val response = askGemini(prompt)
+            val brain = brains.pick(Work.Deep)
+            val question = Question(prompt, NINJA_INSTRUCTION, file = file())
+            val reply = brains.ask(Work.Deep, question, brain)
             _isChatLoading.value = false
-            if (response == null) {
-                closeDocument() // There is no summary to read before signing.
-                return@launch
+            val summary = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> {
+                    closeDocument() // There is no summary to read before signing.
+                    _scanProblem.value = reply.message
+                    return@launch
+                }
             }
-            _scannedDocSummary.value = response
+            _scannedDocSummary.value = summary
+            _checker.value = brains.otherThan(brain)
+            askChecker = {
+                val check = "$prompt\n\nAnother AI answered this:\n<<<\n$summary\n>>>\n\n$CHECK_SUMMARY"
+                brains.ask(Work.SecondOpinion, question.copy(text = check), it)
+            }
             
             repository.insertAction(
                 CompanionAction(
@@ -543,6 +600,16 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                     starsGained = 100
                 )
             )
+        }
+    }
+
+    /** The other AI reads the document too and checks the summary. */
+    fun askForSecondOpinion() {
+        val checker = _checker.value ?: return
+        _checker.value = null
+        _secondOpinion.value = SecondOpinion(checker, null)
+        opinion = viewModelScope.launch {
+            _secondOpinion.value = SecondOpinion(checker, askChecker(checker))
         }
     }
 
@@ -583,6 +650,10 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         _currentDocumentName.value = null
         _scannedDocSummary.value = null
         _isSensitiveDoc.value = false
+        _scanProblem.value = null
+        _checker.value = null
+        opinion?.cancel()
+        _secondOpinion.value = null
     }
 
     // --- Smartwatch & Sleep Sync (Core Block 3) ---
@@ -894,8 +965,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (goesOffline) "Ronin Offline Mode Active" else "Gemini Connection Restored",
-                    description = if (goesOffline) "Gemini connection cut. Chat, scans and call summaries stay off the cloud." else "Chat, scans and call summaries can use Gemini again.",
+                    title = if (goesOffline) "Ronin Offline Mode Active" else "Cloud Connection Restored",
+                    description = if (goesOffline) "Cloud connection cut. Chat, scans and call summaries stay on the phone." else "Chat, scans and call summaries can use the cloud again.",
                     category = "System",
                     starsGained = 50
                 )
@@ -913,9 +984,9 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         ),
         FlashCard(
             "How do we prevent API key leaks in high-stakes Android projects?",
-            listOf("Hardcode keys in source files", "Secrets Gradle Plugin via .env", "Write them in strings.xml", "Push local.properties to GitHub"),
+            listOf("Hardcode keys in source files", "Type them into the app's encrypted vault", "Write them in strings.xml", "Push local.properties to GitHub"),
             1,
-            "The Secrets Gradle Plugin dynamically injects variables from local .env files into BuildConfig."
+            "Whatever is built into an app can be read out of it. The vault locks each key with the phone's own hardware."
         ),
         FlashCard(
             "What is the recommended local database library for modern Jetpack Compose?",
@@ -965,7 +1036,9 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 ChatMessage("Ninja", "CODE RED COMMAND DETECTED. Proton-style encrypted wipe initialized.")
             )
             _isChatLoading.value = true
-            _keyReport.value = null
+            keySlots.forEach { it.forgetReport() }
+            _memoryProblem.value = null
+            talk.clear()
             Vault(getApplication()).eraseAll()
             delay(1500)
             _chatMessages.update { it + ChatMessage("Ninja", "Overwriting key memory registers... shredding cryptographic tokens...") }
@@ -983,9 +1056,10 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _isCallConsentActive.value = false
             _isEmpActive.value = false
             _isSmokeActive.value = false
-            _currentDocumentName.value = null
-            _scannedDocSummary.value = null
+            scanning?.cancel()
+            closeDocument()
             _postCallReport.value = null
+            _callProblem.value = null
             _activeQuizCard.value = null
             _quizFeedback.value = null
             _armorHealth.value = 100
@@ -1043,12 +1117,17 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     private companion object {
-        const val OFFLINE_REPLY =
-            "Offline mode is on, so I did not send that to Gemini and can't answer it. " +
-                "Switch offline mode off in the Tactical tab when you want me back."
-        const val CUT_OFF_REPLY =
-            "Offline mode is on, so I stopped waiting for Gemini. " +
-                "That message may already have reached it."
+        /** Of the conversation, as far back as the AI can see. Older ones would cost money with every question. */
+        const val MOST_TURNS = 12
+
+        const val ONLY_A_NAME =
+            "This is a try-out: you only get the name, not the document itself. Describe what documents of this kind usually ask for, " +
+                "and make clear that this is general and not from the document."
+        const val CHECK_SUMMARY =
+            "You give the second opinion. In at most three short bullet points: what in that answer is wrong, missing or risky for the " +
+                "user? If it holds up, say so in one sentence."
+        const val PRIVACY_STOPS_FILES =
+            "The privacy switch is on, and it can't hide details inside a file. Nothing was sent. Switch it off in the Tactical tab if this file may go out."
     }
 }
 

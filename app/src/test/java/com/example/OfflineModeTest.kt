@@ -3,6 +3,8 @@ package com.example
 import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.BrainReply
+import com.example.data.Brains
 import com.example.ui.CompanionViewModel
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
@@ -20,7 +22,8 @@ import org.robolectric.annotation.Config
 class OfflineModeTest {
 
   private val application = ApplicationProvider.getApplicationContext<Application>()
-  private val sentToGemini = mutableListOf<String>()
+  private val gemini = FakeBrain("Gemini")
+  private val sentToGemini get() = gemini.asked.map { it.text }
 
   /** Without this, the offline tests would also pass if nothing ever reached Gemini. */
   @Test
@@ -92,7 +95,7 @@ class OfflineModeTest {
     waitUntil("the spinner to stop") { !viewModel.isChatLoading.value }
     val reply = viewModel.chatMessages.value.last()
     assertEquals("Ninja", reply.sender)
-    assertFalse("claims a message that went out was not sent", reply.text.contains("did not send"))
+    assertFalse("claims a message that went out was not sent", reply.text.contains("nothing was sent"))
   }
 
   @Test
@@ -115,11 +118,10 @@ class OfflineModeTest {
     assertTrue(newViewModel().offlineSlmActive.value)
   }
 
-  private fun newViewModel(respond: suspend () -> String = { "Gemini reply" }) =
-    CompanionViewModel(application) { prompt ->
-      sentToGemini += prompt
-      respond()
-    }
+  private fun newViewModel(respond: suspend () -> String = { "Gemini reply" }): CompanionViewModel {
+    gemini.respond = { BrainReply.Answer(respond()) }
+    return CompanionViewModel(application, Brains(application, gemini, FakeBrain("Claude")))
+  }
 
   private fun waitUntil(what: String, condition: () -> Boolean) {
     val deadline = System.currentTimeMillis() + 5_000
