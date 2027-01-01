@@ -5,6 +5,7 @@ material {
     blending : transparent,
     depthWrite : false,
     doubleSided : true,
+    flipUV : false,
     parameters : [
         { type : sampler2d, name : picture }
     ],

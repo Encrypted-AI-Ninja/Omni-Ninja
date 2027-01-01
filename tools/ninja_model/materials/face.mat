@@ -3,6 +3,7 @@ material {
     name : face,
     shadingModel : unlit,
     doubleSided : true,
+    flipUV : false,
     parameters : [
         { type : float3, name : sun },
         { type : float3, name : left },
