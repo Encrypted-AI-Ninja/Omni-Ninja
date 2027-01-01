@@ -163,6 +163,7 @@ class DebugDropTest {
     assertTrue(text, "IllegalStateException: the star broke" in text)
     assertTrue(text, "Caused by: java.io.IOException: no steel" in text)
     assertTrue(text, "DebugDropTest" in text)
+    assertTrue("below the long traces of a freeze nobody finds it", text.indexOf("the star broke") < text.indexOf("ANDROID'S REASONS"))
   }
 
   @Test

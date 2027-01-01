@@ -71,6 +71,9 @@ class DebugReports(private val context: Context, private val readLog: () -> List
     // --- 01 ---
 
     private fun ends(): List<String> = buildList {
+        add("THE LAST CRASH")
+        add(CrashKeeper.last(context)?.trimEnd() ?: "None.")
+        add("")
         add("ANDROID'S REASONS, NEWEST FIRST")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             add("Android only keeps them since Android 11.")
@@ -79,9 +82,6 @@ class DebugReports(private val context: Context, private val readLog: () -> List
             if (ends.isEmpty()) add("None.")
             for (end in ends) addAll(describe(end))
         }
-        add("")
-        add("THE LAST CRASH")
-        add(CrashKeeper.last(context) ?: "None.")
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
