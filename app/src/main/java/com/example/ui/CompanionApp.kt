@@ -5,59 +5,93 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.NinjaOverlayService
 import com.example.R
-import com.example.data.CompanionAction
 import com.example.data.CompanionProfile
 import com.example.data.SlangTerm
 import com.example.ui.theme.*
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+private class Tab(val name: String, @param:DrawableRes val icon: Int, val look: Look)
+
+private val TABS = listOf(
+    Tab("Dojo", R.drawable.ic_nav_dojo, Look.Gold),
+    Tab("Ops", R.drawable.ic_nav_ops, Look.Star),
+    Tab("BioSync", R.drawable.ic_nav_biosync, Look.Star),
+    Tab("Vault", R.drawable.ic_nav_vault, Look.Star),
+    Tab("Tactical", R.drawable.ic_nav_tactical, Look.Gold),
+)
+
 @Composable
 fun CompanionApp(
     viewModel: CompanionViewModel = viewModel()
 ) {
     val profile by viewModel.profile.collectAsState()
-    val actions by viewModel.allActions.collectAsState()
     val slangList by viewModel.allSlang.collectAsState()
     val scavengerDrops by viewModel.scavengerDrops.collectAsState()
     val scavengerPoints by viewModel.scavengerPoints.collectAsState()
@@ -72,9 +106,6 @@ fun CompanionApp(
     var showWipeConfirmDialog by remember { mutableStateOf(false) }
     var showCinematicSequence by remember { mutableStateOf(false) }
 
-    val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
-
     // Flash-screen effect when EMP is triggered
     val flashAlpha by animateFloatAsState(
         targetValue = if (isEmpActive) 1f else 0f,
@@ -87,191 +118,60 @@ fun CompanionApp(
             // Smoke bomb fake overlay screen
             DummySmokeScreen(onDismiss = { /* Automatically handled by ViewModel timer */ })
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        // 1. Draw deep black background
-                        drawRect(color = CarbonBlack)
-                        
-                        // 2. Draw glowing orange radial gradient at top right
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x1CF97316), Color.Transparent),
-                                center = Offset(size.width * 0.85f, size.height * 0.15f),
-                                radius = size.width * 0.8f
-                            ),
-                            center = Offset(size.width * 0.85f, size.height * 0.15f),
-                            radius = size.width * 0.8f
+            // The bars wear the look of the open tab. Put one fixed Look here to keep them the same.
+            val barLook = TABS[selectedTab].look
+            Scaffold(
+                topBar = {
+                    Wear(barLook) {
+                        TopBar(
+                            profile = profile,
+                            scavengerPoints = scavengerPoints,
+                            isFocusActive = isFocusActive,
+                            onScanEnvironment = { viewModel.spawnScavengerStars() },
+                            onEmergency = { showEmergencyDialog = true }
                         )
-                        
-                        // 3. Draw glowing slate-blue radial gradient at bottom left
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x0C94A3B8), Color.Transparent),
-                                center = Offset(size.width * 0.15f, size.height * 0.85f),
-                                radius = size.width * 0.7f
-                            ),
-                            center = Offset(size.width * 0.15f, size.height * 0.85f),
-                            radius = size.width * 0.7f
-                        )
-                        
-                        // 4. Draw frosted background grid patterns
-                        val step = 44.dp.toPx()
-                        for (x in 0..size.width.toInt() step step.toInt()) {
-                            drawLine(
-                                color = Color(0x05FFFFFF),
-                                start = Offset(x.toFloat(), 0f),
-                                end = Offset(x.toFloat(), size.height),
-                                strokeWidth = 1f
-                            )
-                        }
-                        for (y in 0..size.height.toInt() step step.toInt()) {
-                            drawLine(
-                                color = Color(0x05FFFFFF),
-                                start = Offset(0f, y.toFloat()),
-                                end = Offset(size.width, y.toFloat()),
-                                strokeWidth = 1f
-                            )
-                        }
-                    }
-            ) {
-                Scaffold(
-                    topBar = {
-                        CenterAlignedTopAppBar(
-                            title = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LocalAtm,
-                                        contentDescription = "Ninja Icon",
-                                        tint = CyberCrimson,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "RONIN CO-PILOT",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp,
-                                        color = CyberCrimson
-                                    )
-                                }
-                            },
-                            actions = {
-                                IconButton(
-                                    onClick = { showEmergencyDialog = true },
-                                    modifier = Modifier.testTag("emergency_trigger")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Warning,
-                                        contentDescription = "Emergency Menu",
-                                        tint = CyberCrimson
-                                    )
-                                }
-                            },
-                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                containerColor = Color(0x12FFFFFF) // Frosted glass top app bar
-                            )
-                        )
-                    },
-                    bottomBar = {
-                        NavigationBar(
-                            containerColor = Color(0x14FFFFFF), // Frosted glass navigation bar
-                            tonalElevation = 0.dp
-                        ) {
-                        val navItems = listOf(
-                            Triple("Dojo", Icons.Default.Home, Icons.Outlined.Home),
-                            Triple("Ops", Icons.Default.Image, Icons.Outlined.Image),
-                            Triple("BioSync", Icons.Default.Favorite, Icons.Outlined.Favorite),
-                            Triple("Vault", Icons.Default.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-                            Triple("Tactical", Icons.Default.Shield, Icons.Outlined.Shield)
-                        )
-
-                        navItems.forEachIndexed { index, (label, filledIcon, outlinedIcon) ->
-                            NavigationBarItem(
-                                selected = selectedTab == index,
-                                onClick = { selectedTab = index },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selectedTab == index) filledIcon else outlinedIcon,
-                                        contentDescription = label,
-                                        tint = if (selectedTab == index) CyberCyan else MutedSlate
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = SlateGrey
-                                )
-                            )
-                        }
                     }
                 },
-                containerColor = Color.Transparent
+                bottomBar = {
+                    Wear(barLook) {
+                        TabBar(selectedTab) { selectedTab = it }
+                    }
+                },
+                containerColor = Night
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(CarbonBlack)
                         .padding(innerPadding)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ninja_bg),
-                        contentDescription = "Background",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        alpha = 0.4f
-                    )
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        // Top status indicators bar
-                        StatusHeader(
-                            profile = profile,
-                            scavengerPoints = scavengerPoints,
-                            isFocusActive = isFocusActive,
-                            onScanEnvironment = { viewModel.spawnScavengerStars() }
-                        )
-
-                        AnimatedContent(
-                            targetState = selectedTab,
-                            transitionSpec = {
-                                slideInHorizontally { width -> width / 2 } + fadeIn() togetherWith
-                                        slideOutHorizontally { width -> -width / 2 } + fadeOut()
-                            },
-                            label = "tab_content_animation"
-                        ) { targetTab ->
-                            when (targetTab) {
-                                0 -> DojoTab(
-                                    viewModel = viewModel,
-                                    profile = profile,
-                                    slangList = slangList,
-                                    onAddSlang = { showAddSlangDialog = true },
-                                    isSick = isSick,
-                                    onToggleSick = { viewModel.toggleSickMode() },
-                                    onPlayCinematic = { showCinematicSequence = true }
-                                )
-                                1 -> OpsTab(viewModel = viewModel)
-                                2 -> BioSyncTab(viewModel = viewModel)
-                                3 -> VaultTab(viewModel = viewModel)
-                                4 -> TacticalTab(viewModel = viewModel)
-                            }
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            slideInHorizontally { width -> width / 2 } + fadeIn() togetherWith
+                                    slideOutHorizontally { width -> -width / 2 } + fadeOut()
+                        },
+                        label = "tab_content_animation"
+                    ) { targetTab ->
+                        when (targetTab) {
+                            0 -> DojoTab(
+                                viewModel = viewModel,
+                                profile = profile,
+                                slangList = slangList,
+                                onAddSlang = { showAddSlangDialog = true },
+                                isSick = isSick,
+                                onToggleSick = { viewModel.toggleSickMode() },
+                                onPlayCinematic = { showCinematicSequence = true }
+                            )
+                            1 -> OpsTab(viewModel = viewModel)
+                            2 -> BioSyncTab(viewModel = viewModel)
+                            3 -> VaultTab(viewModel = viewModel)
+                            4 -> TacticalTab(viewModel = viewModel)
                         }
                     }
 
                     // Floating Scavenger stars drops
                     scavengerDrops.forEachIndexed { idx, (rx, ry) ->
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val px = rx * maxWidth.value
-                            val py = ry * maxHeight.value
-                            
                             val starScale by rememberInfiniteTransition(label = "").animateFloat(
                                 initialValue = 0.8f,
                                 targetValue = 1.2f,
@@ -285,16 +185,17 @@ fun CompanionApp(
                             IconButton(
                                 onClick = { viewModel.collectScavengerStar(idx) },
                                 modifier = Modifier
-                                    .absoluteOffset(x = px.dp, y = py.dp)
+                                    .absoluteOffset(x = (maxWidth - 48.dp) * rx, y = (maxHeight - 48.dp) * ry)
                                     .size(48.dp)
                                     .scale(starScale)
                                     .testTag("scavenger_star_$idx")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
+                                Image(
+                                    painter = painterResource(R.drawable.star_six),
                                     contentDescription = "Scavenger Star",
-                                    tint = WarningOrange,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier
+                                        .drawBehind { flare(center, 24.dp.toPx(), 24.dp.toPx(), Gold.copy(alpha = 0.9f)) }
+                                        .size(36.dp)
                                 )
                             }
                         }
@@ -302,7 +203,6 @@ fun CompanionApp(
                 }
             }
         }
-    }
 
         // EMP White flash overlay
         if (flashAlpha > 0f) {
@@ -322,128 +222,80 @@ fun CompanionApp(
 
         // Emergency Dialog Menu
         if (showEmergencyDialog) {
-            AlertDialog(
-                onDismissRequest = { showEmergencyDialog = false },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Filled.Warning, contentDescription = "Code Red", tint = CyberCrimson)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            "CRITICAL INTRUSION RESPONSE",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = CyberCrimson,
-                            fontSize = 16.sp
-                        )
-                    }
-                },
-                text = {
-                    Column {
-                        Text(
-                            "Execute standard defensive and self-destruct protocols instantly.",
-                            color = OffWhite,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        Button(
-                            onClick = {
-                                viewModel.triggerSmokeBomb()
-                                showEmergencyDialog = false
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = SlateGrey, contentColor = OffWhite),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_smoke_bomb")
-                        ) {
-                            Icon(imageVector = Icons.Filled.Cloud, contentDescription = "Smoke", tint = CyberCyan)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Deploy Smoke Bomb Screen", fontFamily = FontFamily.Monospace)
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Button(
-                            onClick = {
-                                viewModel.triggerEmpGrenade()
-                                showEmergencyDialog = false
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = SlateGrey, contentColor = OffWhite),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_emp_grenade")
-                        ) {
-                            Icon(imageVector = Icons.Filled.FlashOn, contentDescription = "EMP", tint = WarningOrange)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("EMP Public Wi-Fi Lockdown", fontFamily = FontFamily.Monospace)
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Button(
-                            onClick = {
-                                showWipeConfirmDialog = true
-                                showEmergencyDialog = false
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyberCrimson),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_code_red")
-                        ) {
-                            Icon(imageVector = Icons.Filled.DeleteForever, contentDescription = "Wipe", tint = Color.White)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("CODE RED (Shred memory registers)", fontFamily = FontFamily.Monospace, color = Color.White)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showEmergencyDialog = false }) {
-                        Text("CANCEL", color = CyberCyan, fontFamily = FontFamily.Monospace)
-                    }
-                },
-                containerColor = DialogGrey
-            )
+            ForgedDialog(
+                title = "CRITICAL INTRUSION RESPONSE",
+                onDismiss = { showEmergencyDialog = false },
+                decoration = {
+                    Art(R.drawable.star_six, AbsoluteAlignment.TopRight, 87.dp, x = 16.dp, y = (-22).dp)
+                    Art(R.drawable.cord_beads, AbsoluteAlignment.BottomLeft, 58.dp, x = (-5).dp, y = 5.dp)
+                }
+            ) {
+                DialogText("Execute standard defensive and self-destruct protocols instantly.")
+                Gap(18.dp)
+                ForgedButton(
+                    "Deploy Smoke Bomb Screen",
+                    SmokeForge,
+                    onClick = {
+                        viewModel.triggerSmokeBomb()
+                        showEmergencyDialog = false
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("btn_smoke_bomb"),
+                    icon = painterResource(R.drawable.ic_smoke),
+                    iconTint = Color(0xFF7FE3A4),
+                    centered = false
+                )
+                Gap(10.dp)
+                ForgedButton(
+                    "EMP Public Wi-Fi Lockdown",
+                    EmpForge,
+                    onClick = {
+                        viewModel.triggerEmpGrenade()
+                        showEmergencyDialog = false
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("btn_emp_grenade"),
+                    icon = rememberVectorPainter(Icons.Filled.Bolt),
+                    iconTint = SuccessGreen,
+                    centered = false
+                )
+                Gap(10.dp)
+                ForgedButton(
+                    "CODE RED",
+                    CodeRedForge,
+                    onClick = {
+                        showWipeConfirmDialog = true
+                        showEmergencyDialog = false
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("btn_code_red"),
+                    icon = painterResource(R.drawable.ic_siren),
+                    iconTint = Color(0xFFFF7068),
+                    subLabel = "(Shred memory registers)",
+                    centered = false
+                )
+                Gap(6.dp)
+                TextAction("CANCEL", { showEmergencyDialog = false }, Modifier.align(Alignment.CenterHorizontally))
+            }
         }
 
         // Wipe Confirmation Dialog
         if (showWipeConfirmDialog) {
-            AlertDialog(
-                onDismissRequest = { showWipeConfirmDialog = false },
-                title = {
-                    Text(
-                        "PERMANENT CLEANSE?",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCrimson
-                    )
-                },
-                text = {
-                    Text(
-                        "Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, and execute a high-entropy shred of all temporary local caches. This cannot be undone.",
-                        fontFamily = FontFamily.Monospace,
-                        color = OffWhite,
-                        fontSize = 12.sp
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.executeEmergencyWipe()
-                            showWipeConfirmDialog = false
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyberCrimson)
-                    ) {
-                        Text("ERASE MEMORY", fontFamily = FontFamily.Monospace, color = Color.White)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showWipeConfirmDialog = false }) {
-                        Text("CANCEL", color = CyberCyan, fontFamily = FontFamily.Monospace)
-                    }
-                },
-                containerColor = DialogGrey
-            )
+            ForgedDialog(
+                title = "PERMANENT CLEANSE?",
+                onDismiss = { showWipeConfirmDialog = false }
+            ) {
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
+                Gap(18.dp)
+                ForgedButton(
+                    "ERASE MEMORY",
+                    CodeRedForge,
+                    onClick = {
+                        viewModel.executeEmergencyWipe()
+                        showWipeConfirmDialog = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Gap(6.dp)
+                TextAction("CANCEL", { showWipeConfirmDialog = false }, Modifier.align(Alignment.CenterHorizontally))
+            }
         }
 
         // Add Slang Dialog
@@ -451,70 +303,107 @@ fun CompanionApp(
             var term by remember { mutableStateOf("") }
             var definition by remember { mutableStateOf("") }
 
-            AlertDialog(
-                onDismissRequest = { showAddSlangDialog = false },
-                title = {
-                    Text(
-                        "TEACH NINJA SLANG",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan
-                    )
-                },
-                text = {
-                    Column {
-                        OutlinedTextField(
-                            value = term,
-                            onValueChange = { term = it },
-                            label = { Text("Custom Slang Phrase", fontFamily = FontFamily.Monospace) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyberCyan,
-                                focusedLabelColor = CyberCyan,
-                                cursorColor = CyberCyan
-                            ),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_slang_term")
-                        )
-                    
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = definition,
-                            onValueChange = { definition = it },
-                            label = { Text("Definition / Meaning", fontFamily = FontFamily.Monospace) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyberCyan,
-                                focusedLabelColor = CyberCyan,
-                                cursorColor = CyberCyan
-                            ),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_slang_def")
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (term.isNotBlank() && definition.isNotBlank()) {
-                                viewModel.addCustomSlang(term, definition)
-                                showAddSlangDialog = false
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyberCyan)
+            ForgedDialog(
+                title = "TEACH NINJA SLANG",
+                onDismiss = { showAddSlangDialog = false },
+                look = Look.Gold
+            ) {
+                ForgedTextField(term, { term = it }, "Custom Slang Phrase", Modifier.fillMaxWidth().testTag("input_slang_term"))
+                Gap(12.dp)
+                ForgedTextField(definition, { definition = it }, "Definition / Meaning", Modifier.fillMaxWidth().testTag("input_slang_def"))
+                Gap(18.dp)
+                ForgedButton(
+                    "SYNC SLANG",
+                    CarbonGoldForge,
+                    onClick = {
+                        if (term.isNotBlank() && definition.isNotBlank()) {
+                            viewModel.addCustomSlang(term, definition)
+                            showAddSlangDialog = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Gap(6.dp)
+                TextAction("CANCEL", { showAddSlangDialog = false }, Modifier.align(Alignment.CenterHorizontally))
+            }
+        }
+    }
+}
+
+// --- THE BARS AROUND EVERY TAB ---
+@Composable
+private fun TopBar(
+    profile: CompanionProfile,
+    scavengerPoints: Int,
+    isFocusActive: Boolean,
+    onScanEnvironment: () -> Unit,
+    onEmergency: () -> Unit
+) {
+    val isGold = LocalLook.current == Look.Gold
+    val sides = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+
+    Column(Modifier.fillMaxWidth()) {
+        // Behind the phone's clock. Darker than the title, so that the big star seems to slide under it.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(if (isGold) Color(0xFF0F1316) else Color(0xFF111417))
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+        )
+        Box(Modifier.fillMaxWidth()) {
+            Column {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(if (isGold) Color(0xFF0F1316) else Color(0xFF1E2124))
+                        .then(sides)
+                        .height(58.dp)
+                ) {
+                    Row(
+                        // Keeps clear of the emergency button, and of the big star.
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = if (isGold) 56.dp else 84.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("SYNC SLANG", color = CarbonBlack, fontFamily = FontFamily.Monospace)
+                        Icon(
+                            painter = painterResource(if (isGold) R.drawable.ic_title_cash else R.drawable.ic_title_seal),
+                            contentDescription = null,
+                            tint = if (isGold) Color(0xFFD9393F) else Coral,
+                            modifier = Modifier.size(25.dp)
+                        )
+                        Text(
+                            "RONIN CO-PILOT",
+                            Modifier.shrinkToFit(),
+                            color = if (isGold) Color.White else Coral,
+                            fontFamily = if (isGold) Rajdhani else RobotoCondensed,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (isGold) 28.sp else 23.5.sp,
+                            style = LocalTextStyle.current.copy(shadow = textGlow(LampRed.copy(alpha = if (isGold) 0.7f else 0.35f), 9.dp))
+                        )
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAddSlangDialog = false }) {
-                        Text("CANCEL", color = CyberCyan, fontFamily = FontFamily.Monospace)
+                    IconButton(
+                        onClick = onEmergency,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).testTag("emergency_trigger")
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_alert),
+                            contentDescription = "Emergency Menu",
+                            tint = Color(0xFFF7544F),
+                            modifier = Modifier
+                                .drawBehind { flare(center, 20.dp.toPx(), 20.dp.toPx(), LampRed.copy(alpha = 0.3f)) }
+                                .size(27.dp)
+                        )
                     }
-                },
-                containerColor = DialogGrey
-            )
+                }
+                StatusHeader(
+                    profile = profile,
+                    scavengerPoints = scavengerPoints,
+                    isFocusActive = isFocusActive,
+                    onScanEnvironment = onScanEnvironment,
+                    modifier = sides
+                )
+            }
+            if (!isGold) Art(R.drawable.star_corner, AbsoluteAlignment.TopLeft, 83.dp)
         }
     }
 }
@@ -524,151 +413,307 @@ fun StatusHeader(
     profile: CompanionProfile,
     scavengerPoints: Int,
     isFocusActive: Boolean,
-    onScanEnvironment: () -> Unit
+    onScanEnvironment: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
+    val isGold = LocalLook.current == Look.Gold
+    val modeColor = if (isFocusActive) Color(0xFFFF6B70) else SuccessGreen
+    val font = if (isGold) Inconsolata else RobotoCondensed
+
+    Box(
+        Modifier
             .fillMaxWidth()
-            .background(SlateGrey)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .background(Brush.verticalGradient(if (isGold) listOf(Color(0xFF1C2125), Color(0xFF181D21)) else listOf(Color(0xFF262E34), Color(0xFF1E252A))))
+            .drawBehind {
+                val line = 1.2.dp.toPx()
+                drawRect(SteelEdge, Offset(0f, size.height - line), Size(size.width, line))
+                if (isGold) {
+                    drawRect(SteelEdge, size = Size(size.width, line))
+                } else {
+                    flare(Offset(size.width * 0.5f, 0f), size.width * 0.42f, 7.dp.toPx(), LampRed.copy(alpha = 0.45f))
+                    drawRect(Brush.horizontalGradient(listOf(SteelEdge, Color(0xFFE0474B), Color(0xFFE0474B), SteelEdge)), size = Size(size.width, line * 1.3f))
+                }
+            }
+            .then(modifier)
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (isFocusActive) CyberCrimson else SuccessGreen)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (isFocusActive) "FOCUS: ACTIVE" else "MODE: MONITORING",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isFocusActive) CyberCrimson else SuccessGreen
+        if (!isGold) {
+            // The cord runs behind the search button, so it is hung from the middle of that button.
+            Box(Modifier.matchParentSize()) {
+                Image(
+                    painterResource(R.drawable.cord_star),
+                    contentDescription = null,
+                    modifier = Modifier.align(AbsoluteAlignment.CenterRight).offset(y = 2.5.dp).requiredSize(103.3.dp, 75.9.dp)
                 )
             }
-            Text(
-                text = "Stars: ${profile.totalStars} | Rank: Level ${(profile.totalStars / 1000) + 1}",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                color = OffWhite.copy(alpha = 0.7f)
-            )
         }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 70.dp)
+                .padding(start = if (isGold) 18.dp else 15.dp, end = if (isGold) 12.dp else 7.6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (isGold) 7.dp else 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .drawBehind { flare(center, size.width * 1.4f, size.width * 1.4f, modeColor.copy(alpha = 0.3f)) }
+                            .size(10.dp)
+                            .background(modeColor, CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isFocusActive) "FOCUS: ACTIVE" else "MODE: MONITORING",
+                        modifier = Modifier.shrinkToFit(),
+                        color = modeColor,
+                        fontFamily = font,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isGold) 18.8.sp else 14.3.sp,
+                        style = LocalTextStyle.current.copy(shadow = textGlow(modeColor.copy(alpha = 0.45f), 8.dp))
+                    )
+                }
+                Text(
+                    text = "Stars: ${profile.totalStars} | Rank: Level ${(profile.totalStars / 1000) + 1}",
+                    modifier = Modifier.shrinkToFit(),
+                    fontFamily = font,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = if (isGold) 16.5.sp else 15.7.sp,
+                    color = Snow
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = "Scavenge: $scavengerPoints",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = CyberCyan,
-                modifier = Modifier.padding(end = 8.dp)
+                text = buildAnnotatedString {
+                    append("Scavenge: ")
+                    withStyle(SpanStyle(color = Gold, fontWeight = FontWeight.Bold)) { append("$scavengerPoints") }
+                },
+                fontFamily = font,
+                fontWeight = FontWeight.Medium,
+                fontSize = if (isGold) 17.7.sp else 15.8.sp,
+                color = if (isGold) Gold else Snow
             )
             IconButton(
                 onClick = onScanEnvironment,
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(Color(0x10FF9100), CircleShape)
-                    .testTag("scan_star_btn")
+                modifier = Modifier.testTag("scan_star_btn")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = "Scan",
-                    tint = WarningOrange,
-                    modifier = Modifier.size(16.dp)
+                    tint = if (isGold) Gold else Color(0xFFC9CED2),
+                    modifier = Modifier
+                        .size(if (isGold) 36.dp else 34.dp)
+                        .background(Color(0xFF1B2125), CircleShape)
+                        .border(1.2.dp, Color(0xFF50585D), CircleShape)
+                        .padding(7.dp)
                 )
             }
         }
     }
+}
+
+@Composable
+private fun TabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
+    val isGold = LocalLook.current == Look.Gold
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .background(Brush.verticalGradient(listOf(Color(0xFF1D2227), Color(0xFF171B1F))))
+                .drawBehind { drawRect(SteelEdge, size = Size(size.width, 1.dp.toPx())) }
+                .selectableGroup()
+        ) {
+            TABS.forEachIndexed { index, tab ->
+                val isOpen = selectedTab == index
+                val color = if (!isOpen) SteelQuiet else if (isGold) Gold else Color(0xFF5FE996)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .drawBehind {
+                            if (!isOpen) return@drawBehind
+                            val line = 2.2.dp.toPx()
+                            if (isGold) {
+                                clipRect { flare(Offset(center.x, 0f), size.width * 0.75f, size.height * 0.95f, Gold.copy(alpha = 0.28f)) }
+                                drawRect(Gold, size = Size(size.width, line))
+                            } else {
+                                drawRect(Brush.verticalGradient(listOf(Color(0xFF24503A), Color(0xFF252B2C), Color(0xFF5A2428))))
+                                drawRect(Color(0xFF4FDB88), size = Size(size.width, line))
+                                drawRect(Color(0xFFEF5350), Offset(0f, size.height - line), Size(size.width, line))
+                            }
+                        }
+                        .selectable(isOpen, role = Role.Tab) { onSelect(index) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 2.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            painterResource(tab.icon),
+                            contentDescription = null,
+                            tint = color,
+                            modifier = Modifier
+                                .drawBehind { if (isOpen) flare(center, size.width, size.width, color.copy(alpha = 0.3f)) }
+                                .size(24.dp)
+                        )
+                        Text(
+                            tab.name,
+                            Modifier.shrinkToFit(),
+                            color = color,
+                            fontFamily = if (isGold) Inconsolata else RobotoCondensed,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = if (isGold) 16.8.sp else 13.8.sp
+                        )
+                    }
+                    if (isOpen && !isGold) Art(R.drawable.star_small, AbsoluteAlignment.TopRight, 27.dp, x = (-2).dp, y = (-8).dp)
+                }
+            }
+        }
+    }
+}
+
+// --- DIALOGS ---
+
+/** A steel dialog. Its [decoration] may stick out over the edges. */
+@Composable
+private fun ForgedDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    look: Look = Look.Star,
+    decoration: @Composable BoxScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Wear(look) {
+            // The dialog's window reaches past the card, so a tap beside the card has to close it here.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 26.dp, vertical = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val shape = RoundedCornerShape(10.dp)
+                Box(Modifier.widthIn(max = 340.dp).pointerInput(Unit) { detectTapGestures { } }) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(Brush.verticalGradient(listOf(SteelTop, SteelBottom)), shape)
+                            .border(1.4.dp, Color(0xFF5A6166), shape)
+                    )
+                    CornerPlate(AbsoluteAlignment.TopLeft, 35.dp)
+                    CornerPlate(AbsoluteAlignment.BottomRight, 35.dp)
+                    Column(Modifier.fillMaxWidth().padding(start = 23.dp, end = 23.dp, top = 24.dp, bottom = 10.dp)) {
+                        Row(
+                            // Leaves room for what hangs over the top right corner.
+                            modifier = Modifier.padding(end = 52.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (look == Look.Star) {
+                                Icon(painterResource(R.drawable.ic_alert), contentDescription = null, tint = Color(0xFFF7544F), modifier = Modifier.size(28.dp))
+                            }
+                            Text(
+                                title,
+                                color = look.accent,
+                                fontFamily = look.headingFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp,
+                                lineHeight = 23.sp
+                            )
+                        }
+                        Gap(13.dp)
+                        content()
+                    }
+                    decoration()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogText(text: String) {
+    Text(text, color = Snow, fontFamily = RobotoCondensed, fontSize = 16.5.sp, lineHeight = 20.sp)
+}
+
+@Composable
+private fun ForgedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    onSend: (() -> Unit)? = null
+) {
+    val look = LocalLook.current
+    val style = TextStyle(color = Snow, fontFamily = Inconsolata, fontWeight = FontWeight.Medium, fontSize = 16.5.sp)
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        // A label stays above the text. The chat box has no room for one.
+        label = if (onSend == null) ({ Text(hint, fontFamily = Inconsolata, fontWeight = FontWeight.Medium) }) else null,
+        placeholder = if (onSend != null) ({ Text(hint, style = style.copy(color = Mist)) }) else null,
+        textStyle = style,
+        shape = RoundedCornerShape(7.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = SteelPit,
+            unfocusedContainerColor = SteelPit,
+            focusedBorderColor = look.accent,
+            unfocusedBorderColor = Color(0xFF5A6166),
+            focusedLabelColor = look.accent,
+            unfocusedLabelColor = Mist,
+            cursorColor = look.accent
+        ),
+        keyboardOptions = if (onSend == null) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = if (onSend == null) KeyboardActions.Default else KeyboardActions(onSend = { onSend() })
+    )
 }
 
 // --- DUMMY OVERLAY SCREENS FOR ACTIONS ---
 @Composable
 fun DummySmokeScreen(onDismiss: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CarbonBlack)
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Default.Cloud,
-                contentDescription = "Smoke Bomb",
-                tint = MutedSlate,
-                modifier = Modifier.size(120.dp)
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                "SMOKE BOMB ACTIVE",
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = CyberCyan
-            )
-                    
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                "Financial records and sensitive tabs have been hidden automatically in background vaults. Standard weather screen fallback initialized.",
-                color = OffWhite,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(32.dp))
-            CircularProgressIndicator(color = CyberCyan)
-        }
-    }
-}
-
-@Composable
-fun ScrollWidget(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .width(55.dp)
-            .height(85.dp)
-            .background(Color(0xFFD6C2AC), RoundedCornerShape(4.dp))
-            .border(1.5.dp, Color(0xFF2B1F13), RoundedCornerShape(4.dp))
-            .padding(vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        // Draw wooden roller handles at top and bottom
+    Wear(Look.Star) {
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth(0.9f)
-                .height(3.dp)
-                .background(Color(0xFF1F140A))
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(0.9f)
-                .height(3.dp)
-                .background(Color(0xFF1F140A))
-        )
-        
-        // Vertical Kanji Text
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(Color(0xFF242B31), Night)))
+                .padding(32.dp),
+            contentAlignment = Alignment.Center
         ) {
-            text.forEach { char ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Image(painterResource(R.drawable.cloud_big), contentDescription = "Smoke Bomb", modifier = Modifier.size(240.dp, 103.dp))
+                    Image(
+                        painterResource(R.drawable.cloud_big),
+                        contentDescription = null,
+                        modifier = Modifier.offset(x = 130.dp, y = 78.dp).size(140.dp, 60.dp).scale(-1f, 1f)
+                    )
+                }
+                Gap(72.dp)
                 Text(
-                    text = char.toString(),
-                    fontFamily = FontFamily.Serif,
+                    "SMOKE BOMB ACTIVE",
+                    fontFamily = RobotoCondensed,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = Color(0xFF1F140A)
+                    fontSize = 26.sp,
+                    color = Coral
                 )
+                Gap(12.dp)
+                Body(
+                    "Financial records and sensitive tabs have been hidden automatically in background vaults. Standard weather screen fallback initialized.",
+                    textAlign = TextAlign.Center
+                )
+                Gap(32.dp)
+                CircularProgressIndicator(color = Coral)
             }
         }
     }
@@ -683,7 +728,9 @@ fun NinjaOverlayButton() {
         if (Settings.canDrawOverlays(context)) NinjaOverlayService.startService(context)
     }
 
-    Button(
+    ForgedButton(
+        if (isOnScreen) "STOP NINJA OVERLAY" else "ACTIVATE NINJA OVERLAY",
+        GoldPlateForge,
         onClick = {
             if (isOnScreen) {
                 NinjaOverlayService.stopService(context)
@@ -695,23 +742,37 @@ fun NinjaOverlayButton() {
                 )
             }
         },
-        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = WarningOrange),
-        border = BorderStroke(1.dp, WarningOrange),
         modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            if (isOnScreen) "STOP NINJA OVERLAY" else "ACTIVATE NINJA OVERLAY",
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp
+    )
+    Gap(13.dp)
+    Note("Floats over your other apps and makes noise.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+}
+
+/** The page every tab lies on: its look, and in the gold look the Japanese patterns behind the cards. */
+@Composable
+private fun TabPage(look: Look, art: @Composable BoxScope.() -> Unit = {}, content: @Composable () -> Unit) {
+    Wear(look) {
+        Box(Modifier.fillMaxSize()) {
+            art()
+            content()
+        }
+    }
+}
+
+/** A page of cards that scrolls. */
+@Composable
+private fun CardPage(look: Look, art: @Composable BoxScope.() -> Unit = {}, cards: @Composable ColumnScope.() -> Unit) {
+    TabPage(look, art) {
+        val isGold = look == Look.Gold
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = look.pageMargin, vertical = if (isGold) 24.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isGold) 24.dp else 14.dp),
+            content = cards
         )
     }
-    Text(
-        "Floats over your other apps and makes noise.",
-        fontFamily = FontFamily.Monospace,
-        color = MutedSlate,
-        fontSize = 10.sp,
-        textAlign = TextAlign.Center
-    )
 }
 
 // --- TAB 1: DOJO TAB (Companion progression & Slang Lexicon & training) ---
@@ -725,486 +786,188 @@ fun DojoTab(
     onToggleSick: () -> Unit,
     onPlayCinematic: () -> Unit = {}
 ) {
-    val quizCard by viewModel.activeQuizCard.collectAsState()
-    val quizFeedback by viewModel.quizFeedback.collectAsState()
-    val armorHealth by viewModel.armorHealth.collectAsState()
     val isMaskEquipped by viewModel.isMaskEquipped.collectAsState()
     val isSashEquipped by viewModel.isSashEquipped.collectAsState()
-    val bodilyNoisesEnabled by viewModel.bodilyNoisesEnabled.collectAsState()
-    val gibberishEnabled by viewModel.gibberishEnabled.collectAsState()
-    val bodilyNoiseFrequency by viewModel.bodilyNoiseFrequency.collectAsState()
-    val gibberishFrequency by viewModel.gibberishFrequency.collectAsState()
-    val beatboxFrequency by viewModel.beatboxFrequency.collectAsState()
-    val musicalInterludeFrequency by viewModel.musicalInterludeFrequency.collectAsState()
-    val nostalgiaEnabled by viewModel.nostalgiaEnabled.collectAsState()
-    val nostalgiaFrequency by viewModel.nostalgiaFrequency.collectAsState()
-    val naughtyModeEnabled by viewModel.naughtyModeEnabled.collectAsState()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    TabPage(
+        look = Look.Gold,
+        art = {
+            Art(R.drawable.pattern_leaf, AbsoluteAlignment.TopLeft, 210.dp, Modifier.scale(-1f, -1f), alpha = 0.22f, x = (-60).dp)
+            Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.22f, x = 60.dp)
+            Art(R.drawable.pattern_waves_bottom, AbsoluteAlignment.BottomLeft, 210.dp, alpha = 0.22f, x = (-40).dp)
+        }
     ) {
-        item {
-            // Dojo Avatar and adaptive gear
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SlateGrey),
-                border = BorderStroke(1.dp, Color(0x20F97316)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = Look.Gold.pageMargin, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            item {
+                // Dojo Avatar and adaptive gear
+                ForgedCard(
+                    padding = PaddingValues(vertical = 20.dp),
+                    art = { Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.10f, x = 78.dp, y = (-35).dp) }
                 ) {
-                    Text(
-                        text = "THE CHRONO-DOJO",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 14.sp
+                    TitlePlate("THE CHRONO-DOJO", arrows = true)
+                    Gap(10.dp)
+                    NinjaPortrait(
+                        isSashEquipped = isSashEquipped,
+                        isSick = isSick,
+                        isAway = profile.boundaryUntil > System.currentTimeMillis()
                     )
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Gap(18.dp)
+                    Column(Modifier.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Ninja Chronos (Age ${profile.age})",
+                            modifier = Modifier.shrinkToFit(),
+                            fontFamily = Inconsolata,
+                            fontWeight = FontWeight.Bold,
+                            color = Snow,
+                            fontSize = 26.8.sp
+                        )
+                        Gap(8.dp)
+                        Text(
+                            text = "Current Outfit: Active Encrypted Gi\n${if (isSashEquipped) "+ Red Sash " else ""}(Mask ${if (isMaskEquipped) "ON" else "OFF"})",
+                            fontFamily = Inconsolata,
+                            fontWeight = FontWeight.Medium,
+                            color = Mist,
+                            fontSize = 19.6.sp,
+                            lineHeight = 25.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Gap(36.dp)
 
-                    // Avatar and visual ornaments container
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // 1. Large background Kanji letters for deep decorative styling
+                        // Boundary Status Card if "Kick rocks" was run
+                        if (profile.boundaryUntil > System.currentTimeMillis()) {
+                            SunkenBox(edge = Coral.copy(alpha = 0.6f)) {
+                                Label("KICKED ROCKS BOUNDARY ACTIVE", color = Coral)
+                                Gap(4.dp)
+                                Body("Ninja is currently meditating in deep space. Click below to recall.")
+                                Gap(12.dp)
+                                ForgedButton("RECALL COMPANION", CarbonGoldForge, { viewModel.clearBoundaryRetreat() }, Modifier.align(Alignment.CenterHorizontally))
+                            }
+                            Gap(18.dp)
+                        }
+
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(13.dp)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("鋼", fontSize = 42.sp, color = Color(0x12FFFFFF), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                                Text("鈴", fontSize = 42.sp, color = Color(0x12FFFFFF), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                                Text("鐵", fontSize = 42.sp, color = Color(0x12FFFFFF), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("忍", fontSize = 42.sp, color = Color(0x12FFFFFF), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                                Text("影", fontSize = 42.sp, color = Color(0x12FFFFFF), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                                Text("術", fontSize = 42.sp, color = Color(0x12FFFFFF), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                            }
-                        }
-
-                        // 2. Custom tilted scroll widgets
-                        ScrollWidget(
-                            text = "密字",
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 8.dp)
-                                .graphicsLayer {
-                                    rotationZ = -18f
-                                    translationY = -25f
-                                }
-                        )
-
-                        ScrollWidget(
-                            text = "忍影",
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 8.dp)
-                                .graphicsLayer {
-                                    rotationZ = 15f
-                                    translationY = -15f
-                                }
-                        )
-
-                        ScrollWidget(
-                            text = "鈍隈",
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(start = 8.dp, bottom = 12.dp)
-                                .graphicsLayer {
-                                    rotationZ = -12f
-                                    translationY = 5f
-                                }
-                        )
-
-                        ScrollWidget(
-                            text = "無穏",
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 8.dp, bottom = 12.dp)
-                                .graphicsLayer {
-                                    rotationZ = 18f
-                                    translationY = 10f
-                                }
-                        )
-
-                        // 3. Flowing Red Sash/Scarf Ribbon (Vector Path)
-                        if (isSashEquipped) {
-                            Canvas(
-                                modifier = Modifier
-                                    .size(160.dp)
-                                    .graphicsLayer {
-                                        translationX = 40f
-                                        translationY = 15f
-                                    }
-                            ) {
-                                val path = Path().apply {
-                                    moveTo(size.width * 0.45f, size.height * 0.5f)
-                                    quadraticBezierTo(
-                                        size.width * 0.65f, size.height * 0.42f,
-                                        size.width * 0.85f, size.height * 0.53f
-                                    )
-                                    quadraticBezierTo(
-                                        size.width * 0.98f, size.height * 0.62f,
-                                        size.width * 1.25f, size.height * 0.42f
-                                    )
-                                    lineTo(size.width * 1.25f, size.height * 0.52f)
-                                    quadraticBezierTo(
-                                        size.width * 0.98f, size.height * 0.72f,
-                                        size.width * 0.85f, size.height * 0.63f
-                                    )
-                                    quadraticBezierTo(
-                                        size.width * 0.65f, size.height * 0.52f,
-                                        size.width * 0.45f, size.height * 0.62f
-                                    )
-                                    close()
-                                }
-                                drawPath(path = path, color = Color(0xFFDC2626)) // Bright Crimson Red Sash
-                            }
-                        }
-
-                        // 4. Central Avatar Circle with Golden/Orange Aura Ring
-                        Box(
-                            modifier = Modifier.size(130.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // Radial gradient glowing background aura
-                            Box(
-                                modifier = Modifier
-                                    .size(125.dp)
-                                    .background(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(Color(0xFFFF9100).copy(alpha = 0.35f), Color.Transparent)
-                                        ),
-                                        shape = CircleShape
-                                    )
-                            )
-                            
-                            // Image Avatar
-                            Box(
-                                modifier = Modifier
-                                    .size(105.dp)
-                                    .clip(CircleShape)
-                                    .background(CarbonBlack)
-                                    .border(
-                                        width = 2.dp,
-                                        color = if (isSick) WarningOrange else CyberCyan,
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ninja_avatar),
-                                    contentDescription = "Ninja Chronos Avatar",
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                
-                                if (profile.boundaryUntil > System.currentTimeMillis()) {
-                                    // "Kick rocks" visual boundary shield overlay
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color.Black.copy(alpha = 0.75f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            "BOUNDS",
-                                            color = CyberCrimson,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Ninja Chronos (Age ${profile.age})",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = OffWhite,
-                        fontSize = 16.sp
-                    )
-                    Text(
-                        text = "Current Outfit: Active Encrypted Gi\n${if (isSashEquipped) "+ Red Sash " else ""}(Mask ${if (isMaskEquipped) "ON" else "OFF"})",
-                        fontFamily = FontFamily.Monospace,
-                        color = MutedSlate,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Boundary Status Card if "Kick rocks" was run
-                    if (profile.boundaryUntil > System.currentTimeMillis()) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = CarbonBlack),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    "KICKED ROCKS BOUNDARY ACTIVE",
-                                    color = CyberCrimson,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
-                                )
-                                Text(
-                                    "Ninja is currently meditating in deep space. Click below to recall.",
-                                    color = OffWhite,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                )
-                                Button(
-                                    onClick = { viewModel.clearBoundaryRetreat() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SlateGrey)
-                                ) {
-                                    Text("RECALL COMPANION", fontFamily = FontFamily.Monospace, color = CyberCyan)
-                                }
-                            }
-                        }
-                    }
-
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = onToggleSick,
-                            colors = ButtonDefaults.buttonColors(containerColor = if (isSick) WarningOrange else CarbonBlack),
-                            border = BorderStroke(1.dp, if (isSick) WarningOrange else MutedSlate),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
+                            ForgedButton(
                                 if (isSick) "SOLVE SICK DIAG" else "TEST CODE RED DIAG",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                color = if (isSick) CarbonBlack else OffWhite
+                                if (isSick) CarbonGoldForge else HazardForge,
+                                onToggleSick,
+                                Modifier.weight(1f)
                             )
-                        }
-
-                        Button(
-                            onClick = onPlayCinematic,
-                            colors = ButtonDefaults.buttonColors(containerColor = CyberCrimson),
-                            border = BorderStroke(1.dp, CyberCyan),
-                            modifier = Modifier.weight(1f).testTag("btn_play_cinematic_main")
-                        ) {
-                            Icon(imageVector = Icons.Filled.Movie, contentDescription = "Cinematic", modifier = Modifier.size(14.dp), tint = OffWhite)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
+                            ForgedButton(
                                 "CINEMATIC 24FPS",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                color = OffWhite,
-                                fontWeight = FontWeight.Bold
+                                NeonForge,
+                                onPlayCinematic,
+                                Modifier.weight(1f).testTag("btn_play_cinematic_main"),
+                                icon = painterResource(R.drawable.ic_clapper),
+                                iconSize = 16.dp
                             )
                         }
-                    }
-
-                    NinjaOverlayButton()
-                }
-            }
-        }
-
-        item {
-            // Featured Anime Cinematic Sequence Module
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SlateGrey),
-                border = BorderStroke(1.5.dp, CyberCrimson),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(imageVector = Icons.Filled.Movie, contentDescription = "Cutscene", tint = CyberCrimson, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            "ANIME CINEMATIC SEQUENCE",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = CyberCyan,
-                            fontSize = 13.sp
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "24fps Cel-Shaded Cyber-Ninja Sequence: Reboot -> Hardware Dump -> Blue Grid -> Smoke Evasion & Spinning Shuriken",
-                        color = OffWhite.copy(alpha = 0.85f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Button(
-                        onClick = onPlayCinematic,
-                        colors = ButtonDefaults.buttonColors(containerColor = CyberCrimson),
-                        border = BorderStroke(1.dp, CyberCyan),
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("btn_play_cinematic_card")
-                    ) {
-                        Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = "Play Cutscene", tint = OffWhite)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            "PLAY 24FPS CINEMATIC SEQUENCE",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            color = OffWhite
-                        )
+                        Gap(14.dp)
+                        NinjaOverlayButton()
+                        Gap(6.dp)
                     }
                 }
             }
-        }
 
-        item {
-            // Dojo Training Flashcards Module
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SlateGrey),
-                border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        "DOJO TRAINING ROOM",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        "Quiz yourself on professional linux, git, and AI topics.",
-                        color = MutedSlate,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp
-                    )
+            item {
+                ForgedButton(
+                    "ANIME CINEMATIC SEQUENCE",
+                    RedPlateForge,
+                    onPlayCinematic,
+                    Modifier.fillMaxWidth().testTag("btn_play_cinematic_card"),
+                    icon = painterResource(R.drawable.ic_clapper),
+                    iconSize = 20.dp
+                )
+            }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "GEAR CONFIG",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+            item {
+                ForgedCard(art = { Art(R.drawable.pattern_leaf, AbsoluteAlignment.BottomRight, 210.dp, alpha = 0.22f, x = 45.dp, y = 35.dp) }) {
+                    Heading("DOJO TRAINING ROOM")
+                    Gap(8.dp)
+                    Body("Quiz yourself on professional linux, git, and AI topics.")
+                    Gap(20.dp)
+                    CardDivider()
+                    Gap(18.dp)
+                    Heading("GEAR CONFIG", Modifier.align(Alignment.CenterHorizontally))
+                    Gap(14.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(13.dp)
                     ) {
-                        Button(
-                            onClick = { viewModel.toggleMask() },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
-                            border = BorderStroke(1.dp, Color(0x30FFFFFF)),
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.VisibilityOff, contentDescription = "Mask", modifier = Modifier.size(16.dp), tint = MutedSlate)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isMaskEquipped) "REMOVE MASK" else "EQUIP MASK", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = MutedSlate)
-                        }
-                        Button(
-                            onClick = { viewModel.toggleSash() },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
-                            border = BorderStroke(1.dp, Color(0x30FFFFFF)),
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.Settings, contentDescription = "Sash", modifier = Modifier.size(16.dp), tint = WarningOrange)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isSashEquipped) "REMOVE RED SASH" else "EQUIP RED SASH", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = MutedSlate)
-                        }
-                                    }
+                        ForgedButton(if (isMaskEquipped) "REMOVE MASK" else "EQUIP MASK", SmallSteelForge, { viewModel.toggleMask() }, Modifier.weight(1f))
+                        ForgedButton(if (isSashEquipped) "REMOVE RED SASH" else "EQUIP RED SASH", CarbonRedForge, { viewModel.toggleSash() }, Modifier.weight(1f))
+                    }
                 }
             }
-        }
 
-        item {
-            // Slang Lexicon List Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "SLANG LEXICON (${slangList.size})",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
-                )
-                Button(
-                    onClick = onAddSlang,
-                    colors = ButtonDefaults.buttonColors(containerColor = SlateGrey, contentColor = OffWhite),
-                    modifier = Modifier.testTag("btn_add_slang")
+            item {
+                // Slang Lexicon List Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(imageVector = Icons.Filled.Add, contentDescription = "Add Slang", modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Teach Slang", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                    Heading("SLANG LEXICON (${slangList.size})", Modifier.weight(1f))
+                    ForgedButton(
+                        "Teach Slang",
+                        CarbonGoldForge,
+                        onAddSlang,
+                        Modifier.atMostHalf().testTag("btn_add_slang"),
+                        icon = rememberVectorPainter(Icons.Filled.Add),
+                        iconSize = 18.dp
+                    )
                 }
             }
-        }
 
-        // List slang terms
-        items(slangList) { slang ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SlateGrey),
-                border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = slang.term,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = slang.definition,
-                        fontFamily = FontFamily.Monospace,
-                        color = OffWhite.copy(alpha = 0.8f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+            // List slang terms
+            items(slangList) { slang ->
+                ForgedCard {
+                    Label(slang.term, color = Gold)
+                    Gap(4.dp)
+                    Body(slang.definition)
                 }
             }
         }
+    }
+}
+
+/** The ninja in his ring. The sash is a picture of its own on top, so that it can come off. */
+@Composable
+private fun NinjaPortrait(isSashEquipped: Boolean, isSick: Boolean, isAway: Boolean) {
+    Box(contentAlignment = Alignment.Center) {
+        Image(
+            painterResource(R.drawable.dojo_ring),
+            contentDescription = "Ninja Chronos Avatar",
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1080f / 967f)
+                .drawWithContent {
+                    drawContent()
+                    // Where the gold ring is in the picture.
+                    val middle = Offset(size.width * 0.4971f, size.height * 0.4969f)
+                    val ring = size.width * 0.2752f
+                    if (isSick) {
+                        drawCircle(WarningOrange.copy(alpha = 0.25f), ring, middle, style = Stroke(16.dp.toPx()))
+                        drawCircle(WarningOrange, ring, middle, style = Stroke(5.dp.toPx()))
+                    }
+                    if (isAway) drawCircle(Color.Black.copy(alpha = 0.78f), ring - 2.5.dp.toPx(), middle)
+                }
+        )
+        if (isSashEquipped && !isAway) {
+            Image(
+                painterResource(R.drawable.dojo_sash),
+                contentDescription = "Red sash",
+                modifier = Modifier.align(BiasAlignment(0.6961f, -0.1253f)).fillMaxWidth(0.3176f).aspectRatio(343f / 185f)
+            )
+        }
+        // "Kick rocks" visual boundary shield overlay
+        if (isAway) Heading("BOUNDS", color = Coral)
     }
 }
 
@@ -1225,421 +988,272 @@ fun OpsTab(viewModel: CompanionViewModel) {
     val isOffline by viewModel.offlineSlmActive.collectAsState()
 
     var chatInput by remember { mutableStateOf("") }
-    val scrollState = rememberScrollState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    CardPage(Look.Star) {
         // Active Call Advocacy Row
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
+        ForgedCard(
+            plates = AllCorners - AbsoluteAlignment.TopRight,
+            art = { Art(R.drawable.seal_ronin_ninja, AbsoluteAlignment.TopRight, 34.dp, alpha = 0.85f, x = (-14).dp, y = 11.dp) }
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "BLOCK 1: CALL ADVOCACY PIPELINE",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            Heading("BLOCK 1: CALL ADVOCACY PIPELINE", Modifier.padding(end = 40.dp))
+            Gap(14.dp)
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ForgedButton(
+                    if (isConsentActive) "DISCONNECT CALL" else "START SECURE CALL",
+                    if (isConsentActive) HotChromeForge else ChromeForge,
+                    { viewModel.toggleCallConsent() },
+                    Modifier.weight(1f, fill = false).testTag("btn_call_consent")
+                )
+                Spacer(Modifier.width(12.dp))
+
+                // Tactical delivery toggle (Star vs Lock Pad)
+                IconTile(
+                    icon = if (audioMode == "Audio") rememberVectorPainter(Icons.AutoMirrored.Filled.StarHalf) else painterResource(R.drawable.ic_gold_lock),
+                    description = "Output Mode",
+                    onClick = { viewModel.toggleAudioOutputMode() },
+                    // The lock has its own colours.
+                    tint = if (audioMode == "Audio") Gold else Color.Unspecified
+                )
+            }
+
+            if (isConsentActive) {
+                Gap(14.dp)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(
-                        onClick = { viewModel.toggleCallConsent() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isConsentActive) CyberCrimson else CarbonBlack,
-                            contentColor = OffWhite
-                        ),
-                        modifier = Modifier.testTag("btn_call_consent")
-                    ) {
-                        Text(
-                            if (isConsentActive) "DISCONNECT CALL" else "START SECURE CALL",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    // Tactical delivery toggle (Star vs Lock Pad)
-                    IconButton(
-                        onClick = { viewModel.toggleAudioOutputMode() },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(CarbonBlack, RoundedCornerShape(8.dp))
-                    ) {
-                        Icon(
-                            imageVector = if (audioMode == "Audio") Icons.Filled.StarHalf else Icons.Filled.Lock,
-                            contentDescription = "Output Mode",
-                            tint = if (audioMode == "Audio") CyberCyan else WarningOrange
-                        )
-                    }
+                    ForgedButton("Flag Stamp", SmallChromeForge, { viewModel.flagTimestampNote() }, Modifier.weight(1f).testTag("btn_flag_timestamp"))
+                    ForgedButton(
+                        "End & Extract",
+                        SmallChromeForge,
+                        { viewModel.simulatePostCallProcessing() },
+                        Modifier.weight(1.2f).testTag("btn_summarize_call"),
+                        enabled = !isOffline
+                    )
+                }
+                if (isOffline) {
+                    OfflineNotice("Offline mode is on. Call summaries need Gemini.")
                 }
 
-                if (isConsentActive) {
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { viewModel.flagTimestampNote() },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("btn_flag_timestamp")
-                        ) {
-                            Icon(imageVector = Icons.Filled.AddAlert, contentDescription = "Flag")
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Flag Stamp", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        }
-
-                        Button(
-                            onClick = { viewModel.simulatePostCallProcessing() },
-                            enabled = !isOffline,
-                            colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                            modifier = Modifier
-                                .weight(1.2f)
-                                .testTag("btn_summarize_call")
-                        ) {
-                            Icon(imageVector = Icons.Filled.Analytics, contentDescription = "Summary")
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("End & Extract", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-                    if (isOffline) {
-                        OfflineNotice("Offline mode is on. Call summaries need Gemini.")
-                    }
-
-                    // Display call stream highlights
-                    if (callNotes.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "Live Highlight Feed:",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = MutedSlate
-                        )
-                        callNotes.forEach { note ->
-                            Text(
-                                text = note,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = OffWhite,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
+                // Display call stream highlights
+                if (callNotes.isNotEmpty()) {
+                    Gap(10.dp)
+                    Note("Live Highlight Feed:")
+                    callNotes.forEach { note -> Body(note, Modifier.padding(top = 4.dp)) }
                 }
+            }
 
-                if (postCallReport != null) {
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = CarbonBlack),
-                        border = BorderStroke(1.dp, Color(0x20F97316))
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                "POST-CALL EXTRACTION COMPLETED:",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = CyberCyan,
-                                fontSize = 12.sp
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = postCallReport!!,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = OffWhite
-                            )
-                        }
-                    }
+            postCallReport?.let { report ->
+                Gap(14.dp)
+                SunkenBox {
+                    Label("POST-CALL EXTRACTION COMPLETED:", color = Coral)
+                    Gap(8.dp)
+                    Body(report)
                 }
             }
         }
 
         // Administrative automation co-pilot
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
+        ForgedCard(
+            plates = AllCorners,
+            art = {
+                Art(R.drawable.cloud_big, AbsoluteAlignment.TopRight, 78.dp, alpha = 0.55f, x = (-9).dp, y = 7.dp)
+                Art(R.drawable.cloud_small, AbsoluteAlignment.TopRight, 43.dp, alpha = 0.55f, x = (-1).dp, y = 58.dp)
+            }
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "BLOCK 2: HEAVY ADMIN CO-PILOT",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
+            Heading("BLOCK 2: HEAVY ADMIN CO-PILOT", Modifier.padding(end = 40.dp))
+            Gap(6.dp)
+            Body("Scan massive fine print and bypass administrative bottlenecks.")
+            Gap(16.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                ForgedButton(
+                    "Aflac Claim Form",
+                    GreenChromeForge,
+                    { viewModel.triggerDocumentScan("Aflac Injury Claim Form.pdf") },
+                    Modifier.weight(1f).testTag("btn_scan_aflac"),
+                    enabled = !isOffline
                 )
-                Text(
-                    "Scan massive fine print and bypass administrative bottlenecks.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
+                ForgedButton(
+                    "25-Pg Lease PDF",
+                    RedChromeForge,
+                    { viewModel.triggerDocumentScan("25-Page Lease Agreement.pdf") },
+                    Modifier.weight(1f).testTag("btn_scan_lease"),
+                    enabled = !isOffline
                 )
-                    
-                Spacer(modifier = Modifier.height(12.dp))
+            }
+            if (isOffline) {
+                OfflineNotice("Offline mode is on. Document scans need Gemini.")
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { viewModel.triggerDocumentScan("Aflac Injury Claim Form.pdf") },
-                        enabled = !isOffline,
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_scan_aflac")
-                    ) {
-                        Text("Aflac Claim Form", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            currentDoc?.let { doc ->
+                Gap(14.dp)
+                Label("Opened File: $doc", color = Coral)
+                Gap(8.dp)
+                DocumentKickingVisualizer(
+                    docName = doc,
+                    isScanning = (docSummary == null),
+                    isSensitive = isSensitiveDoc
+                )
+
+                docSummary?.let { summary ->
+                    Gap(12.dp)
+                    SunkenBox(edge = (if (isSensitiveDoc) LampRed else SuccessGreen).copy(alpha = 0.6f)) {
+                        Label(
+                            if (isSensitiveDoc) "SENSITIVE MEDICAL BYPASS SUMMARY:" else "CHUCK NORRIS ADMIN BYPASS SUMMARY:",
+                            color = if (isSensitiveDoc) Coral else SuccessGreen
+                        )
+                        Gap(6.dp)
+                        Body(summary)
                     }
-
-                    Button(
-                        onClick = { viewModel.triggerDocumentScan("25-Page Lease Agreement.pdf") },
-                        enabled = !isOffline,
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_scan_lease")
+                    Gap(12.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(13.dp)
                     ) {
-                        Text("25-Pg Lease PDF", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    }
-                }
-                if (isOffline) {
-                    OfflineNotice("Offline mode is on. Document scans need Gemini.")
-                }
-
-                if (currentDoc != null) {
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Opened File: $currentDoc",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 12.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    DocumentKickingVisualizer(
-                        docName = currentDoc!!,
-                        isScanning = (docSummary == null),
-                        isSensitive = isSensitiveDoc
-                    )
-
-                    if (docSummary != null) {
-                    
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = CarbonBlack),
-                            border = BorderStroke(1.dp, if (isSensitiveDoc) CyberCrimson.copy(alpha = 0.5f) else CyberCyan.copy(alpha = 0.5f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = if (isSensitiveDoc) "SENSITIVE MEDICAL BYPASS SUMMARY:" else "CHUCK NORRIS ADMIN BYPASS SUMMARY:",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSensitiveDoc) CyberCrimson else CyberCyan,
-                                    fontSize = 12.sp
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = docSummary!!,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    color = OffWhite
-                                )
-                            }
-                        }
-
-                    
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { viewModel.executeEsignature() },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isSensitiveDoc) CyberCrimson else CyberCyan),
-                                enabled = adminStep == 1,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("btn_execute_esign")
-                            ) {
-                                Text("SIGN DOC", color = CarbonBlack, fontFamily = FontFamily.Monospace)
-                            }
-
-                            Button(
-                                onClick = { viewModel.archiveCompletedDocument() },
-                                colors = ButtonDefaults.buttonColors(containerColor = SlateGrey),
-                                enabled = adminStep == 2,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("btn_route_doc")
-                            ) {
-                                Text("ROUTE TO VAULT", color = if (isSensitiveDoc) CyberCrimson else CyberCyan, fontFamily = FontFamily.Monospace)
-                            }
-                        }
+                        ForgedButton(
+                            "SIGN DOC",
+                            if (isSensitiveDoc) RedChromeForge else GreenChromeForge,
+                            { viewModel.executeEsignature() },
+                            Modifier.weight(1f).testTag("btn_execute_esign"),
+                            enabled = adminStep == 1
+                        )
+                        ForgedButton(
+                            "ROUTE TO VAULT",
+                            ChromeForge,
+                            { viewModel.archiveCompletedDocument() },
+                            Modifier.weight(1f).testTag("btn_route_doc"),
+                            enabled = adminStep == 2
+                        )
                     }
                 }
             }
         }
 
         // Converse chat area
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 350.dp, max = 500.dp)
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    "CONVERSATIONAL PERSONA LOOP",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(CarbonBlack)
-                        .padding(8.dp)
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(messages) { msg ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = if (msg.sender == "User") Arrangement.End else Arrangement.Start
-                            ) {
-                                Card(
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (msg.sender == "User") SlateGrey else Color(0x15F97316)
-                                    ),
-                                    modifier = Modifier.widthIn(max = 260.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(8.dp)) {
-                                        Text(
-                                            text = msg.sender,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (msg.sender == "User") CyberCyan else WarningOrange,
-                                            fontSize = 10.sp
-                                        )
-                                        Text(
-                                            text = msg.text,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 11.sp,
-                                            color = OffWhite,
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (isChatLoading) {
-                            item {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(8.dp),
-                                    horizontalArrangement = Arrangement.Start
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = CyberCyan)
-                                }
-                            }
-                        }
-                    }
+        ForgedCard(modifier = Modifier.heightIn(min = 350.dp, max = 500.dp), padding = PaddingValues(13.dp)) {
+            val send = {
+                if (chatInput.isNotBlank()) {
+                    viewModel.sendMessage(chatInput)
+                    chatInput = ""
                 }
+            }
+            Heading("CONVERSATIONAL PERSONA LOOP")
+            Gap(10.dp)
 
-                Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(SteelPit, RoundedCornerShape(6.dp))
+                    .border(1.dp, SteelEdge, RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(6.dp)),
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(messages) { msg -> ChatBubble(msg.sender, msg.text) }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = chatInput,
-                        onValueChange = { chatInput = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("chat_text_input"),
-                        placeholder = { Text("Command the Ninja...", fontFamily = FontFamily.Monospace, fontSize = 12.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyberCyan,
-                            unfocusedBorderColor = MutedSlate
-                        ),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = {
-                            if (chatInput.isNotBlank()) {
-                                viewModel.sendMessage(chatInput)
-                                chatInput = ""
-                            }
-                        })
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            if (chatInput.isNotBlank()) {
-                                viewModel.sendMessage(chatInput)
-                                chatInput = ""
-                            }
-                        },
-                        modifier = Modifier
-                            .background(CyberCyan, RoundedCornerShape(8.dp))
-                            .testTag("chat_send_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Send,
-                            contentDescription = "Send",
-                            tint = CarbonBlack,
-                            modifier = Modifier.size(18.dp)
-                        )
+                if (isChatLoading) {
+                    item {
+                        CircularProgressIndicator(modifier = Modifier.padding(8.dp).size(22.dp), color = Coral)
                     }
                 }
             }
+            Gap(10.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ForgedTextField(chatInput, { chatInput = it }, "Command the Ninja...", Modifier.weight(1f).testTag("chat_text_input"), onSend = send)
+                IconTile(
+                    icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Send),
+                    description = "Send",
+                    onClick = send,
+                    modifier = Modifier.testTag("chat_send_button"),
+                    tint = Coral
+                )
+            }
         }
+    }
+}
+
+/** The ninja talks from the left, with his star beside him. Your own words are on the right. */
+@Composable
+private fun ChatBubble(sender: String, text: String) {
+    val isUser = sender == "User"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(13.dp, if (isUser) Alignment.End else Alignment.Start),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .widthIn(max = 260.dp)
+                .drawBehind {
+                    val round = 5.dp.toPx()
+                    val beak = 7.dp.toPx()
+                    val bubble = Path().apply {
+                        addRoundRect(RoundRect(0f, 0f, size.width, size.height, round, round))
+                        if (!isUser) {
+                            val point = Path().apply {
+                                moveTo(size.width - 1, center.y - beak)
+                                lineTo(size.width + beak, center.y)
+                                lineTo(size.width - 1, center.y + beak)
+                                close()
+                            }
+                            op(this, point, PathOperation.Union)
+                        }
+                    }
+                    drawPath(bubble, if (isUser) Color(0xFF37262A) else Color(0xFF262D33))
+                    drawPath(bubble, if (isUser) Coral.copy(alpha = 0.5f) else Color(0xFF4D565C), style = Stroke(1.dp.toPx()))
+                }
+                .padding(horizontal = 10.dp, vertical = 9.dp)
+        ) {
+            Label(sender, color = if (isUser) Coral else Snow)
+            Gap(5.dp)
+            Body(text)
+        }
+        if (!isUser) Image(painterResource(R.drawable.star_six), contentDescription = null, modifier = Modifier.size(64.dp, 76.dp))
+    }
+}
+
+/** A square button that holds only a picture. */
+@Composable
+private fun IconTile(icon: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color) {
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .size(46.dp)
+            .clip(shape)
+            .background(Color(0xFF20282E))
+            .border(1.2.dp, Color(0xFF4D565C), shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 
 /** Says why a button that needs Gemini is greyed out. */
 @Composable
 private fun OfflineNotice(text: String) {
-    Text(
-        text = text,
-        color = WarningOrange,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        modifier = Modifier.padding(top = 8.dp)
-    )
+    Body(text, Modifier.padding(top = 10.dp), color = WarningOrange)
 }
 
 // --- TAB 3: BIOSYNC TAB (Wearable sync, Med logs, Tea ceremony breathing) ---
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BioSyncTab(viewModel: CompanionViewModel) {
     val heartRate by viewModel.heartRate.collectAsState()
@@ -1664,456 +1278,257 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
         label = "heart_beat"
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    CardPage(Look.Star) {
         // Biometric Telemetry Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "BLOCK 3: BIOMETRIC SLEEP-SYNC",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 13.sp
-                    )
-                    
-                    // Connection Status Indicator Badge
-                    val badgeColor = when (wearableStatus) {
+        ForgedCard(plates = AllCorners) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Heading("BLOCK 3: BIOMETRIC SLEEP-SYNC", Modifier.weight(1f))
+
+                // Connection Status Indicator Badge
+                Badge(
+                    wearableStatus,
+                    color = when (wearableStatus) {
                         "CONNECTING" -> Color(0xFFFFB300)
-                        "SYNCING" -> CyberCyan
-                        "CONNECTED" -> SuccessGreen
-                        "ERROR" -> CyberCrimson
-                        else -> MutedSlate
+                        "SYNCING" -> Gold
+                        "ERROR" -> Color(0xFFFF6B70)
+                        else -> SuccessGreen
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(badgeColor.copy(alpha = 0.15f))
-                            .border(1.dp, badgeColor, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = wearableStatus,
-                            color = badgeColor,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp
-                        )
-                    }
-                }
-                
-                Text(
-                    "Event-driven push triggers establish resting heart rate and sleep profiles.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+            }
+            Gap(7.dp)
+            Body("Event-driven push triggers establish resting heart rate and sleep profiles.")
+            Gap(20.dp)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    // LEFT COLUMN: HEART RATE METRICS
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = "HR",
-                            tint = CyberCrimson,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .scale(hrScale)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "$heartRate BPM",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = OffWhite,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Active Pulse",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                        
-                        Spacer(modifier = Modifier.height(6.dp))
-                        
-                        Text(
-                            text = "$restingHeartRate BPM",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = CyberCyan,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = "Resting RHR",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-
-                    // Vertical Divider
-                    Box(
-                        modifier = Modifier
-                            .height(110.dp)
-                            .width(1.dp)
-                            .background(Color(0x15FFFFFF))
-                    )
-
-                    // RIGHT COLUMN: SLEEP METRICS
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.NightlightRound,
-                            contentDescription = "Sleep",
-                            tint = WarningOrange,
-                            modifier = Modifier.size(42.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "$sleepScore/100",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = OffWhite,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Rest Index",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                        
-                        Spacer(modifier = Modifier.height(6.dp))
-                        
-                        Text(
-                            text = "${sleepDurationMinutes / 60}h ${sleepDurationMinutes % 60}m",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = CyberCyan,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = "Sleep Duration",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Custom Sleep Stages Progress Bar
-                val deep = deepSleepMinutes
-                val rem = (sleepDurationMinutes * 0.22f).toInt()
-                val light = (sleepDurationMinutes - deep - rem).coerceAtLeast(0)
-                val total = sleepDurationMinutes.toFloat()
-
-                Text(
-                    text = "SLEEP STAGE ANALYSIS",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = OffWhite,
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(bottom = 6.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.Top
+            ) {
+                // LEFT COLUMN: HEART RATE METRICS
+                Vitals(
+                    icon = rememberVectorPainter(Icons.Filled.Favorite),
+                    description = "HR",
+                    tint = Color(0xFFF7544F),
+                    iconModifier = Modifier.scale(hrScale),
+                    value = "$heartRate BPM",
+                    label = "Active Pulse",
+                    secondValue = "$restingHeartRate BPM",
+                    secondLabel = "Resting HR"
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF1F2937))
-                ) {
-                    if (total > 0) {
-                        val deepPct = deep.toFloat() / total
-                        val remPct = rem.toFloat() / total
-                        val lightPct = light.toFloat() / total
-                        
-                        Box(modifier = Modifier.weight(deepPct.coerceAtLeast(0.01f)).fillMaxHeight().background(CyberCyan))
-                        Box(modifier = Modifier.weight(remPct.coerceAtLeast(0.01f)).fillMaxHeight().background(WarningOrange))
-                        Box(modifier = Modifier.weight(lightPct.coerceAtLeast(0.01f)).fillMaxHeight().background(MutedSlate))
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize().background(Color.Gray))
+                // Vertical Divider
+                Box(Modifier.width(1.dp).fillMaxHeight().background(SteelEdge))
+
+                // RIGHT COLUMN: SLEEP METRICS
+                Vitals(
+                    icon = rememberVectorPainter(Icons.Filled.Bedtime),
+                    description = "Sleep",
+                    tint = Gold,
+                    value = "$sleepScore/100",
+                    label = "Rest Index",
+                    secondValue = "${sleepDurationMinutes / 60}h ${sleepDurationMinutes % 60}m",
+                    secondLabel = "Sleep Duration"
+                )
+            }
+            Gap(22.dp)
+
+            // Custom Sleep Stages Progress Bar
+            val deep = deepSleepMinutes
+            val rem = (sleepDurationMinutes * 0.22f).toInt()
+            val light = (sleepDurationMinutes - deep - rem).coerceAtLeast(0)
+            val stages = listOf(
+                Triple("Deep", deep, SuccessGreen),
+                Triple("REM", rem, Gold),
+                Triple("Light", light, Color(0xFFF7544F))
+            )
+
+            Text("SLEEP STAGE ANALYSIS", color = Snow, fontFamily = RobotoCondensed, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+            Gap(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(9.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF353C41)),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (sleepDurationMinutes > 0) {
+                    stages.forEach { (_, minutes, color) ->
+                        Box(Modifier.weight((minutes.toFloat() / sleepDurationMinutes).coerceAtLeast(0.01f)).fillMaxHeight().background(color))
                     }
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            }
+            Gap(8.dp)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                stages.forEach { (name, minutes, color) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(CyberCyan))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Deep: ${deep / 60}h ${deep % 60}m",
-                            color = MutedSlate,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(WarningOrange))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "REM: ${rem / 60}h ${rem % 60}m",
-                            color = MutedSlate,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MutedSlate))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Light: ${light / 60}h ${light % 60}m",
-                            color = MutedSlate,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp
-                        )
+                        Box(modifier = Modifier.size(8.dp).background(color, CircleShape))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Note("$name: ${minutes / 60}h ${minutes % 60}m", color = Snow)
                     }
                 }
+            }
+            Gap(22.dp)
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Last synced: $lastSync",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = OffWhite.copy(alpha = 0.6f)
-                    )
-
-                    Button(
-                        onClick = { viewModel.triggerSmartwatchSync() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        border = BorderStroke(1.dp, Color(0x30F97316)),
-                        modifier = Modifier.testTag("btn_sync_wearable")
-                    ) {
-                        Text("SYNC WEARABLE", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Note("Last synced: $lastSync", Modifier.weight(1f))
+                ForgedButton("SYNC WEARABLE", SmallChromeForge, { viewModel.triggerSmartwatchSync() }, Modifier.atMostHalf().testTag("btn_sync_wearable"))
             }
         }
 
         // Intake & medication checklist
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "MEDICATION & DIET LOGISTICS",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
-                )
-                    
-                Spacer(modifier = Modifier.height(12.dp))
-
-                medications.forEachIndexed { index, (label, checked) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.toggleMedication(index) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { viewModel.toggleMedication(index) },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = CyberCyan,
-                                uncheckedColor = MutedSlate
-                            )
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = label,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            color = if (checked) OffWhite.copy(alpha = 0.5f) else OffWhite,
-                            modifier = Modifier.testTag("med_check_$index")
-                        )
-                    }
+        ForgedCard(art = { Lattice(WideLattice) }) {
+            Heading("MEDICATION & DIET LOGISTICS")
+            Gap(8.dp)
+            medications.forEachIndexed { index, (label, checked) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(checked, role = Role.Checkbox) { viewModel.toggleMedication(index) }
+                        .padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TickBox(checked)
+                    Body(label, Modifier.testTag("med_check_$index"))
                 }
             }
         }
 
         // Tea Ceremony breathing module
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
+        ForgedCard(
+            art = { Art(R.drawable.cloud_big, AbsoluteAlignment.BottomRight, 120.dp, alpha = 0.3f, x = (-10).dp, y = (-150).dp) }
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Heading("THE TEA CEREMONY (DECOMPRESSION)")
+            Gap(6.dp)
+            Body("Deep 4-7-8 grounding technique to break anxiety loops.")
+            Gap(22.dp)
+
+            // Expanding breathing circle
+            val breathingRadius by animateDpAsState(
+                targetValue = when (teaState) {
+                    "Inhale" -> 140.dp
+                    "Hold" -> 140.dp
+                    "Exhale" -> 80.dp
+                    else -> 80.dp
+                },
+                animationSpec = when (teaState) {
+                    "Inhale" -> tween(4000, easing = EaseOutQuad)
+                    "Exhale" -> tween(8000, easing = EaseInQuad)
+                    else -> snap()
+                },
+                label = "breathing_circle"
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(160.dp)
+                    .align(Alignment.CenterHorizontally),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "THE TEA CEREMONY (DECOMPRESSION)",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp,
-                    modifier = Modifier.align(Alignment.Start)
-                )
-                Text(
-                    "Deep 4-7-8 grounding technique to break anxiety loops.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.Start)
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Expanding breathing circle
-                val breathingRadius by animateDpAsState(
-                    targetValue = when (teaState) {
-                        "Inhale" -> 140.dp
-                        "Hold" -> 140.dp
-                        "Exhale" -> 80.dp
-                        else -> 80.dp
-                    },
-                    animationSpec = when (teaState) {
-                        "Inhale" -> tween(4000, easing = EaseOutQuad)
-                        "Exhale" -> tween(8000, easing = EaseInQuad)
-                        else -> snap()
-                    },
-                    label = "breathing_circle"
-                )
-
                 Box(
                     modifier = Modifier
-                        .size(160.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(breathingRadius)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        CyberCyan.copy(alpha = 0.4f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                            .border(2.dp, CyberCyan, CircleShape)
-                    )
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (teaState == "Idle") "RESTED" else teaState.uppercase(),
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = CyberCyan,
-                            fontSize = 14.sp
-                        )
-                        if (teaTimer > 0) {
-                            Text(
-                                text = "${teaTimer}s",
-                                fontFamily = FontFamily.Monospace,
-                                color = OffWhite,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Button(
-                    onClick = { viewModel.startTeaCeremony() },
-                    colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                    border = BorderStroke(1.dp, CyberCyan),
-                    enabled = teaState == "Idle",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_tea_ceremony")
-                ) {
-                    Icon(imageVector = Icons.Filled.Eco, contentDescription = "Breathe")
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Begin 4-7-8 Breathing Cycle", fontFamily = FontFamily.Monospace)
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Vibe Check stress tuner
-                Text(
-                    "Manual Vibe Tune:",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = MutedSlate,
-                    modifier = Modifier.align(Alignment.Start)
+                        .size(breathingRadius)
+                        .drawBehind { flare(center, size.width * 0.72f, size.width * 0.72f, SuccessGreen.copy(alpha = 0.30f)) }
+                        .background(Brush.radialGradient(listOf(Color(0xFF2B5C43), Color(0xFF1B2A25))), CircleShape)
+                        .border(2.dp, SuccessGreen, CircleShape)
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val stressLevels = listOf("Stable", "Frustrated", "Overwhelmed")
-                    stressLevels.forEach { level ->
-                        Button(
-                            onClick = { viewModel.updateStressLevel(level) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (profile.stressLevel == level) CyberCyan else CarbonBlack
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("btn_vibe_$level")
-                        ) {
-                            Text(
-                                text = level,
-                                fontSize = 9.sp,
-                                color = if (profile.stressLevel == level) CarbonBlack else OffWhite,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (teaState == "Idle") "RESTED" else teaState.uppercase(),
+                        fontFamily = RobotoCondensed,
+                        fontWeight = FontWeight.Bold,
+                        color = Snow,
+                        fontSize = 17.sp
+                    )
+                    if (teaTimer > 0) {
+                        Text(
+                            text = "${teaTimer}s",
+                            fontFamily = Inconsolata,
+                            color = Snow,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
+                }
+            }
+            Gap(18.dp)
+
+            ForgedButton(
+                "Begin 4-7-8 Breathing Cycle",
+                GreenChromeForge,
+                { viewModel.startTeaCeremony() },
+                Modifier.fillMaxWidth().testTag("btn_tea_ceremony"),
+                enabled = teaState == "Idle",
+                icon = rememberVectorPainter(Icons.Filled.Eco),
+                iconTint = Color(0xFF7FE3A4)
+            )
+            Gap(18.dp)
+
+            // Vibe Check stress tuner
+            Note("Manual Vibe Tune:")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Stable", "Frustrated", "Overwhelmed").forEach { level ->
+                    ForgedButton(
+                        level,
+                        if (profile.stressLevel == level) SmallGreenChromeForge else SmallChromeForge,
+                        { viewModel.updateStressLevel(level) },
+                        Modifier.weight(1f).testTag("btn_vibe_$level")
+                    )
                 }
             }
         }
     }
 }
 
+/** A picture with two readings under it. */
+@Composable
+private fun RowScope.Vitals(
+    icon: Painter,
+    description: String,
+    tint: Color,
+    value: String,
+    label: String,
+    secondValue: String,
+    secondLabel: String,
+    iconModifier: Modifier = Modifier
+) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            painter = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier
+                .drawBehind { flare(center, 26.dp.toPx(), 26.dp.toPx(), tint.copy(alpha = 0.35f)) }
+                .then(iconModifier)
+                .size(36.dp)
+        )
+        Gap(7.dp)
+        Text(value, Modifier.shrinkToFit(), color = Snow, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 25.5.sp)
+        Note(label)
+        Gap(9.dp)
+        Text(secondValue, Modifier.shrinkToFit(), color = Gold, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Note(secondLabel)
+    }
+}
+
 // --- TAB 4: VAULT TAB (Fraud lock, Sub sniper, Crypto staking canvas chart) ---
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VaultTab(viewModel: CompanionViewModel) {
     val btcPrice by viewModel.btcPrice.collectAsState()
@@ -2121,259 +1536,174 @@ fun VaultTab(viewModel: CompanionViewModel) {
     val isFraudLocked by viewModel.isFraudLockdown.collectAsState()
     val subscriptions by viewModel.activeSubscriptions.collectAsState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    CardPage(Look.Star) {
         // Connected Cards Fraud lockdown card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, if (isFraudLocked) CyberCrimson else Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
+        ForgedCard(
+            edge = if (isFraudLocked) Color(0xFFE0474B) else SteelEdge,
+            art = { Art(R.drawable.seal_ronin_ninja, AbsoluteAlignment.TopRight, 34.dp, alpha = 0.85f, x = (-9).dp, y = 9.dp) }
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "BLOCK 4: Connected Card Lock",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isFraudLocked) CyberCrimson else CyberCyan,
-                    fontSize = 13.sp
-                )
-                Text(
-                    "Secure perimeter locks on cards without permanent cancellations.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+            Heading("BLOCK 4: Connected Card Lock", Modifier.padding(end = 36.dp))
+            Gap(6.dp)
+            Body("Secure perimeter locks on cards without permanent cancellations.")
+            Gap(18.dp)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = if (isFraudLocked) "CARDS SECURELY FROZEN" else "PERIMETER OPERATIONAL",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isFraudLocked) CyberCrimson else SuccessGreen,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            "Checks connected banking APIs",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-
-                    Button(
-                        onClick = { viewModel.toggleFraudLockdown() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isFraudLocked) SuccessGreen else CyberCrimson
-                        ),
-                        modifier = Modifier.testTag("btn_fraud_lock")
-                    ) {
-                        Text(
-                            text = if (isFraudLocked) "UNLOCK CARDS" else "FREEZE NOW",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = if (isFraudLocked) CarbonBlack else Color.White
-                        )
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Label(
+                        if (isFraudLocked) "CARDS SECURELY FROZEN" else "PERIMETER OPERATIONAL",
+                        color = if (isFraudLocked) Coral else Snow
+                    )
+                    Note("Checks connected banking APIs")
                 }
+                ForgedButton(
+                    if (isFraudLocked) "UNLOCK CARDS" else "FREEZE NOW",
+                    if (isFraudLocked) SmallGreenChromeForge else HotChromeForge,
+                    { viewModel.toggleFraudLockdown() },
+                    Modifier.atMostHalf().testTag("btn_fraud_lock")
+                )
             }
         }
 
         // Crypto command center + Custom Canvas Staking fluctuation chart
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
+        ForgedCard(
+            art = { Art(R.drawable.seal_ninja, AbsoluteAlignment.TopRight, 21.dp, alpha = 0.85f, x = (-9).dp, y = 9.dp) }
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Heading("CRYPTO STAKING FLUCTUATIONS", Modifier.padding(end = 24.dp))
+            Gap(6.dp)
+            Body("Real-time BTC ticker with responsive accessibility monitoring.")
+            Gap(16.dp)
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
-                    "CRYPTO STAKING FLUCTUATIONS",
-                    fontFamily = FontFamily.Monospace,
+                    text = "BTC/USD: $${String.format("%.2f", btcPrice)}",
+                    fontFamily = Inconsolata,
                     fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
+                    color = Coral,
+                    fontSize = 23.8.sp
                 )
-                Text(
-                    "Real-time BTC ticker with responsive accessibility monitoring.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
-                )
-                    
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "BTC/USD: $${String.format("%.2f", btcPrice)}",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = CyberCyan,
-                        fontSize = 16.sp
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0x1500E676), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            "STAKED: 95% Yield",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = SuccessGreen,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Custom canvas chart tracking the price
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp)
-                        .background(CarbonBlack)
-                        .border(1.dp, Color(0x1AFFFFFF))
-                ) {
-                    if (btcHistory.size > 1) {
-                        val min = btcHistory.minOrNull() ?: 0.0
-                        val max = btcHistory.maxOrNull() ?: 1.0
-                        val diff = if (max == min) 1.0 else max - min
-
-                        val points = btcHistory.mapIndexed { idx, price ->
-                            val x = (size.width / (btcHistory.size - 1)) * idx
-                            val y = size.height - ((price - min) / diff * (size.height - 20.dp.toPx()) + 10.dp.toPx()).toFloat()
-                            Offset(x, y)
-                        }
-
-                        // Draw grid lines
-                        drawLine(
-                            color = Color(0x05FFFFFF),
-                            start = Offset(0f, size.height * 0.5f),
-                            end = Offset(size.width, size.height * 0.5f)
-                        )
-
-                        // Plot fluctuation line
-                        val linePath = Path().apply {
-                            moveTo(points.first().x, points.first().y)
-                            for (i in 1 until points.size) {
-                                lineTo(points[i].x, points[i].y)
-                            }
-                        }
-                        drawPath(
-                            path = linePath,
-                            color = CyberCyan,
-                            style = Stroke(width = 3f)
-                        )
-
-                        // Plot glowing dot on latest price
-                        drawCircle(
-                            color = CyberCyan,
-                            radius = 6f,
-                            center = points.last()
-                        )
-                    }
-                }
+                Badge("STAKED: 95% Yield", SuccessGreen, Modifier.align(Alignment.CenterVertically), framed = false)
             }
+            Gap(16.dp)
+            PriceChart(btcHistory)
         }
 
         // Subscription Sniper Outflow lists
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "BLOCK 4.2: SUBSCRIPTION SNIPER",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
-                )
-                Text(
-                    "Instantly pause dormant outflows draining accounts.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
-                )
-                    
-                Spacer(modifier = Modifier.height(12.dp))
+        ForgedCard(art = { Lattice(SmallLattice) }) {
+            Heading("BLOCK 4.2: SUBSCRIPTION SNIPER", Modifier.padding(end = 40.dp))
+            Gap(6.dp)
+            Body("Instantly pause dormant outflows draining accounts.")
+            Gap(8.dp)
 
-                subscriptions.forEach { sub ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = sub.name,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = OffWhite,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = "$${sub.price}/month",
-                                fontFamily = FontFamily.Monospace,
-                                color = MutedSlate,
-                                fontSize = 10.sp
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = sub.status.uppercase(),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                color = when (sub.status) {
-                                    "Active" -> SuccessGreen
-                                    "Paused" -> WarningOrange
-                                    else -> CyberCrimson
-                                },
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
-
-                            Button(
-                                onClick = { viewModel.toggleSubscription(sub.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                                border = BorderStroke(1.dp, Color(0x30F97316)),
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .testTag("btn_snipe_${sub.id}"),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = if (sub.status == "Active") "SNIPE" else "RESTORE",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
+            subscriptions.forEach { sub ->
+                CardDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Label(sub.name)
+                        Note("$${sub.price}/month")
                     }
+                    Text(
+                        text = sub.status.uppercase(),
+                        fontFamily = Inconsolata,
+                        fontSize = 16.sp,
+                        color = when (sub.status) {
+                            "Active" -> SuccessGreen
+                            "Paused" -> WarningOrange
+                            else -> Coral
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                    ForgedButton(
+                        if (sub.status == "Active") "SNIPE" else "RESTORE",
+                        TinyChromeForge,
+                        { viewModel.toggleSubscription(sub.id) },
+                        Modifier.testTag("btn_snipe_${sub.id}")
+                    )
                 }
             }
         }
     }
+}
+
+/** The price over time, old on the left. */
+@Composable
+private fun PriceChart(history: List<Double>) {
+    val star = painterResource(R.drawable.star_six)
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .background(SteelPit, shape)
+            .border(1.dp, SteelEdge, shape)
+            .drawOnce(room = 14.dp) {
+                // Star and grid, behind the line
+                translate(size.width - 84.dp.toPx(), (size.height - 86.dp.toPx()) / 2) {
+                    with(star) { draw(Size(73.dp.toPx(), 86.dp.toPx()), alpha = 0.35f) }
+                }
+                val dashes = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
+                for (x in listOf(0.27f, 0.5f, 0.73f)) {
+                    drawLine(SteelEdge.copy(alpha = 0.7f), Offset(size.width * x, 0f), Offset(size.width * x, size.height), 1.dp.toPx(), pathEffect = dashes)
+                }
+                for (y in listOf(0.33f, 0.66f)) {
+                    drawLine(SteelEdge.copy(alpha = 0.7f), Offset(0f, size.height * y), Offset(size.width, size.height * y), 1.dp.toPx(), pathEffect = dashes)
+                }
+                if (history.size > 1) priceLine(history)
+            }
+    )
+}
+
+/** Green at first and red towards now, as in the design. The colours say nothing about the price. */
+private fun DrawScope.priceLine(history: List<Double>) {
+    val min = history.min()
+    val max = history.max()
+    val diff = if (max == min) 1.0 else max - min
+    val points = history.mapIndexed { idx, price ->
+        val x = (size.width / (history.size - 1)) * idx
+        val y = size.height - ((price - min) / diff * (size.height - 20.dp.toPx()) + 10.dp.toPx()).toFloat()
+        Offset(x, y)
+    }
+    val line = Path().apply {
+        moveTo(points.first().x, points.first().y)
+        points.drop(1).forEach { lineTo(it.x, it.y) }
+    }
+    val red = Color(0xFFF7544F)
+    fun colors(alpha: Float) =
+        Brush.horizontalGradient(0f to SuccessGreen.copy(alpha = alpha), 0.44f to SuccessGreen.copy(alpha = alpha), 0.6f to red.copy(alpha = alpha), 1f to red.copy(alpha = alpha))
+
+    // The same colours again under the line, fading away towards the bottom
+    val area = Path().apply {
+        addPath(line)
+        lineTo(size.width, size.height)
+        lineTo(0f, size.height)
+        close()
+    }
+    clipPath(area) {
+        drawRect(colors(0.38f))
+        drawRect(Brush.verticalGradient(listOf(SteelPit.copy(alpha = 0f), SteelPit.copy(alpha = 0.85f))))
+    }
+    val middle = size.width * 0.52f
+    clipRect(right = middle, top = -size.height, bottom = size.height * 2) { glow(line, SuccessGreen, 8.dp, 0.8f) }
+    clipRect(left = middle, top = -size.height, right = size.width * 2, bottom = size.height * 2) { glow(line, LampRed, 8.dp, 0.8f) }
+    drawPath(line, colors(1f), style = Stroke(2.2.dp.toPx(), join = StrokeJoin.Round))
+
+    // Glowing dot on the latest price
+    val last = points.last()
+    flare(last, 11.dp.toPx(), 11.dp.toPx(), LampRed.copy(alpha = 0.6f))
+    drawCircle(red, 4.5.dp.toPx(), last)
 }
 
 // --- TAB 5: TACTICAL TAB (Cypher's Enhancement Pack & audits) ---
@@ -2386,247 +1716,120 @@ fun TacticalTab(viewModel: CompanionViewModel) {
 
     val clipboardManager = LocalClipboardManager.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    CardPage(
+        look = Look.Gold,
+        art = {
+            Art(R.drawable.pattern_leaf, AbsoluteAlignment.TopRight, 210.dp, Modifier.scale(1f, -1f), alpha = 0.22f)
+            Art(R.drawable.pattern_waves_bottom, AbsoluteAlignment.CenterLeft, 190.dp, alpha = 0.20f, y = 40.dp)
+            Art(R.drawable.pattern_leaf, AbsoluteAlignment.BottomLeft, 190.dp, Modifier.scale(-1f, 1f), alpha = 0.22f)
+        }
     ) {
         // Security Armor Audit
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, if (armorHealth < 80) WarningOrange else Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "PATCHWORK ARMOR (SECURITY AUDIT)",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = if (armorHealth < 80) WarningOrange else CyberCyan,
-                    fontSize = 13.sp
-                )
-                Text(
-                    "Visual armor cracks if OS permits or security boundaries decay.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+        ForgedCard(edge = if (armorHealth < 80) WarningOrange else SteelEdge) {
+            val isDented = armorHealth < 80
+            TitlePlate("PATCHWORK ARMOR (SECURITY AUDIT)", color = if (isDented) Coral else Gold)
+            Gap(12.dp)
+            Body("Visual armor cracks if OS permits or security boundaries decay.")
+            Gap(28.dp)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Armor Integrity: $armorHealth%",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (armorHealth < 60) CyberCrimson else if (armorHealth < 90) WarningOrange else SuccessGreen,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = if (armorHealth < 80) "Dented: Permissions audit recommended" else "Pristine: Armor healthy",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-
-                    Button(
-                        onClick = { viewModel.repairArmor() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        border = BorderStroke(1.dp, Color(0x30F97316)),
-                        modifier = Modifier.testTag("btn_repair_armor")
-                    ) {
-                        Text("REPAIR ARMOR", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    val color = if (armorHealth < 60) Color(0xFFFF6B70) else if (armorHealth < 80) WarningOrange else Gold
+                    Text(
+                        text = buildAnnotatedString {
+                            append("Armor Integrity: ")
+                            withStyle(SpanStyle(color = color)) { append("$armorHealth%") }
+                        },
+                        color = Snow,
+                        fontFamily = Inconsolata,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = Look.Gold.label
+                    )
+                    Gap(8.dp)
+                    ArmorBar(armorHealth / 100f, color)
+                    Gap(8.dp)
+                    Note(if (isDented) "Dented: Permissions audit recommended" else "Pristine: Armor healthy")
                 }
+                ForgedButton("REPAIR ARMOR", CarbonRedForge, { viewModel.repairArmor() }, Modifier.atMostHalf().testTag("btn_repair_armor"))
             }
         }
 
         DojoQuizCard(viewModel)
 
         // Cypher's Tactical Enhancements
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "CYPHER'S TACTICAL UTILITIES",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
+        ForgedCard {
+            Heading("CYPHER'S TACTICAL UTILITIES")
+            Gap(16.dp)
+
+            // Tactical silence (Focus Mode)
+            Utility("Tactical Silence (Focus Mode)", "Throttles alerts and background pings for pristine coding workflow.") {
+                GoldSwitch(isFocus, { viewModel.toggleTacticalSilence() }, Modifier.testTag("switch_focus"))
+            }
+
+            // Decoy Vault Spoof File Gen
+            Utility("Decoy Vault Generator", "Generates a directory of 2,500 fake encrypted documents to stall theft.") {
+                ForgedButton(
+                    if (isDecoyActive) "GENERATING..." else "GEN SPOOF",
+                    CarbonGoldForge,
+                    { viewModel.generateDecoyVaults() },
+                    Modifier.atMostHalf().testTag("btn_decoy_vault"),
+                    enabled = !isDecoyActive
                 )
-                    
-                Spacer(modifier = Modifier.height(12.dp))
+            }
 
-                // Tactical silence (Focus Mode)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Tactical Silence (Focus Mode)",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = OffWhite
-                        )
-                        Text(
-                            "Throttles alerts and background pings for pristine coding workflow.",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-                    Switch(
-                        checked = isFocus,
-                        onCheckedChange = { viewModel.toggleTacticalSilence() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = CyberCyan),
-                        modifier = Modifier.testTag("switch_focus")
-                    )
-                }
-
-                Divider(color = Color(0x1AFFFFFF), modifier = Modifier.padding(vertical = 6.dp))
-
-                // Decoy Vault Spoof File Gen
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Decoy Vault Generator",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = OffWhite
-                        )
-                        Text(
-                            "Generates a directory of 2,500 fake encrypted documents to stall theft.",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-                    Button(
-                        onClick = { viewModel.generateDecoyVaults() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        enabled = !isDecoyActive,
-                        modifier = Modifier.testTag("btn_decoy_vault")
-                    ) {
-                        Text(
-                            if (isDecoyActive) "GENERATING..." else "GEN SPOOF",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-
-                Divider(color = Color(0x1AFFFFFF), modifier = Modifier.padding(vertical = 6.dp))
-
-                // Shadow Sync Clipboard
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Shadow Sync Clipboard",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = OffWhite
-                        )
-                        Text(
-                            "Swallows Pixel clipboard inputs and spits them onto target laptop.",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString("gradle :app:testDebugUnitTest"))
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        modifier = Modifier.testTag("btn_shadow_clip")
-                    ) {
-                        Text("MOCK SWALLOW", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                    }
-                }
+            // Shadow Sync Clipboard
+            Utility("Shadow Sync Clipboard", "Swallows Pixel clipboard inputs and spits them onto target laptop.") {
+                ForgedButton(
+                    "MOCK SWALLOW",
+                    CarbonGoldForge,
+                    { clipboardManager.setText(AnnotatedString("gradle :app:testDebugUnitTest")) },
+                    Modifier.atMostHalf().testTag("btn_shadow_clip")
+                )
             }
         }
 
         // Ronin Offline Mode
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGrey),
-            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "BLOCK 11: THE RONIN PROTOCOL",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = CyberCyan,
-                    fontSize = 13.sp
-                )
-                Text(
-                    "Stops chat, document scans and call summaries from going to Gemini. The ninja can't answer while this is on.",
-                    color = MutedSlate,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+        ForgedCard(art = { Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.12f, x = 60.dp, y = (-20).dp) }) {
+            Heading("BLOCK 11: THE RONIN PROTOCOL")
+            Gap(8.dp)
+            Body("Stops chat, document scans and call summaries from going to Gemini. The ninja can't answer while this is on.")
+            Gap(18.dp)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = if (offlineSlm) "OFFLINE: Gemini Blocked" else "ONLINE: Gemini Cloud",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (offlineSlm) WarningOrange else SuccessGreen,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = if (offlineSlm) "Nothing is sent to Gemini" else "Connected to high-stakes brain",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MutedSlate
-                        )
-                    }
-
-                    Switch(
-                        checked = offlineSlm,
-                        onCheckedChange = { viewModel.toggleOfflineSlm() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = WarningOrange),
-                        modifier = Modifier.testTag("switch_offline_slm")
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Label(if (offlineSlm) "OFFLINE: Gemini Blocked" else "ONLINE: Gemini Cloud", color = if (offlineSlm) WarningOrange else SuccessGreen)
+                    Gap(3.dp)
+                    Note(if (offlineSlm) "Nothing is sent to Gemini" else "Connected to high-stakes brain")
                 }
+                GoldSwitch(offlineSlm, { viewModel.toggleOfflineSlm() }, Modifier.testTag("switch_offline_slm"))
             }
         }
+    }
+}
+
+/** One tool in the list: what it does on the left, its button or switch on the right. */
+@Composable
+private fun Utility(name: String, about: String, control: @Composable () -> Unit) {
+    CardDivider()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Label(name)
+            Gap(8.dp)
+            Body(about)
+        }
+        control()
     }
 }
 
@@ -2635,66 +1838,37 @@ fun DojoQuizCard(viewModel: CompanionViewModel) {
     val card by viewModel.activeQuizCard.collectAsState()
     val feedback by viewModel.quizFeedback.collectAsState()
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = SlateGrey),
-        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                "DOJO QUIZ",
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = CyberCyan,
-                fontSize = 13.sp
-            )
-            Text(
-                "Right answers earn 150 stars. Wrong ones dent your armor.",
-                color = MutedSlate,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+    ForgedCard(art = { Art(R.drawable.pattern_leaf, AbsoluteAlignment.BottomRight, 210.dp, alpha = 0.24f, x = 45.dp, y = 35.dp) }) {
+        Heading("DOJO QUIZ")
+        Gap(12.dp)
+        Body("Right answers earn 150 stars. Wrong ones dent your armor.")
+        Gap(22.dp)
 
-            card?.let { question ->
-                Text(question.question, color = OffWhite, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                Spacer(modifier = Modifier.height(8.dp))
-                question.options.forEachIndexed { index, option ->
-                    Button(
-                        onClick = { viewModel.answerQuiz(index) },
-                        enabled = feedback == null,
-                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(option, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            feedback?.let {
-                Text(
-                    it,
-                    color = if (it.startsWith("CORRECT")) SuccessGreen else WarningOrange,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
+        card?.let { question ->
+            Label(question.question)
+            Gap(14.dp)
+            question.options.forEachIndexed { index, option ->
+                ForgedButton(
+                    option,
+                    AnswerForge,
+                    { viewModel.answerQuiz(index) },
+                    Modifier.fillMaxWidth(),
+                    enabled = feedback == null,
+                    centered = false,
+                    wraps = true
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Gap(10.dp)
             }
+            Gap(6.dp)
+        }
 
-            if (card == null || feedback != null) {
-                Button(
-                    onClick = { viewModel.startNewQuiz() },
-                    colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
-                    border = BorderStroke(1.dp, Color(0x30F97316))
-                ) {
-                    Text(
-                        if (card == null) "START QUIZ" else "NEXT QUESTION",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp
-                    )
-                }
-            }
+        feedback?.let {
+            Body(it, color = if (it.startsWith("CORRECT")) SuccessGreen else WarningOrange)
+            Gap(16.dp)
+        }
+
+        if (card == null || feedback != null) {
+            QuizButton(if (card == null) "START QUIZ" else "NEXT QUESTION", { viewModel.startNewQuiz() })
         }
     }
 }
@@ -2727,98 +1901,75 @@ fun DocumentKickingVisualizer(docName: String, isScanning: Boolean, isSensitive:
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(110.dp)
-            .background(CarbonBlack, RoundedCornerShape(8.dp))
-            .border(
-                1.dp, 
-                if (isSensitive) CyberCrimson.copy(alpha = 0.4f) else CyberCyan.copy(alpha = 0.4f), 
-                RoundedCornerShape(8.dp)
-            )
-            .padding(12.dp),
-        contentAlignment = Alignment.Center
+    SunkenBox(
+        modifier = Modifier.heightIn(min = 110.dp),
+        edge = (if (isSensitive) LampRed else SuccessGreen).copy(alpha = 0.5f)
     ) {
         if (isScanning) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Flying Paper Icon
-                Icon(
-                    imageVector = Icons.Default.Description,
-                    contentDescription = "Document flying",
-                    tint = OffWhite,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .graphicsLayer {
-                            rotationZ = rotation
-                            translationX = -kickOffset.value * 0.2f
-                        }
-                )
-                
-                Spacer(modifier = Modifier.width(16.dp))
-                
-                // Ninja Foot / Kick strike symbol
-                Text(
-                    text = "👣⚡",
-                    fontSize = 28.sp,
-                    modifier = Modifier.graphicsLayer {
-                        translationX = kickOffset.value * 0.5f
-                        scaleX = if (kickOffset.value > 100f) 1.5f else 1.0f
-                    }
-                )
-                
-                Spacer(modifier = Modifier.width(16.dp))
-                
-                Column {
-                    Text(
-                        text = if (isSensitive) "COMPILING CLINICAL METRICS..." else "CHUCK NORRIS ADMIN BYPASS...",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSensitive) CyberCrimson else CyberCyan
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Flying Paper Icon
+                    Icon(
+                        imageVector = Icons.Default.Description,
+                        contentDescription = "Document flying",
+                        tint = Snow,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .graphicsLayer {
+                                rotationZ = rotation
+                                translationX = -kickOffset.value * 0.2f
+                            }
                     )
+
+                    // Ninja Foot / Kick strike symbol
                     Text(
-                        text = if (isSensitive) "Processing HIPAA Protocol safely..." else "KICKING FINE PRINT TO OBLIVION!",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        color = MutedSlate
+                        text = "👣⚡",
+                        fontSize = 28.sp,
+                        modifier = Modifier.graphicsLayer {
+                            translationX = kickOffset.value * 0.5f
+                            scaleX = if (kickOffset.value > 100f) 1.5f else 1.0f
+                        }
                     )
                 }
+                Gap(8.dp)
+                Label(
+                    if (isSensitive) "COMPILING CLINICAL METRICS..." else "CHUCK NORRIS ADMIN BYPASS...",
+                    color = if (isSensitive) Coral else SuccessGreen
+                )
+                Note(if (isSensitive) "Processing HIPAA Protocol safely..." else "KICKING FINE PRINT TO OBLIVION!")
             }
         } else {
             // Static representation of a successfully kicked document
             Column(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 86.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Kicked",
                         tint = SuccessGreen,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isSensitive) "SECURE AUDIT EXTRACTED" else "DOCUMENT BYPASS KICKED SUCCESS!",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                    Label(
+                        if (isSensitive) "SECURE AUDIT EXTRACTED" else "DOCUMENT BYPASS KICKED SUCCESS!",
+                        Modifier.shrinkToFit(),
                         color = SuccessGreen
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (isSensitive) "Professional HIPAA summary generated. Tap SIGN DOC." else "Fine print shattered. 3-Bullet bypass active. Direct to signature line ⬇️",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    color = MutedSlate,
+                Gap(5.dp)
+                Note(
+                    if (isSensitive) "Professional HIPAA summary generated. Tap SIGN DOC." else "Fine print shattered. 3-Bullet bypass active. Direct to signature line ⬇️",
                     textAlign = TextAlign.Center
                 )
             }

@@ -1,0 +1,19 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.example.R
+
+// Free fonts (SIL Open Font License). Their licences ship with the app, in assets/licenses.
+val Rajdhani = FontFamily(Font(R.font.rajdhani_bold, FontWeight.Bold))
+val RobotoCondensed =
+    FontFamily(
+        Font(R.font.roboto_condensed_regular, FontWeight.Normal),
+        Font(R.font.roboto_condensed_bold, FontWeight.Bold),
+    )
+val Inconsolata =
+    FontFamily(
+        Font(R.font.inconsolata_medium, FontWeight.Medium),
+        Font(R.font.inconsolata_bold, FontWeight.Bold),
+    )

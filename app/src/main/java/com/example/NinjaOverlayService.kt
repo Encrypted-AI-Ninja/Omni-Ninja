@@ -85,7 +85,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         val layoutInflater = getSystemService(LAYOUT_INFLATER_SERVICE) as LayoutInflater
         // Using a basic ImageView for the character since we don't have the 3D GLB assets in this context yet
         overlayView = ImageView(this).apply {
-            setImageResource(R.drawable.ninja_avatar)
+            setImageResource(R.drawable.ninja_floating)
             layoutParams = WindowManager.LayoutParams(
                 200, 200,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) 
