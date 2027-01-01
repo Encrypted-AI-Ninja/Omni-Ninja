@@ -61,11 +61,19 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
         return if (isWhite) accent.copy(alpha = 0.6f) else ink.copy(alpha = 0.4f)
     }
 
-    val keyFont = if (isNinja) Orbitron else Inconsolata
-    val wordFont = if (isNinja) RobotoCondensed else Inconsolata
+    private val ownFont = settings.font.family
+    val keyFont = ownFont ?: if (isNinja) Orbitron else Inconsolata
+    val wordFont = ownFont ?: if (isNinja) RobotoCondensed else Inconsolata
+
+    /** For whole sentences. */
+    val readingFont = ownFont ?: Inconsolata
+
+    /** The user's own sizes. */
+    val keyScale = settings.keyTextSize / 100f
+    val panelScale = settings.panelTextSize / 100f
 
     /** The size of the signs on keys this large. The letters of Ninja Glass are wide. */
-    fun signSize(width: Dp, height: Dp) = if (isNinja) min(height * 0.42f, width * 0.54f) else height * 0.44f
+    fun signSize(width: Dp, height: Dp) = if (keyFont == Orbitron) min(height * 0.42f, width * 0.54f) else height * 0.44f
 
     /** How far a word on a key stays away from its sides, where Ninja Glass has its red light. */
     val edge = if (isNinja) 8.dp else 4.dp

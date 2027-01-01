@@ -38,7 +38,15 @@ class KeyboardSettingsTest {
       doubleSpacePeriod = true,
       suggestions = false,
       swipePurge = false,
-      vibration = false,
+      bottomOffsetDp = 70,
+      font = KeyFont.Rajdhani,
+      keyTextSize = 130,
+      panelTextSize = 160,
+      haptics = Haptics.HeavyForgeThud,
+      keySounds = false,
+      steelSounds = false,
+      cueSounds = false,
+      volume = 90,
       keepsClips = false,
     )
 
@@ -79,6 +87,9 @@ class KeyboardSettingsTest {
       putStringSet("tallIn", setOf("Brave", "Netscape"))
       putInt("height", 20_000)
       putInt("solidity", -5)
+      putInt("bottomOffsetDp", -40)
+      putInt("keyTextSize", 900)
+      putString("font", "Comic")
     }
 
     val settings = SavedKeyboardSettings(context).now
@@ -88,6 +99,33 @@ class KeyboardSettingsTest {
     assertEquals(setOf(Browser.Brave), settings.tallIn)
     assertEquals(450, settings.height)
     assertEquals(10, settings.solidity)
+    assertEquals(0, settings.bottomOffsetDp)
+    assertEquals(150, settings.keyTextSize)
+    assertEquals(KeyFont.OfTheme, settings.font)
+  }
+
+  @Test
+  fun `the last row never sinks under Android's bar, and the keyboard never fills the screen`() {
+    for (offset in listOf(-500, -1, 0, 1, 80, 5_000)) for (screen in listOf(320, 480, 891, 1_200)) for (app in listOf("com.brave.browser", "com.example.notes")) {
+      val settings = KeyboardSettings(height = 450, bottomOffsetDp = offset)
+      val lift = settings.liftOn(screen, app)
+
+      assertTrue("$offset on $screen sinks", lift >= 0)
+      assertTrue("$offset on $screen covers the text", settings.heightOn(screen, app) + lift <= screen * 0.75)
+    }
+    assertEquals(80, KeyboardSettings(bottomOffsetDp = 80).liftOn(891, "com.example.notes"))
+  }
+
+  @Test
+  fun `who had switched the vibration off gets no haptics`() {
+    context.getSharedPreferences("keyboard", Context.MODE_PRIVATE).edit { putBoolean("vibration", false) }
+
+    assertEquals(Haptics.SilentStealth, SavedKeyboardSettings(context).now.haptics)
+  }
+
+  @Test
+  fun `in browsers the keyboard may be as tall as it gets`() {
+    assertEquals(450, KeyboardSettings().heightIn("com.brave.browser"))
   }
 
   @Test

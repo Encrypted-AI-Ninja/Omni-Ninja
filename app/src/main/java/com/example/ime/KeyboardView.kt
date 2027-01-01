@@ -109,14 +109,15 @@ fun KeyboardView(keyboard: Keyboard) {
     val field = keyboard.typist?.field ?: return
     val settings = keyboard.settings
     val look = remember(settings, keyboard.isStealth) { KeyLook(settings, keyboard.isStealth) }
-    // Most of a phone that is held sideways would be keyboard otherwise.
-    val most = LocalConfiguration.current.screenHeightDp.dp * 0.55f
-    val height = min(settings.heightIn(field.app).dp, most) - look.top - STRIP
+    val screen = LocalConfiguration.current.screenHeightDp
+    val height = settings.heightOn(screen, field.app).dp - look.top - STRIP
+    val lift = settings.liftOn(screen, field.app).dp
     val bar = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+    val below = bar + with(LocalDensity.current) { lift.roundToPx() }
 
     MakeRoomForNavigationBar(bar)
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
-        Column(Modifier.fillMaxWidth().then(look.frame(bar)).navigationBarsPadding().padding(top = look.top)) {
+        Column(Modifier.fillMaxWidth().then(look.frame(below)).navigationBarsPadding().padding(top = look.top, bottom = lift)) {
             Strip(keyboard, look)
             val room = Modifier.fillMaxWidth().height(height).padding(start = look.side, end = look.side, bottom = look.bottom)
             when {
@@ -433,7 +434,7 @@ internal fun KeyText(text: String, size: Dp, color: Color, look: KeyLook, modifi
         color = color,
         fontFamily = font,
         fontWeight = FontWeight.Bold,
-        fontSize = with(LocalDensity.current) { size.toSp() },
+        fontSize = with(LocalDensity.current) { (size * look.keyScale).toSp() },
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,

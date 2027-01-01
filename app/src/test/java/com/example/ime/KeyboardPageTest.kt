@@ -172,6 +172,22 @@ class KeyboardPageTest {
     assertEquals(400 to 55, settings.now.run { height to solidity })
   }
 
+  @Test
+  fun `the keyboard can be raised, and the letters can be changed`() {
+    open()
+
+    rule.onNodeWithTag("slider_raised").performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
+    rule.onNodeWithTag("font_EasyToRead").performClick()
+    rule.onNodeWithTag("slider_key_text").performSemanticsAction(SemanticsActions.SetProgress) { it(120f) }
+    rule.onNodeWithTag("slider_panel_text").performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+    rule.onNodeWithTag("haptics_HeavyForgeThud").performClick()
+
+    find("Raised: 80").assertExists()
+    rule.onNodeWithTag("font_EasyToRead").assertIsSelected()
+    val wanted = KeyboardSettings(bottomOffsetDp = 80, font = KeyFont.EasyToRead, keyTextSize = 120, panelTextSize = 150, haptics = Haptics.HeavyForgeThud)
+    assertEquals(wanted, settings.now)
+  }
+
   // --- Switches ---
 
   @Test
@@ -186,7 +202,9 @@ class KeyboardPageTest {
         "Better spellings" to KeyboardSettings::suggestions,
         "Two spaces make a period" to KeyboardSettings::doubleSpacePeriod,
         "Swipe left to erase" to KeyboardSettings::swipePurge,
-        "Vibration" to KeyboardSettings::vibration,
+        "Key ticks" to KeyboardSettings::keySounds,
+        "Forged steel" to KeyboardSettings::steelSounds,
+        "Stars and explosions" to KeyboardSettings::cueSounds,
         "Clipboard history" to KeyboardSettings::keepsClips,
       )
     open()
@@ -391,7 +409,7 @@ class KeyboardPageTest {
 
   @Test
   fun `a reset brings back the looks and the switches, and nothing else is lost`() {
-    settings.change { KeyboardSettings(KeyboardTheme.CyberNeon, LetterColor.Pink, 50, 400, emptySet(), autoCorrect = true, vibration = false) }
+    settings.change { KeyboardSettings(KeyboardTheme.CyberNeon, LetterColor.Pink, 50, 400, tallIn = emptySet(), autoCorrect = true, haptics = Haptics.SilentStealth, bottomOffsetDp = 40, font = KeyFont.EasyToRead) }
     val mine = listOf(Macro("a", "one"), Macro("b", "two"), Macro("c", "three"))
     runBlocking {
       Macros(app).save(mine)

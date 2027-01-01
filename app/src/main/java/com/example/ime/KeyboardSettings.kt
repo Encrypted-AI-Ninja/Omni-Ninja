@@ -5,10 +5,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.content.edit
 import com.example.data.changes
+import com.example.ui.theme.Atkinson
 import com.example.ui.theme.Gold
+import com.example.ui.theme.Inconsolata as InconsolataFont
 import com.example.ui.theme.Night
+import com.example.ui.theme.Rajdhani as RajdhaniFont
+import com.example.ui.theme.RobotoCondensed as RobotoCondensedFont
 import com.example.ui.theme.Snow
 import com.example.ui.theme.SteelTop
 import kotlinx.coroutines.flow.Flow
@@ -23,16 +28,37 @@ data class KeyboardSettings(
     val solidity: Int = 100,
     /** In dp, without the bar at the bottom of the phone. */
     val height: Int = 320,
+    /** How far the keys are raised above the bar at the bottom of the phone, in dp. Never below zero: the last row would sink. */
+    val bottomOffsetDp: Int = 0,
+    val font: KeyFont = KeyFont.OfTheme,
+    /** In percent. */
+    val keyTextSize: Int = 100,
+    /** In percent, on top of the phone's own text size. */
+    val panelTextSize: Int = 100,
     val tallIn: Set<Browser> = setOf(Browser.Brave, Browser.Firefox),
     val autoCapitals: Boolean = true,
     val autoCorrect: Boolean = false,
     val doubleSpacePeriod: Boolean = false,
     val suggestions: Boolean = true,
     val swipePurge: Boolean = true,
-    val vibration: Boolean = true,
+    val haptics: Haptics = Haptics.CrispMechanical,
+    val keySounds: Boolean = true,
+    val steelSounds: Boolean = true,
+    val cueSounds: Boolean = true,
+    /** In percent. */
+    val volume: Int = 50,
     val keepsClips: Boolean = true,
 ) {
     fun heightIn(app: String) = if (tallIn.any { it.app == app }) maxOf(height, TALL) else height
+
+    /** What fits on a screen this high. Most of a phone that is held sideways would be keyboard otherwise. */
+    fun heightOn(screen: Int, app: String) = minOf(heightIn(app), screen * MOST / 100)
+
+    /** How far the keys may be raised on a screen this high: never below Android's bar, and never so high that the text field is gone. */
+    fun liftOn(screen: Int, app: String): Int {
+        val room = screen * MOST_WITH_LIFT / 100 - heightOn(screen, app)
+        return bottomOffsetDp.coerceIn(0, room.coerceAtLeast(0))
+    }
 
     /** The chosen color for the letters, or the theme's own where the chosen one could not be read. */
     val letters get() = letterColor.color?.takeIf { it.isReadableOn(theme.key.compositeOver(theme.bottom)) } ?: theme.letters
@@ -48,7 +74,15 @@ data class KeyboardSettings(
     companion object {
         val HEIGHTS = 280..450
         val SOLIDITIES = 10..100
-        private const val TALL = 410
+        val OFFSETS = 0..160
+        val KEY_TEXT_SIZES = 70..150
+        val PANEL_TEXT_SIZES = 80..180
+        val VOLUMES = 10..100
+        private const val TALL = 450
+
+        /** In percent of the screen. */
+        private const val MOST = 55
+        private const val MOST_WITH_LIFT = 72
     }
 }
 
@@ -81,6 +115,22 @@ enum class LetterColor(val label: String, val color: Color?) {
     Blue("Blue", Color(0xFF00E5FF)),
 }
 
+/** What the letters on the keys and the texts in the panels look like. */
+enum class KeyFont(val label: String, val family: FontFamily?) {
+    OfTheme("The theme's own", null),
+    Inconsolata("Inconsolata", InconsolataFont),
+    Rajdhani("Rajdhani", RajdhaniFont),
+    RobotoCondensed("Roboto Condensed", RobotoCondensedFont),
+    EasyToRead("Easy to read", Atkinson),
+}
+
+/** What a key feels like under the finger. */
+enum class Haptics(val label: String, val about: String) {
+    CrispMechanical("Crisp Mechanical", "A short, sharp click."),
+    HeavyForgeThud("Heavy Forge Thud", "A dull blow, like a hammer on steel."),
+    SilentStealth("Silent Stealth", "Nothing moves."),
+}
+
 /** Browsers in which the keyboard can be taller. */
 enum class Browser(val app: String) {
     Brave("com.brave.browser"),
@@ -104,13 +154,21 @@ class SavedKeyboardSettings(context: Context) {
             putString("letterColor", new.letterColor.name)
             putInt("solidity", new.solidity)
             putInt("height", new.height)
+            putInt("bottomOffsetDp", new.bottomOffsetDp)
+            putString("font", new.font.name)
+            putInt("keyTextSize", new.keyTextSize)
+            putInt("panelTextSize", new.panelTextSize)
             putStringSet("tallIn", new.tallIn.map { it.name }.toSet())
             putBoolean("autoCapitals", new.autoCapitals)
             putBoolean("autoCorrect", new.autoCorrect)
             putBoolean("doubleSpacePeriod", new.doubleSpacePeriod)
             putBoolean("suggestions", new.suggestions)
             putBoolean("swipePurge", new.swipePurge)
-            putBoolean("vibration", new.vibration)
+            putString("haptics", new.haptics.name)
+            putBoolean("keySounds", new.keySounds)
+            putBoolean("steelSounds", new.steelSounds)
+            putBoolean("cueSounds", new.cueSounds)
+            putInt("volume", new.volume)
             putBoolean("keepsClips", new.keepsClips)
         }
     }
@@ -122,16 +180,29 @@ class SavedKeyboardSettings(context: Context) {
             letterColor = named<LetterColor>(saved.getString("letterColor", null)) ?: normal.letterColor,
             solidity = saved.getInt("solidity", normal.solidity).coerceIn(KeyboardSettings.SOLIDITIES),
             height = saved.getInt("height", normal.height).coerceIn(KeyboardSettings.HEIGHTS),
+            bottomOffsetDp = saved.getInt("bottomOffsetDp", normal.bottomOffsetDp).coerceIn(KeyboardSettings.OFFSETS),
+            font = named<KeyFont>(saved.getString("font", null)) ?: normal.font,
+            keyTextSize = saved.getInt("keyTextSize", normal.keyTextSize).coerceIn(KeyboardSettings.KEY_TEXT_SIZES),
+            panelTextSize = saved.getInt("panelTextSize", normal.panelTextSize).coerceIn(KeyboardSettings.PANEL_TEXT_SIZES),
             tallIn = saved.getStringSet("tallIn", null)?.mapNotNull { named<Browser>(it) }?.toSet() ?: normal.tallIn,
             autoCapitals = saved.getBoolean("autoCapitals", normal.autoCapitals),
             autoCorrect = saved.getBoolean("autoCorrect", normal.autoCorrect),
             doubleSpacePeriod = saved.getBoolean("doubleSpacePeriod", normal.doubleSpacePeriod),
             suggestions = saved.getBoolean("suggestions", normal.suggestions),
             swipePurge = saved.getBoolean("swipePurge", normal.swipePurge),
-            vibration = saved.getBoolean("vibration", normal.vibration),
+            haptics = named<Haptics>(saved.getString("haptics", null)) ?: if (saved.getBoolean(OLD_VIBRATION, true)) normal.haptics else Haptics.SilentStealth,
+            keySounds = saved.getBoolean("keySounds", normal.keySounds),
+            steelSounds = saved.getBoolean("steelSounds", normal.steelSounds),
+            cueSounds = saved.getBoolean("cueSounds", normal.cueSounds),
+            volume = saved.getInt("volume", normal.volume).coerceIn(KeyboardSettings.VOLUMES),
             keepsClips = saved.getBoolean("keepsClips", normal.keepsClips),
         )
     }
 
     private inline fun <reified T : Enum<T>> named(name: String?): T? = enumValues<T>().find { it.name == name }
+
+    private companion object {
+        /** The switch that there was before the haptic profiles. */
+        const val OLD_VIBRATION = "vibration"
+    }
 }

@@ -268,15 +268,44 @@ class KeyboardTest {
   }
 
   @Test
-  fun `the keys tick under the finger unless that is switched off`() {
+  fun `every kind of key feels different`() {
+    phone.open(PLAIN or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+
+    phone.hold("a", millis = 50)
+    phone.hold("Backspace", millis = 50)
+    phone.hold("Space", millis = 50)
+    phone.hold("Enter", millis = 50)
+
+    assertEquals(listOf(Touch.Letter, Touch.Erase, Touch.Space, Touch.Enter), phone.phone.felt)
+  }
+
+  // --- Place and letters ---
+
+  @Test
+  fun `a raised keyboard keeps its keys and stands higher`() {
     phone.open(PLAIN)
-    phone.tap("a")
-    assertEquals(1, phone.phone.vibrations)
+    val bottom = phone.find("Space").getUnclippedBoundsInRoot().bottom
+    val size = phone.find("Space").getUnclippedBoundsInRoot().run { bottom - top }
+    val whole = height()
 
-    phone.settings.change { it.copy(vibration = false) }
-    phone.tap("b")
+    phone.settings.change { it.copy(bottomOffsetDp = 60) }
+    phone.settle()
 
-    assertEquals(1, phone.phone.vibrations)
+    assertEquals(whole + 60, height(), 1f)
+    assertEquals(size.value, phone.find("Space").getUnclippedBoundsInRoot().run { this.bottom - top }.value, 1f)
+    assertEquals(bottom.value, phone.find("Space").getUnclippedBoundsInRoot().bottom.value, 1f)
+  }
+
+  @Test
+  fun `the keys keep working with every font and every size`() {
+    phone.open(PLAIN)
+
+    for (font in KeyFont.entries) {
+      phone.settings.change { it.copy(font = font, keyTextSize = 150, panelTextSize = 180) }
+      phone.tap("a")
+    }
+
+    assertEquals("a".repeat(KeyFont.entries.size), phone.text)
   }
 
   @Test
@@ -298,7 +327,7 @@ class KeyboardTest {
     assertEquals(300f, height(), 1f)
 
     phone.open(PLAIN, app = Browser.Brave.app)
-    assertEquals(410f, height(), 1f)
+    assertEquals(450f, height(), 1f)
   }
 
   @Test

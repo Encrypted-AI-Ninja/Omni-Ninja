@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- For voice typing on the keyboard. The app asks for it on the first tap on the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- For the haptic profiles of the keys. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- To say that a debug drop is ready. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--

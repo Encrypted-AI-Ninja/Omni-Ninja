@@ -13,6 +13,13 @@ val RobotoCondensed =
         Font(R.font.roboto_condensed_regular, FontWeight.Normal),
         Font(R.font.roboto_condensed_bold, FontWeight.Bold),
     )
+
+/** Made for people who have trouble reading: no two letters look alike. */
+val Atkinson =
+    FontFamily(
+        Font(R.font.atkinson_regular, FontWeight.Medium),
+        Font(R.font.atkinson_bold, FontWeight.Bold),
+    )
 val Inconsolata =
     FontFamily(
         Font(R.font.inconsolata_medium, FontWeight.Medium),

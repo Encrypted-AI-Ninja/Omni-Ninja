@@ -179,12 +179,12 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = Snow) {
 
 /** Small quiet text. */
 @Composable
-fun Note(text: String, modifier: Modifier = Modifier, color: Color = Mist, textAlign: TextAlign? = null) {
+fun Note(text: String, modifier: Modifier = Modifier, color: Color = Mist, textAlign: TextAlign? = null, font: FontFamily? = null) {
     Text(
         text,
         modifier,
         color = color,
-        fontFamily = Inconsolata,
+        fontFamily = font ?: Inconsolata,
         fontWeight = FontWeight.Medium,
         fontSize = LocalLook.current.note,
         textAlign = textAlign,

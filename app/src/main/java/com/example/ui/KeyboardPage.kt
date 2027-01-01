@@ -161,6 +161,8 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         }
                         TurnOnCard(setup, state)
                         LookCard(settings, saved::change)
+                        LettersCard(settings, saved::change)
+                        FeelCard(settings, saved::change)
                         TypingCard(settings, saved::change)
                         MacrosCard()
                         LoginsCard()
@@ -317,6 +319,16 @@ private fun LookCard(settings: KeyboardSettings, change: ((KeyboardSettings) -> 
             Modifier.semantics { contentDescription = "Height" }.testTag("slider_height"),
         )
         Gap(10.dp)
+        Label(if (settings.bottomOffsetDp == 0) "Raised: not at all" else "Raised: ${settings.bottomOffsetDp}")
+        GoldSlider(
+            settings.bottomOffsetDp,
+            KeyboardSettings.OFFSETS,
+            step = 10,
+            { offset -> change { it.copy(bottomOffsetDp = offset) } },
+            Modifier.semantics { contentDescription = "Raised" }.testTag("slider_raised"),
+        )
+        Note("Lifts the keys to where your thumbs are. The last row always stays above Android's own bar.")
+        Gap(10.dp)
         Label("Background: ${settings.solidity}% solid")
         GoldSlider(
             settings.solidity,
@@ -439,9 +451,6 @@ private fun TypingCard(settings: KeyboardSettings, change: ((KeyboardSettings) -
         Setting("Swipe left to erase", "One quick swipe over the keys erases the last five words. Undo brings them back.", settings.swipePurge) {
             change { it.copy(swipePurge = !it.swipePurge) }
         }
-        Setting("Vibration", "A little tick under your finger with every key.", settings.vibration) {
-            change { it.copy(vibration = !it.vibration) }
-        }
         Setting("Clipboard history", "Keeps the last 20 texts you copied, encrypted on this phone. Switching it off erases them.", settings.keepsClips) {
             if (settings.keepsClips) scope.launch { withContext(NonCancellable) { Clips(context).clear() } }
             change { it.copy(keepsClips = !it.keepsClips) }
@@ -451,7 +460,7 @@ private fun TypingCard(settings: KeyboardSettings, change: ((KeyboardSettings) -
 
 /** One line in the list of switches. */
 @Composable
-private fun Setting(name: String, about: String, isOn: Boolean, onToggle: () -> Unit) {
+internal fun Setting(name: String, about: String, isOn: Boolean, onToggle: () -> Unit) {
     CardDivider()
     SwitchRow(name, about, isOn, onToggle, Modifier.padding(vertical = 14.dp))
 }

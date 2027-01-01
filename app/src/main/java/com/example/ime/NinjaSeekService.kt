@@ -4,7 +4,6 @@ import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Bundle
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
@@ -31,6 +30,7 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
     override val savedStateRegistry get() = savedState.savedStateRegistry
 
     private lateinit var keyboard: Keyboard
+    private val feel by lazy { KeyFeel(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -83,6 +83,7 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         super.onStartInputView(info, restarting)
         lifecycle.currentState = Lifecycle.State.RESUMED
         currentInputConnection?.let { keyboard.open(it, info, isSameField = restarting) }
+        feel.getReady(keyboard.settings)
     }
 
     override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
@@ -104,14 +105,13 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
     override fun onDestroy() {
         super.onDestroy()
         KeyboardRim.isAt(null)
+        feel.close()
         lifecycle.currentState = Lifecycle.State.DESTROYED
     }
 
     // --- What the keyboard asks the phone for ---
 
-    override fun vibrate() {
-        window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-    }
+    override fun feel(touch: Touch, settings: KeyboardSettings) = feel.feel(touch, settings)
 
     override fun openSettings() = openPage(isForAi = false)
 

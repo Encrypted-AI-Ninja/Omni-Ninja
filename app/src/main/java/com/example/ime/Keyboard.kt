@@ -36,8 +36,8 @@ class Keyboard(
 
     /** What only the keyboard service can do. */
     interface Phone {
-        /** A tick under the finger. */
-        fun vibrate()
+        /** What can be heard and felt when the user touches something. */
+        fun feel(touch: Touch, settings: KeyboardSettings)
 
         fun openSettings()
 
@@ -193,7 +193,15 @@ class Keyboard(
     // --- Keys ---
 
     override fun touched(key: Key) {
-        if (settings.vibration) phone.vibrate()
+        phone.feel(
+            when (key) {
+                Key.Space -> Touch.Space
+                Key.Enter -> Touch.Enter
+                Key.Backspace -> Touch.Erase
+                else -> Touch.Letter
+            },
+            settings,
+        )
     }
 
     override fun press(key: Key) {
@@ -244,7 +252,7 @@ class Keyboard(
         if (!settings.swipePurge) return false
         dictation.stop()
         target?.purge()
-        touched(Key.Backspace)
+        phone.feel(Touch.Star, settings)
         return true
     }
 

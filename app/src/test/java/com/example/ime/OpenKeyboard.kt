@@ -163,11 +163,11 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     /** What happens when another screen covers the text field, and when it is gone. */
     var onLeave: () -> Unit = {}
     var onReturn: () -> Unit = {}
-    var vibrations = 0
+    val felt = mutableListOf<Touch>()
     val opened = mutableListOf<String>()
 
-    override fun vibrate() {
-      vibrations++
+    override fun feel(touch: Touch, settings: KeyboardSettings) {
+      felt += touch
     }
 
     override fun openSettings() {

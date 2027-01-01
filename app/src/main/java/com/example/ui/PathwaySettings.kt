@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.Brain
@@ -187,7 +188,7 @@ internal fun BrainChips(brains: List<Brain>, chosen: Brain?, onChoose: (Brain?) 
 
 /** One of a few things to choose from. */
 @Composable
-internal fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier) {
+internal fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier, font: FontFamily? = null) {
     val shape = RoundedCornerShape(7.dp)
     Box(
         modifier
@@ -199,6 +200,6 @@ internal fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modif
             .padding(horizontal = 6.dp, vertical = 8.dp),
         Alignment.Center,
     ) {
-        Note(text, Modifier.shrinkToFit(), color = if (isChosen) Gold else Mist, textAlign = TextAlign.Center)
+        Note(text, Modifier.shrinkToFit(), color = if (isChosen) Gold else Mist, textAlign = TextAlign.Center, font = font)
     }
 }
