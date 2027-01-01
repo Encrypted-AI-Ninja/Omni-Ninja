@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -34,14 +36,14 @@ class DojoQuizTest {
   @Test
   fun `a right answer earns 150 stars, locks the question and offers the next one`() {
     val card = openQuiz()
-    composeTestRule.waitUntil("the saved profile to load") { stars() != null }
+    waitUntil("the saved profile to load") { stars() != null }
     val starsBefore = stars()!!
 
     tap(card.options[card.correctAnswerIndex])
 
     composeTestRule.onNodeWithText("CORRECT! +150 Stars.", substring = true).assertExists()
     card.options.forEach { composeTestRule.onNodeWithText(it).assertIsNotEnabled() }
-    composeTestRule.waitUntil("the stars to arrive") { stars() == starsBefore + 150 }
+    waitUntil("the stars to arrive") { stars() == starsBefore + 150 }
 
     tap("NEXT QUESTION")
 
@@ -99,6 +101,13 @@ class DojoQuizTest {
   private fun tap(label: String) {
     composeTestRule.onNodeWithText(label).performScrollTo().performClick()
   }
+
+  /** Saving goes back and forth between the database and the main thread, which only runs when it is told to. */
+  private fun waitUntil(what: String, isDone: () -> Boolean) =
+    composeTestRule.waitUntil(what, 5_000) {
+      shadowOf(Looper.getMainLooper()).idle()
+      isDone()
+    }
 
   private fun stars() = runBlocking {
     CompanionDatabase.getDatabase(application).companionDao().getProfileSync()?.totalStars
