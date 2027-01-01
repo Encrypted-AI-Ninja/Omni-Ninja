@@ -26,7 +26,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h7000dp-xhdpi")
+@Config(sdk = [36], qualifiers = "w411dp-h9000dp-xhdpi")
 class SurvivalCardTest {
 
   @get:Rule(order = 0) val keyStore = PhoneKeyStore()

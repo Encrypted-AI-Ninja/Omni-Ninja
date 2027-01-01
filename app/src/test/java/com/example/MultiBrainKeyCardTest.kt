@@ -126,7 +126,7 @@ class MultiBrainKeyCardTest {
 
     tap("gemini_key_save")
 
-    waitFor("Offline mode is on")
+    waitFor("Offline mode is on, so nothing was sent.")
     assertEquals("AIza-test-key", runBlocking { BrainKey(application, Brain.Gemini).get() })
     assertEquals(0, google.requests.size)
   }

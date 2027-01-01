@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The screen is extra tall so that every button is on it without scrolling. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h6000dp-xhdpi", sdk = [36])
+@Config(qualifiers = "w411dp-h9000dp-xhdpi", sdk = [36])
 class ReadableButtonsTest {
 
   @get:Rule val composeTestRule = createComposeRule()
@@ -97,10 +97,11 @@ class ReadableButtonsTest {
         (area.left.toInt() until area.right.toInt()).flatMap { x ->
           (area.top.toInt() until area.bottom.toInt()).map { y -> pixels[x, y] }
         }
+      val text = label.config[SemanticsProperties.Text].joinToString()
+      assertTrue("$screen: $text is below the end of the screen", colors.isNotEmpty())
       val shades = colors.map { it.compositeOver(Color.Black).luminance() }
       // WCAG contrast ratio. 3 to 1 is its minimum for controls.
       val contrast = (shades.max() + 0.05) / (shades.min() + 0.05)
-      val text = label.config[SemanticsProperties.Text].joinToString()
       if (contrast < 3) unreadable += "$screen: $text (%.1f to 1)".format(contrast)
       if (colors.any { it.alpha < 1f }) unreadable += "$screen: $text (see-through)"
     }

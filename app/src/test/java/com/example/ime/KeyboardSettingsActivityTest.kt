@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 
 /** The way to the keyboard's page and back. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h6000dp-xhdpi")
+@Config(sdk = [36], qualifiers = "w411dp-h9000dp-xhdpi")
 class KeyboardSettingsActivityTest {
 
   @get:Rule(order = 0) val phoneKeyStore = PhoneKeyStore()
