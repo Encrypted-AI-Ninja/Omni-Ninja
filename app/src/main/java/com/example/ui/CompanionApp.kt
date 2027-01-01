@@ -292,7 +292,7 @@ fun CompanionApp(
                 title = "PERMANENT CLEANSE?",
                 onDismiss = { showWipeConfirmDialog = false }
             ) {
-                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your keys, the memory you imported and everything the keyboard has saved, and execute a high-entropy shred of all temporary local caches. This cannot be undone.")
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your keys, the memory you imported, everything the keyboard has saved and the debug drops on this phone, and execute a high-entropy shred of all temporary local caches. Copies you have shared stay where they are. This cannot be undone.")
                 Gap(18.dp)
                 ForgedButton(
                     "ERASE MEMORY",

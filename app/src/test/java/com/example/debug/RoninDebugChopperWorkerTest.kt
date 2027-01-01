@@ -15,7 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.PhoneKeyStore
 import com.example.RoninApp
 import com.example.data.Pathways
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -150,6 +152,24 @@ class RoninDebugChopperWorkerTest {
     work { DebugDrop(context) { error("broken") } }
 
     assertEquals(0, notifications().size)
+  }
+
+  @Test
+  fun `a wipe leaves no drop, no notification and no crash to come back to`() = runBlocking {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    work()
+    CrashKeeper.keep(context, Thread.currentThread(), IllegalStateException("private"), next = null)
+    end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
+    start()
+    assertEquals(listOf(1, 1), listOf(jobs.size, notifications().size))
+
+    RoninDebugChopperWorker.wipe(context)
+    assertEquals(listOf(0, 0), listOf(jobs.size, notifications().size))
+    assertNull(DebugDrop(context).latest())
+    assertNull(CrashKeeper.last(context))
+
+    start()
+    assertEquals("the crash from before the wipe came back", 0, jobs.size)
   }
 
   private fun work(drop: () -> DebugDrop = { DebugDrop(context) { emptyList() } }) {

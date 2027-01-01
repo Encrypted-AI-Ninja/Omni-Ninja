@@ -1096,6 +1096,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _memoryProblem.value = null
             talk.clear()
             Vault(getApplication()).eraseAll()
+            RoninDebugChopperWorker.wipe(getApplication())
+            _debugDrop.value = null
             delay(1500)
             _chatMessages.update { it + ChatMessage("Ninja", "Overwriting key memory registers... shredding cryptographic tokens...") }
             delay(1500)

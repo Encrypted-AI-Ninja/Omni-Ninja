@@ -40,11 +40,12 @@ class PhoneFiles : ContentProvider() {
     return ContentUris.withAppendedId(uri, id)
   }
 
-  override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?): Cursor {
-    val names = where!!.split(" AND ").map { it.removeSuffix("=?") }
-    return MatrixCursor(arrayOf(MediaColumns._ID)).apply {
-      for ((id, entry) in entries) if (names.map { entry.values.getAsString(it) } == values!!.toList()) addRow(arrayOf(id))
-    }
+  override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?): Cursor =
+    MatrixCursor(arrayOf(MediaColumns._ID)).apply { for (id in idsOf(where!!, values!!)) addRow(arrayOf(id)) }
+
+  private fun idsOf(where: String, values: Array<String>): Set<Long> {
+    val names = where.split(" AND ").map { it.removeSuffix("=?") }
+    return entries.filterValues { entry -> names.map { entry.values.getAsString(it) } == values.toList() }.keys.toSet()
   }
 
   override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?): Int {
@@ -58,7 +59,8 @@ class PhoneFiles : ContentProvider() {
     return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
   }
 
-  override fun delete(uri: Uri, where: String?, args: Array<String>?): Int = if (entries.remove(ContentUris.parseId(uri)) != null) 1 else 0
+  override fun delete(uri: Uri, where: String?, args: Array<String>?): Int =
+    (if (where != null) idsOf(where, args!!) else setOf(ContentUris.parseId(uri))).count { entries.remove(it) != null }
 
   override fun getType(uri: Uri): String? = null
 

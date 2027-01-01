@@ -26,9 +26,11 @@ import com.example.R
 import com.example.data.Pathways
 import com.example.data.SETTINGS
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Makes the debug drop by itself after a crash: the next time the app or the keyboard starts, it looks whether the last end was
@@ -120,6 +122,16 @@ class RoninDebugChopperWorker : JobService() {
                 for (handoff in Handoff.entries) notification.addAction(0, handoff.label, open(context, 1 + handoff.ordinal, handoff.share(context, drop)))
             }
             NotificationManagerCompat.from(context).notify(NOTIFICATION, notification.build())
+        }
+
+        /** For Code Red. A crash from before it brings no drop any more either. */
+        suspend fun wipe(context: Context) {
+            context.getSystemService(JobScheduler::class.java).cancel(JOB)
+            context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE).edit { putLong(SEEN, System.currentTimeMillis()) }
+            withContext(Dispatchers.IO) { CrashKeeper.forget(context) }
+            // If a drop is being made right now, this waits for it, so that its notification goes, too.
+            DebugDrop(context).erase()
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION)
         }
 
         private fun open(context: Context, number: Int, screen: Intent): PendingIntent =

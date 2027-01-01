@@ -3,6 +3,8 @@ package com.example.debug
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
+import android.content.ContentValues
+import android.net.Uri
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import com.example.PhoneKeyStore
@@ -103,6 +105,28 @@ class DebugDropTest {
     val drop = debugDrop.chop()
 
     assertEquals(drop.files, DebugDrop(context).latest()!!.files)
+  }
+
+  @Test
+  fun `erasing takes each copy off the phone, and nothing else`() = runBlocking {
+    val drop = debugDrop.chop()
+    phoneFiles.insert(Uri.parse("content://media/external_primary/file"), ContentValues().apply { put("relative_path", "Documents/") })
+
+    debugDrop.erase()
+
+    assertFalse("still in the app", drop.zip.parentFile!!.exists())
+    assertNull(debugDrop.latest())
+    assertEquals(listOf("Documents/"), phoneFiles.entries.values.map { it.values.getAsString("relative_path") })
+  }
+
+  @Test
+  @Config(sdk = [28])
+  fun `erasing takes them out of an older phone's folder, too`() = runBlocking {
+    debugDrop.chop()
+
+    debugDrop.erase()
+
+    assertEquals(emptyList<String>(), context.getExternalFilesDir("Documents")!!.list()!!.toList())
   }
 
   // --- What is in them ---

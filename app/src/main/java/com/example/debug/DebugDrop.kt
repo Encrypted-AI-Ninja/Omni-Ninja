@@ -63,6 +63,16 @@ class DebugDrop(private val context: Context, private val readLog: () -> List<St
         return if (files.size == PIECES && zip.exists()) Drop(files, zip, zip.lastModified(), place) else null
     }
 
+    /** Takes the files off the phone. Copies in the folders of other apps stay, because they are out of this app's hands. */
+    suspend fun erase() {
+        oneAtATime.withLock {
+            withContext(Dispatchers.IO) {
+                own.deleteRecursively()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) eraseDocuments() else ownDocuments()?.deleteRecursively()
+            }
+        }
+    }
+
     /** Without compression, so that every tool can look into it. Such a zip has to know size and checksum beforehand. */
     private fun pack(files: List<File>, zip: File) = ZipOutputStream(zip.outputStream().buffered()).use { out ->
         for (file in files) {
@@ -82,13 +92,26 @@ class DebugDrop(private val context: Context, private val readLog: () -> List<St
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             for (file in files) saveInDocuments(file)
         } else {
-            val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: throw IOException("no storage"), FOLDER)
+            val folder = ownDocuments() ?: throw IOException("no storage")
             for (file in files) file.copyTo(File(folder, file.name), overwrite = true)
         }
         true
     } catch (e: IOException) {
         Log.w(TAG, "The files could not be saved", e)
         false
+    }
+
+    private fun ownDocuments(): File? = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?.let { File(it, FOLDER) }
+
+    /** Android only gives an app its own files here, so a file that somebody else put into the folder stays. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun eraseDocuments() {
+        try {
+            context.contentResolver.delete(DOCUMENTS, "${MediaColumns.RELATIVE_PATH}=?", arrayOf("$place/"))
+        } catch (e: RuntimeException) {
+            // There is more to erase than this. It must not stop here.
+            Log.w(TAG, "The files in Documents could not be erased", e)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
