@@ -30,6 +30,9 @@ class Pathways(context: Context) {
     /** Pathway A: the AIs in the cloud. */
     val cloud = SavedSwitch(context, "pathway_cloud", isOnAtFirst = true)
 
+    /** Pathway B: files and questions go to other apps on this phone, without any key. */
+    val handoff = SavedSwitch(context, "pathway_handoff", isOnAtFirst = true)
+
     /** Pathway C: the AI on the phone itself. */
     val local = SavedSwitch(context, "pathway_local")
 

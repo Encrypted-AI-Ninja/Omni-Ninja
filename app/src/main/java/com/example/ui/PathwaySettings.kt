@@ -57,6 +57,14 @@ fun PathwaySettings() {
         Gap(18.dp)
         CloudPathway(pathways)
         NextPathway()
+        SavedSwitchRow(
+            pathways.handoff,
+            "B: Handoff without a key",
+            "Chat questions go over to the Claude app with a tap. Debug drops go to the Claude app, Proton Drive or Google Drive, and into the " +
+                "drop folders you pick. After a crash, one is made by itself.",
+            "switch_pathway_handoff",
+        )
+        NextPathway()
         LocalPathway(pathways, remember { LocalBrain(context) })
         NextPathway()
         SavedSwitchRow(

@@ -13,6 +13,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- For voice typing on the keyboard. The app asks for it on the first tap on the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- To say that a debug drop is ready. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      Android never gives this to an app by itself. A developer can allow it over USB, and then the debug drop holds the whole log:
+      adb shell pm grant com.aistudio.ronincompanion.xtzrqp android.permission.READ_LOGS
+    -->
+    <uses-permission
+        android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
@@ -30,9 +39,14 @@
             <action android:name="android.service.autofill.AutofillService" />
         </intent>
         <package android:name="proton.android.pass" />
+        <!-- Where the user can hand files and questions over to. -->
+        <package android:name="com.anthropic.claude" />
+        <package android:name="me.proton.android.drive" />
+        <package android:name="com.google.android.apps.docs" />
     </queries>
 
     <application
+        android:name=".RoninApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -98,6 +112,21 @@
                 android:name="android.view.im"
                 android:resource="@xml/ninja_seek" />
         </service>
+
+        <!-- Makes the debug drop after a crash. Only Android itself may start it. -->
+        <service
+            android:name=".debug.RoninDebugChopperWorker"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.debugdrop"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/debug_drop_paths" />
+        </provider>
 
         <!--
           Google's library for the phone's own AI. It starts when the user switches that AI on, and not with the app. It counts how

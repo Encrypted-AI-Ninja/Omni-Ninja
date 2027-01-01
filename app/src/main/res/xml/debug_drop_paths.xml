@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What other apps may read, one file at a time and only when the user shares it. -->
+<paths>
+    <cache-path
+        name="debug"
+        path="debug_drop/" />
+</paths>

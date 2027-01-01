@@ -9,6 +9,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.debug.DebugDrop
+import com.example.debug.DropFolders
+import com.example.debug.RoninDebugChopperWorker
 import com.example.ime.Clips
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -263,6 +266,36 @@ class CompanionViewModel @JvmOverloads constructor(
 
     fun clearSurvivalLog() {
         viewModelScope.launch { survivalLog.clear() }
+    }
+
+    // --- Debug drop ---
+    private val chopper = DebugDrop(application)
+    val dropFolders = DropFolders(application)
+
+    private val _debugDrop = MutableStateFlow<DebugDrop.Drop?>(null)
+    val debugDrop: StateFlow<DebugDrop.Drop?> = _debugDrop.asStateFlow()
+
+    private val _isChopping = MutableStateFlow(false)
+    val isChopping: StateFlow<Boolean> = _isChopping.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val latest = withContext(Dispatchers.IO) { chopper.latest() }
+            _debugDrop.compareAndSet(null, latest)
+        }
+    }
+
+    fun chopDebugDrop() {
+        if (!_isChopping.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                val drop = chopper.chop()
+                _debugDrop.value = drop
+                RoninDebugChopperWorker.announce(getApplication(), drop)
+            } finally {
+                _isChopping.value = false
+            }
+        }
     }
 
     private val offlineMode = SavedSwitch.offlineMode(application)

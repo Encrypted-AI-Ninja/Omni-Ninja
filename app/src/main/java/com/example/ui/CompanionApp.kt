@@ -1247,6 +1247,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     tint = Coral
                 )
             }
+            HandoffButton(chatInput)
         }
     }
 }
@@ -1846,6 +1847,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         ArmorCard()
 
         SurvivalCard(viewModel)
+
+        DebugCard(viewModel)
 
         DojoQuizCard(viewModel)
 

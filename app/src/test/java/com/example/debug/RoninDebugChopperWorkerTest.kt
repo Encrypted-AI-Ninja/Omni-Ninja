@@ -1,0 +1,144 @@
+package com.example.debug
+
+import android.Manifest
+import android.app.ActivityManager
+import android.app.Application
+import android.app.ApplicationExitInfo
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.os.Looper
+import android.os.Process
+import androidx.test.core.app.ApplicationProvider
+import com.example.PhoneKeyStore
+import com.example.RoninApp
+import com.example.data.Pathways
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder
+import org.robolectric.util.ReflectionHelpers
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class RoninDebugChopperWorkerTest {
+
+  @get:Rule val keyStore = PhoneKeyStore()
+
+  private val context: Application = ApplicationProvider.getApplicationContext()
+  private val jobs
+    get() = context.getSystemService(JobScheduler::class.java).allPendingJobs
+
+  @Before
+  fun addFolder() {
+    forgetSharedFolders()
+    PhoneFiles.add(context)
+  }
+
+  @Test
+  fun `the app looks for a crash at each start`() {
+    assertEquals(RoninApp::class.java, context.javaClass)
+    end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
+
+    context.onCreate()
+
+    assertEquals(RoninDebugChopperWorker::class.java.name, jobs.single().service.className)
+  }
+
+  @Test
+  fun `each crash makes one drop, and an ordinary end makes none`() {
+    end(ApplicationExitInfo.REASON_USER_REQUESTED, time = 1_000)
+    start()
+    assertEquals(0, jobs.size)
+
+    end(ApplicationExitInfo.REASON_CRASH, time = 2_000)
+    start()
+    assertEquals(1, jobs.size)
+
+    context.getSystemService(JobScheduler::class.java).cancelAll()
+    start()
+    assertEquals("the same crash again", 0, jobs.size)
+
+    end(ApplicationExitInfo.REASON_ANR, time = 3_000)
+    start()
+    assertEquals(1, jobs.size)
+  }
+
+  @Test
+  fun `nothing happens by itself while pathway B is off`() {
+    Pathways(context).handoff.isOn = false
+    end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
+    start()
+
+    assertEquals(0, jobs.size)
+  }
+
+  @Test
+  @Config(sdk = [29])
+  fun `an older phone has no reasons to look at`() {
+    start()
+    assertEquals(0, jobs.size)
+  }
+
+  @Test
+  fun `the worker makes the drop and shows three ways to share it`() {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    work()
+
+    val notification = notifications().single()
+    assertEquals(listOf("CLAUDE", "PROTON DRIVE", "GOOGLE DRIVE"), notification.actions.map { it.title })
+    val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+    assertTrue(text, "Omni Ninja crashed." in text && "Documents/OmniNinja_Debug_Drop" in text)
+    for (action in notification.actions) assertTrue(shadowOf(action.actionIntent).isActivity && shadowOf(action.actionIntent).isImmutable)
+  }
+
+  @Test
+  fun `without the permission there is a drop but no notification`() {
+    work()
+
+    assertEquals(0, notifications().size)
+    assertEquals(5, DebugDrop(context).latest()!!.files.size)
+  }
+
+  @Test
+  fun `a drop that fails does not crash the app again`() {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    work { DebugDrop(context) { error("broken") } }
+
+    assertEquals(0, notifications().size)
+  }
+
+  private fun work(drop: () -> DebugDrop = { DebugDrop(context) { emptyList() } }) {
+    val worker = Robolectric.buildService(RoninDebugChopperWorker::class.java).create()
+    worker.get().drop = drop
+    worker.get().onStartJob(ReflectionHelpers.newInstance(JobParameters::class.java))
+    val end = System.currentTimeMillis() + 10_000
+    while (!shadowOf(worker.get()).isJobFinished && System.currentTimeMillis() < end) {
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.sleep(20)
+    }
+    assertTrue("not done", shadowOf(worker.get()).isJobFinished)
+    worker.destroy()
+  }
+
+  private fun notifications(): List<Notification> = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
+
+  private fun start() = RoninDebugChopperWorker.startAfterCrash(context)
+
+  private fun end(reason: Int, time: Long) {
+    shadowOf(context.getSystemService(ActivityManager::class.java)).addApplicationExitInfo(
+      ApplicationExitInfoBuilder.newBuilder().setReason(reason).setTimestamp(time).setPackageUid(Process.myUid())
+        .setProcessName(context.packageName).build(),
+    )
+  }
+}
