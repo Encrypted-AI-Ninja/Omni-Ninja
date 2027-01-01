@@ -45,24 +45,6 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         val database = CompanionDatabase.getDatabase(application)
         repository = CompanionRepository(database.companionDao())
-        
-        viewModelScope.launch {
-            repository.initializeDatabase()
-            startMockCryptoFluctuations()
-        }
-
-        viewModelScope.launch {
-            repository.profile.collect { prof ->
-                if (prof != null) {
-                    _restingHeartRate.value = prof.restingHeartRate
-                    _heartRate.value = prof.restingHeartRate + 5 // Active pulse baseline
-                    _sleepScore.value = prof.sleepScore
-                    _sleepDurationMinutes.value = prof.sleepDurationMinutes
-                    _deepSleepMinutes.value = prof.deepSleepMinutes
-                    _lastSmartwatchSync.value = prof.lastSmartwatchSync
-                }
-            }
-        }
     }
 
     // --- Core Room Flows ---
@@ -968,6 +950,28 @@ Do not include any introductory or meta text; output only the 3 bullet points an
 
     private val FloatRange = 0.1f..0.9f
     private fun ClosedRange<Float>.random() = start + (Math.random().toFloat() * (endInclusive - start))
+
+    // Keep this below every property. The saved profile can arrive before launch() returns, and a
+    // property declared further down would still be null.
+    init {
+        viewModelScope.launch {
+            repository.initializeDatabase()
+            startMockCryptoFluctuations()
+        }
+
+        viewModelScope.launch {
+            repository.profile.collect { prof ->
+                if (prof != null) {
+                    _restingHeartRate.value = prof.restingHeartRate
+                    _heartRate.value = prof.restingHeartRate + 5 // Active pulse baseline
+                    _sleepScore.value = prof.sleepScore
+                    _sleepDurationMinutes.value = prof.sleepDurationMinutes
+                    _deepSleepMinutes.value = prof.deepSleepMinutes
+                    _lastSmartwatchSync.value = prof.lastSmartwatchSync
+                }
+            }
+        }
+    }
 }
 
 class CompanionViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
