@@ -4,15 +4,18 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +30,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowTextToSpeech
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -101,6 +106,57 @@ class FloatingNinjaTest {
 
     assertTrue("still running", shadowOf(ninja.get()).isStoppedBySelf)
     assertFalse("drew itself without permission", NinjaOverlayService.isOnScreen.value)
+  }
+
+  @Test
+  fun `a muted ninja makes no noise`() {
+    ShadowSettings.setCanDrawOverlays(true)
+    ninja.create()
+    passFiveMinutes()
+    val spokenAloud = voice().spokenTextList.size
+    assertTrue("the ninja never speaks, so this test proves nothing", spokenAloud > 0)
+
+    tapMuteSwitch()
+    val messages = ShadowToast.shownToastCount()
+    passFiveMinutes()
+    assertEquals("spoke while muted", spokenAloud, voice().spokenTextList.size)
+    assertEquals("announced a noise while muted", messages, ShadowToast.shownToastCount())
+
+    tapMuteSwitch()
+    passFiveMinutes()
+    assertTrue("still silent after switching mute off", voice().spokenTextList.size > spokenAloud)
+  }
+
+  @Test
+  fun `muting cuts the ninja off in the middle of a sentence`() {
+    ShadowSettings.setCanDrawOverlays(true)
+    ninja.create()
+    passFiveMinutes()
+    assertFalse("the ninja is not speaking", voice().isStopped)
+
+    tapMuteSwitch()
+
+    assertTrue("he finishes his sentence first", voice().isStopped)
+  }
+
+  @Test
+  fun `the ninja is still muted when he comes back`() {
+    ShadowSettings.setCanDrawOverlays(true)
+    tapMuteSwitch()
+
+    ninja.create()
+    passFiveMinutes()
+
+    assertEquals(emptyList<String>(), voice().spokenTextList)
+  }
+
+  private fun voice() = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+
+  private fun passFiveMinutes() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+
+  private fun tapMuteSwitch() {
+    composeTestRule.onNodeWithTag("switch_mute_ninja").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
   }
 
   private fun tap(label: String) {

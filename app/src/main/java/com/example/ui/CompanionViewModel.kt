@@ -3,7 +3,6 @@ package com.example.ui
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -217,9 +216,9 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _armorHealth = MutableStateFlow(85) // Repair armor simulation
     val armorHealth: StateFlow<Int> = _armorHealth.asStateFlow()
 
-    private val settings = application.getSharedPreferences("companion_settings", Context.MODE_PRIVATE)
-    private val _offlineSlmActive = MutableStateFlow(settings.getBoolean(OFFLINE_MODE_KEY, false))
-    val offlineSlmActive: StateFlow<Boolean> = _offlineSlmActive.asStateFlow()
+    private val offlineMode = SavedSwitch.offlineMode(application)
+    val offlineSlmActive: StateFlow<Boolean> =
+        offlineMode.changes.stateIn(viewModelScope, SharingStarted.Eagerly, offlineMode.isOn)
 
     private val _activeQuizCard = MutableStateFlow<FlashCard?>(null)
     val activeQuizCard: StateFlow<FlashCard?> = _activeQuizCard.asStateFlow()
@@ -259,7 +258,7 @@ class CompanionViewModel @JvmOverloads constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun askGemini(prompt: String): String? =
-        _offlineSlmActive.mapLatest { offline -> if (offline) null else requestGemini(prompt) }.first()
+        offlineMode.changes.mapLatest { offline -> if (offline) null else requestGemini(prompt) }.first()
 
     // --- Conversational Core + Gemini Call ---
     fun sendMessage(text: String) {
@@ -331,7 +330,7 @@ $communicationStyleGuide
 User's input: "$text"
 Provide your conversational response matching the posture protocol.
 """
-            val startedOffline = _offlineSlmActive.value
+            val startedOffline = offlineMode.isOn
             val responseText = askGemini(systemContextPrompt)
             _isChatLoading.value = false
             if (responseText == null) {
@@ -399,7 +398,7 @@ Provide your conversational response matching the posture protocol.
     }
 
     fun simulatePostCallProcessing() {
-        if (!_isCallConsentActive.value || _offlineSlmActive.value) return
+        if (!_isCallConsentActive.value || offlineMode.isOn) return
         viewModelScope.launch {
             _isChatLoading.value = true
             val notesStr = _callNotes.value.joinToString("\n")
@@ -464,7 +463,7 @@ Present this beautifully, structured in short bullet points. Do not include intr
     }
 
     fun triggerDocumentScan(docName: String) {
-        if (_offlineSlmActive.value) return
+        if (offlineMode.isOn) return
         _currentDocumentName.value = docName
         _adminStep.value = 1
         val isSensitive = docName.contains("Aflac", ignoreCase = true) || docName.contains("Claim", ignoreCase = true) || docName.contains("Injury", ignoreCase = true)
@@ -852,14 +851,13 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     fun toggleOfflineSlm() {
-        val current = _offlineSlmActive.value
-        _offlineSlmActive.value = !current
-        settings.edit().putBoolean(OFFLINE_MODE_KEY, !current).apply()
+        val goesOffline = !offlineMode.isOn
+        offlineMode.isOn = goesOffline
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (!current) "Ronin Offline Mode Active" else "Gemini Connection Restored",
-                    description = if (!current) "Gemini connection cut. Chat, scans and call summaries stay off the cloud." else "Chat, scans and call summaries can use Gemini again.",
+                    title = if (goesOffline) "Ronin Offline Mode Active" else "Gemini Connection Restored",
+                    description = if (goesOffline) "Gemini connection cut. Chat, scans and call summaries stay off the cloud." else "Chat, scans and call summaries can use Gemini again.",
                     category = "System",
                     starsGained = 50
                 )
@@ -1005,7 +1003,6 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     private companion object {
-        const val OFFLINE_MODE_KEY = "offline_mode"
         const val OFFLINE_REPLY =
             "Offline mode is on, so I did not send that to Gemini and can't answer it. " +
                 "Switch offline mode off in the Tactical tab when you want me back."

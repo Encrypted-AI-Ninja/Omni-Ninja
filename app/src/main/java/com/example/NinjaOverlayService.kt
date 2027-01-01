@@ -20,6 +20,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.example.data.SavedSwitch
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayView: View
     private lateinit var tts: TextToSpeech
+    private val mute by lazy { SavedSwitch.ninjaMuted(this) }
 
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
@@ -105,6 +107,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         windowManager.addView(overlayView, overlayView.layoutParams)
         _isOnScreen.value = true
 
+        serviceScope.launch { mute.changes.collect { isMuted -> if (isMuted) tts.stop() } }
         startAudioLoops()
     }
     
@@ -196,8 +199,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         val naughtyNoises = listOf("*Massive Belch*", "*Wet Fart*", "*Rip-roaring Flatulence*", "Oops, I sharted", "Smell that?", "I blame the dog")
         
         val noise = if (naughtyModeEnabled) (normalNoises + naughtyNoises).random() else normalNoises.random()
-        Toast.makeText(this, "Ninja: $noise", Toast.LENGTH_SHORT).show()
-        tts.speak(noise, TextToSpeech.QUEUE_FLUSH, null, null)
+        say(noise, "Ninja: $noise")
     }
 
     private fun playGibberish() {
@@ -205,28 +207,32 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         val naughtyGibberish = listOf("Kick Rocks", "Twat Smellers", "Flipping the bean", "Up yours, buddy", "Bite me", "Eat my shorts")
         
         val phrase = if (naughtyModeEnabled) (normalGibberish + naughtyGibberish).random() else normalGibberish.random()
-        tts.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, null)
+        say(phrase)
     }
 
     private fun playBeatbox() {
         val beatbox = listOf("Boots and cats and boots and cats", "Pshh kkk pshh kkk", "Bm-tsch bm-tsch", "Wubba lubba dub dub beat")
         val phrase = beatbox.random()
-        Toast.makeText(this, "Ninja is beatboxing!", Toast.LENGTH_SHORT).show()
-        tts.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, null)
+        say(phrase, "Ninja is beatboxing!")
     }
     
     private fun playMusicalInterlude() {
         val generalSongs = listOf("Oops I did it again...", "Genie in a bottle...", "I will always love you...", "My heart will go on...")
         val song = generalSongs.random()
-        Toast.makeText(this, "Ninja singing: $song", Toast.LENGTH_SHORT).show()
-        tts.speak(song, TextToSpeech.QUEUE_FLUSH, null, null)
+        say(song, "Ninja singing: $song")
     }
 
     private fun playNostalgiaInterlude() {
         val nostalgiaSongs = listOf("I want it that way...", "Bye bye bye...", "Quit playing games with my heart", "Tearin up my heart", "Everybody, rock your body")
         val song = nostalgiaSongs.random()
-        Toast.makeText(this, "Ninja singing (Nostalgia): $song", Toast.LENGTH_SHORT).show()
-        tts.speak(song, TextToSpeech.QUEUE_FLUSH, null, null)
+        say(song, "Ninja singing (Nostalgia): $song")
+    }
+
+    /** Every noise goes through here, so that the mute switch silences all of them. */
+    private fun say(words: String, message: String? = null) {
+        if (mute.isOn) return
+        message?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, null)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

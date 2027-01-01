@@ -75,6 +75,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.NinjaOverlayService
 import com.example.R
 import com.example.data.CompanionProfile
+import com.example.data.SavedSwitch
 import com.example.data.SlangTerm
 import com.example.ui.theme.*
 
@@ -757,8 +758,22 @@ fun NinjaOverlayButton() {
         },
         modifier = Modifier.fillMaxWidth()
     )
-    Gap(13.dp)
-    Note("Floats over your other apps and makes noise.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+    Gap(16.dp)
+
+    val mute = remember { SavedSwitch.ninjaMuted(context) }
+    val isMuted by mute.changes.collectAsState(mute.isOn)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Label("Mute the ninja")
+            Gap(3.dp)
+            Note(if (isMuted) "Floats over your other apps without a sound." else "Floats over your other apps and makes noise.")
+        }
+        GoldSwitch(isMuted, { mute.isOn = !isMuted }, Modifier.testTag("switch_mute_ninja"))
+    }
 }
 
 /** The page every tab lies on: its look, and in the gold look the Japanese patterns behind the cards. */
