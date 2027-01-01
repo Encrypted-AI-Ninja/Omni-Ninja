@@ -896,12 +896,14 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     )
 
     fun startNewQuiz() {
-        _activeQuizCard.value = quizCards.random()
+        _activeQuizCard.value = quizCards.filter { it != _activeQuizCard.value }.random()
         _quizFeedback.value = null
     }
 
     fun answerQuiz(optionIndex: Int) {
         val card = _activeQuizCard.value ?: return
+        // One answer per question.
+        if (_quizFeedback.value != null) return
         if (optionIndex == card.correctAnswerIndex) {
             _quizFeedback.value = "CORRECT! +150 Stars. ${card.explanation}"
             viewModelScope.launch {

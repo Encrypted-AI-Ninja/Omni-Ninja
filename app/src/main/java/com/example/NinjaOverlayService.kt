@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -20,6 +21,9 @@ import android.widget.ImageView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.random.Random
 import android.speech.tts.TextToSpeech
 import java.util.Locale
@@ -44,7 +48,10 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         var nostalgiaEnabled = false
         var nostalgiaFrequency = 0.5f
         var naughtyModeEnabled = false
-        
+
+        private val _isOnScreen = MutableStateFlow(false)
+        val isOnScreen: StateFlow<Boolean> = _isOnScreen.asStateFlow()
+
         fun startService(context: Context) {
             val intent = Intent(context, NinjaOverlayService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -64,7 +71,13 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
         super.onCreate()
         createNotificationChannel()
         startForeground(1, createNotification())
-        
+
+        // Android restarts this service by itself, and drawing without the permission crashes.
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+
         tts = TextToSpeech(this, this)
         
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -90,7 +103,8 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
 
         setupDrag(overlayView)
         windowManager.addView(overlayView, overlayView.layoutParams)
-        
+        _isOnScreen.value = true
+
         startAudioLoops()
     }
     
@@ -219,6 +233,7 @@ class NinjaOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        _isOnScreen.value = false
         serviceJob.cancel()
         if (::overlayView.isInitialized) {
             windowManager.removeView(overlayView)

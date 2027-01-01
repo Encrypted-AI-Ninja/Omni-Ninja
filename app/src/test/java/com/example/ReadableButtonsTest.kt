@@ -47,6 +47,8 @@ class ReadableButtonsTest {
       composeTestRule.onNodeWithText(tab).performClick()
       checkButtonsOn(tab)
     }
+    composeTestRule.onNodeWithText("START QUIZ").performClick()
+    checkButtonsOn("Tactical during a quiz")
     composeTestRule.onNodeWithText("Ops").performClick()
     composeTestRule.onNodeWithTag("btn_call_consent").performClick()
     checkButtonsOn("Ops during a call")

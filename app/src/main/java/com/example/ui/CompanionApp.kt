@@ -1,5 +1,10 @@
 package com.example.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -38,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.NinjaOverlayService
 import com.example.R
 import com.example.data.CompanionAction
 import com.example.data.CompanionProfile
@@ -538,7 +544,7 @@ fun StatusHeader(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isFocusActive) "FOCUS: ACTIVE" else "WODE: WOWITORING",
+                    text = if (isFocusActive) "FOCUS: ACTIVE" else "MODE: MONITORING",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -666,6 +672,46 @@ fun ScrollWidget(
             }
         }
     }
+}
+
+@Composable
+fun NinjaOverlayButton() {
+    val context = LocalContext.current
+    val isOnScreen by NinjaOverlayService.isOnScreen.collectAsState()
+    val permissionPage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        // The page never reports what was chosen on it, so look at the permission itself.
+        if (Settings.canDrawOverlays(context)) NinjaOverlayService.startService(context)
+    }
+
+    Button(
+        onClick = {
+            if (isOnScreen) {
+                NinjaOverlayService.stopService(context)
+            } else if (Settings.canDrawOverlays(context)) {
+                NinjaOverlayService.startService(context)
+            } else {
+                permissionPage.launch(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                )
+            }
+        },
+        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = WarningOrange),
+        border = BorderStroke(1.dp, WarningOrange),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            if (isOnScreen) "STOP NINJA OVERLAY" else "ACTIVATE NINJA OVERLAY",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp
+        )
+    }
+    Text(
+        "Floats over your other apps and makes noise.",
+        fontFamily = FontFamily.Monospace,
+        color = MutedSlate,
+        fontSize = 10.sp,
+        textAlign = TextAlign.Center
+    )
 }
 
 // --- TAB 1: DOJO TAB (Companion progression & Slang Lexicon & training) ---
@@ -974,6 +1020,8 @@ fun DojoTab(
                             )
                         }
                     }
+
+                    NinjaOverlayButton()
                 }
             }
         }
@@ -2400,6 +2448,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
             }
         }
 
+        DojoQuizCard(viewModel)
+
         // Cypher's Tactical Enhancements
         Card(
             colors = CardDefaults.cardColors(containerColor = SlateGrey),
@@ -2573,6 +2623,75 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                         onCheckedChange = { viewModel.toggleOfflineSlm() },
                         colors = SwitchDefaults.colors(checkedThumbColor = WarningOrange),
                         modifier = Modifier.testTag("switch_offline_slm")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DojoQuizCard(viewModel: CompanionViewModel) {
+    val card by viewModel.activeQuizCard.collectAsState()
+    val feedback by viewModel.quizFeedback.collectAsState()
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SlateGrey),
+        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                "DOJO QUIZ",
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = CyberCyan,
+                fontSize = 13.sp
+            )
+            Text(
+                "Right answers earn 150 stars. Wrong ones dent your armor.",
+                color = MutedSlate,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            card?.let { question ->
+                Text(question.question, color = OffWhite, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                question.options.forEachIndexed { index, option ->
+                    Button(
+                        onClick = { viewModel.answerQuiz(index) },
+                        enabled = feedback == null,
+                        colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(option, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            feedback?.let {
+                Text(
+                    it,
+                    color = if (it.startsWith("CORRECT")) SuccessGreen else WarningOrange,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (card == null || feedback != null) {
+                Button(
+                    onClick = { viewModel.startNewQuiz() },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack, contentColor = OffWhite),
+                    border = BorderStroke(1.dp, Color(0x30F97316))
+                ) {
+                    Text(
+                        if (card == null) "START QUIZ" else "NEXT QUESTION",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
                     )
                 }
             }
