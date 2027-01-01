@@ -6,10 +6,10 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.net.Uri
 import android.os.Build
 import android.view.Surface
 import android.view.TextureView
-import androidx.annotation.RawRes
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -27,10 +27,11 @@ import kotlinx.coroutines.delay
  */
 class ClipPlayer(
     context: Context,
-    @RawRes clip: Int,
+    clip: Uri,
     savedPosition: MutableIntState,
     savedWish: MutableState<Boolean>,
     hasSound: Boolean,
+    private val onEnd: () -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
     /** In milliseconds. */
     var position by savedPosition
@@ -82,13 +83,14 @@ class ClipPlayer(
         player.setOnCompletionListener {
             position = 0
             pause()
+            onEnd()
         }
         player.setOnErrorListener { _, _, _ ->
             breakOff()
             true
         }
         try {
-            context.resources.openRawResourceFd(clip).use(player::setDataSource)
+            player.setDataSource(context, clip)
             player.prepareAsync()
         } catch (_: IOException) {
             breakOff()

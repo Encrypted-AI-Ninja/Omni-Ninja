@@ -44,6 +44,8 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      // The 3D engine brings code for every kind of processor. Phones only have these two.
+      ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     debug {
       // debug.keystore is gitignored, so a fresh clone does not have it. Without it, keep the
@@ -98,6 +100,9 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
+  // Draws the ninja in 3D. Newer versions need Kotlin 2.4 and Android 17's SDK.
+  implementation(libs.filament)
+  implementation(libs.filament.gltfio)
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.kotlinx.coroutines.android)

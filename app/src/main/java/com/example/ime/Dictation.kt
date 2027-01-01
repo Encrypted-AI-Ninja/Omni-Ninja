@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.data.Blackout
+import com.example.data.Quiet
 import com.example.data.SavedSwitch
 
 /**
@@ -28,9 +29,15 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
     private var service: SpeechRecognizer? = null
     private var hasHeard = false
 
+    private var hasStarted by mutableStateOf(false)
+
     /** True until the user has said everything. */
-    var isOn by mutableStateOf(false)
-        private set
+    var isOn: Boolean
+        get() = hasStarted
+        private set(value) {
+            hasStarted = value
+            Quiet.isListening.value = value
+        }
 
     /** True while the phone really listens. Words spoken a moment too early are lost. */
     var isListening by mutableStateOf(false)

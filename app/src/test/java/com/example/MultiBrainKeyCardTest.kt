@@ -6,9 +6,6 @@ import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Looper
 import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.result.ActivityResultRegistry
-import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,7 +18,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeGoogle.Companion.answer
 import com.example.FakeGoogle.Companion.error
@@ -412,16 +408,6 @@ class MultiBrainKeyCardTest {
 
   private fun file(name: String, content: ByteArray): Uri =
     Uri.parse("content://files/$name").also { shadowOf(application.contentResolver).registerInputStreamSupplier(it) { content.inputStream() } }
-
-  /** Android's file picker, in which the user has already picked. */
-  private class FilePicker(private val file: Uri?) : ActivityResultRegistryOwner {
-    override val activityResultRegistry =
-      object : ActivityResultRegistry() {
-        override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
-          dispatchResult(requestCode, file)
-        }
-      }
-  }
 
   private fun chat(text: String) {
     composeTestRule.onNodeWithText("Ops").performClick()

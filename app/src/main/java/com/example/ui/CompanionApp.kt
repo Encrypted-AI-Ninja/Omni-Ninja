@@ -84,7 +84,9 @@ import com.example.data.CompanionProfile
 import com.example.data.PickedFile
 import com.example.data.SavedSwitch
 import com.example.data.SlangTerm
+import com.example.data.ninjaRoams
 import com.example.ui.theme.*
+import com.example.voice.Talker
 
 private class Tab(val name: String, @param:DrawableRes val icon: Int)
 
@@ -101,8 +103,15 @@ internal val BAR_LOOK = Look.Star
 
 @Composable
 fun CompanionApp(
-    viewModel: CompanionViewModel = viewModel()
+    viewModel: CompanionViewModel = viewModel(),
+    summons: MutableState<Boolean> = remember { mutableStateOf(false) }
 ) {
+    LaunchedEffect(summons.value) {
+        if (summons.value) {
+            summons.value = false
+            viewModel.summon.call(Talker.Ninja)
+        }
+    }
     val profile by viewModel.profile.collectAsState()
     val slangList by viewModel.allSlang.collectAsState()
     val scavengerDrops by viewModel.scavengerDrops.collectAsState()
@@ -229,6 +238,9 @@ fun CompanionApp(
                 onDismiss = { showCinematicSequence = false }
             )
         }
+
+        // The ninja on the big stage
+        SummonStage(viewModel.summon)
 
         // Emergency Dialog Menu
         if (showEmergencyDialog) {
@@ -784,6 +796,13 @@ fun NinjaOverlayButton() {
         { mute.isOn = !isMuted },
         Modifier.testTag("switch_mute_ninja")
     )
+    Gap(12.dp)
+    SavedSwitchRow(
+        remember { ninjaRoams(context) },
+        "Let him roam",
+        "He runs, trains and throws stars along the edge of the screen and on the rim of the Ninja Seek keyboard. Off, he stays where you put him.",
+        "switch_ninja_roams"
+    )
 }
 
 /** The page every tab lies on: its look, and in the gold look the Japanese patterns behind the cards. */
@@ -848,11 +867,8 @@ fun DojoTab(
                 ) {
                     TitlePlate("THE CHRONO-DOJO", arrows = true)
                     Gap(10.dp)
-                    NinjaPortrait(
-                        isSashEquipped = isSashEquipped,
-                        isSick = isSick,
-                        isAway = profile.boundaryUntil > System.currentTimeMillis()
-                    )
+                    val isAway = profile.boundaryUntil > System.currentTimeMillis()
+                    DojoStage(isMaskEquipped, isSick, isAway) { NinjaPortrait(isSashEquipped, isSick, isAway) }
                     Gap(18.dp)
                     Column(Modifier.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -906,7 +922,9 @@ fun DojoTab(
                                 iconSize = 16.dp
                             )
                         }
-                        Gap(14.dp)
+                        Gap(18.dp)
+                        SummonButtons(viewModel.summon)
+                        Gap(18.dp)
                         NinjaOverlayButton()
                         Gap(6.dp)
                     }
@@ -923,6 +941,8 @@ fun DojoTab(
                     iconSize = 20.dp
                 )
             }
+
+            item { VoiceCard() }
 
             item {
                 ForgedCard(art = { Art(R.drawable.pattern_leaf, AbsoluteAlignment.BottomRight, 210.dp, alpha = 0.22f, x = 45.dp, y = 35.dp) }) {
@@ -1301,7 +1321,7 @@ private fun ChatBubble(sender: String, text: String) {
 
 /** A square button that holds only a picture. */
 @Composable
-private fun IconTile(icon: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color) {
+internal fun IconTile(icon: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color) {
     val shape = RoundedCornerShape(7.dp)
     Box(
         modifier

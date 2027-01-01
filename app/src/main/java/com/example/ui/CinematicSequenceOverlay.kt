@@ -2,6 +2,8 @@ package com.example.ui
 
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,10 +36,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,20 +68,7 @@ import com.example.ui.theme.Coral
 import com.example.ui.theme.Night
 import com.example.ui.theme.Snow
 import com.example.ui.theme.SteelEdge
-
-/** [start] is where the scene begins in the clip, in milliseconds. The clip has a full picture there, so a jump is exact. */
-private class Scene(val start: Int, val button: String, val title: String, val story: String)
-
-private val SCENES = listOf(
-    Scene(0, "SWIPE", "THE SWIPE", "One swipe on the phone and there he stands. He even winks at you."),
-    Scene(2_000, "STAR", "STAR THROW", "He leaps out of the scrolls and throws a star right at you. Shh!"),
-    Scene(4_267, "ZEN", "ZEN MODE", "He sits down to meditate. A red-hot star flies by and he doesn't move a muscle."),
-    Scene(5_400, "DUCK", "DUCK ALERT", "Alarm! He ropes in a blue duck, drops a smoke bomb and the duck goes in the trash."),
-    Scene(10_000, "REBOOT", "THE REBOOT", "His mask glitches with green matrix code, right next to the silver trash can."),
-    Scene(12_167, "USB DUMP", "HARDWARE BRIDGE", "Out of the belt comes a blue USB drive. Into the gauntlet with it: debug complete."),
-    Scene(14_459, "BLUE GRID", "THE TURN", "The green code on his mask turns into a blue grid, and the trash can into digital ash."),
-    Scene(16_584, "EVASION", "SMOKE EVASION", "Backflip, smoke bomb, gone. Only his throwing star keeps on spinning."),
-)
+import com.example.ui.theme.WarningOrange
 
 /** After a jump the player may report a place just before the scene. */
 private const val LEEWAY = 80
@@ -87,10 +80,20 @@ fun CinematicSequenceOverlay(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val position = rememberSaveable { mutableIntStateOf(0) }
+    val reel = remember { Reel(context) }
+    val films by reel.changes.collectAsState(reel.clips)
     val isWanted = rememberSaveable { mutableStateOf(true) }
-    val clip = remember {
-        ClipPlayer(context, R.raw.cutscene, position, isWanted, hasSound = !SavedSwitch.ninjaMuted(context).isOn)
+    var chosen by rememberSaveable { mutableIntStateOf(0) }
+    val number = chosen.coerceIn(films.indices)
+    // Each film keeps its own place. That of the one that is running survives a turn of the phone.
+    val position = rememberSaveable(number) { mutableIntStateOf(0) }
+    val film = films[number]
+    fun show(next: Int) {
+        chosen = next
+        isWanted.value = true
+    }
+    val clip = remember(film.source) {
+        ClipPlayer(context, film.source, position, isWanted, hasSound = !SavedSwitch.ninjaMuted(context).isOn) { if (number < films.lastIndex) show(number + 1) }
     }
     DisposableEffect(clip) { onDispose(clip::release) }
     LifecycleStartEffect(clip) {
@@ -100,7 +103,11 @@ fun CinematicSequenceOverlay(
     LaunchedEffect(clip) { clip.follow() }
     BackHandler(onBack = onDismiss)
 
-    val scene = SCENES.indexOfLast { it.start <= clip.position + LEEWAY }
+    val scene = film.scenes.indexOfLast { it.start <= clip.position + LEEWAY }.coerceAtLeast(0)
+    val controls: @Composable (columns: Int, gap: Dp) -> Unit = { columns, gap ->
+        Controls(clip, film.scenes, scene, columns, gap) { if (scene < film.scenes.lastIndex) clip.jumpTo(film.scenes[scene + 1].start) else if (films.size == 1) clip.jumpTo(0) else show((number + 1) % films.size) }
+        Films(reel, films, number, ::show)
+    }
 
     Wear(Look.Star) {
         BoxWithConstraints(
@@ -114,10 +121,10 @@ fun CinematicSequenceOverlay(
         ) {
             if (maxWidth > maxHeight) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Picture(clip) }
+                    Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { key(film.source) { Picture(clip) } }
                     Column(Modifier.width(212.dp)) {
                         ClipButtons(clip, onDismiss, Modifier.align(Alignment.End))
-                        Controls(clip, scene, columns = 1, gap = 10.dp)
+                        Column(Modifier.verticalScroll(rememberScrollState())) { controls(1, 10.dp) }
                     }
                 }
             } else {
@@ -129,8 +136,8 @@ fun CinematicSequenceOverlay(
                         ClipButtons(clip, onDismiss)
                     }
                     Gap(8.dp)
-                    Picture(clip)
-                    Controls(clip, scene, columns = 2, gap = 16.dp)
+                    key(film.source) { Picture(clip) }
+                    Column(Modifier.verticalScroll(rememberScrollState())) { controls(2, 16.dp) }
                 }
             }
         }
@@ -189,33 +196,56 @@ private fun ClipButton(icon: ImageVector, name: String, onClick: () -> Unit, mod
 
 /** What happens in the scene, and the buttons for the scenes and the speed. */
 @Composable
-private fun Controls(clip: ClipPlayer, scene: Int, columns: Int, gap: Dp) {
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        Gap(gap)
-        SunkenBox(Modifier.heightIn(min = 102.dp)) {
-            Heading("SCENE ${scene + 1}: ${SCENES[scene].title}")
-            Gap(6.dp)
-            Body(SCENES[scene].story)
-        }
-        Gap(gap)
-        SCENES.indices.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (each in row) {
-                    ForgedButton(
-                        "${each + 1}: ${SCENES[each].button}",
-                        if (each == scene) HotChromeForge else SmallChromeForge,
-                        { clip.jumpTo(SCENES[each].start) },
-                        Modifier.weight(1f).semantics { selected = each == scene },
-                    )
-                }
+private fun Controls(clip: ClipPlayer, scenes: List<Scene>, scene: Int, columns: Int, gap: Dp, onNext: () -> Unit) {
+    Gap(gap)
+    SunkenBox(Modifier.heightIn(min = 102.dp)) {
+        Heading("SCENE ${scene + 1}: ${scenes[scene].title}")
+        Gap(6.dp)
+        Body(scenes[scene].story)
+    }
+    Gap(gap)
+    scenes.indices.chunked(columns).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (each in row) {
+                ForgedButton(
+                    "${each + 1}: ${scenes[each].button}",
+                    if (each == scene) HotChromeForge else SmallChromeForge,
+                    { clip.jumpTo(scenes[each].start) },
+                    Modifier.weight(1f).semantics { selected = each == scene },
+                )
             }
         }
-        Gap(gap)
-        listOf<@Composable (Modifier) -> Unit>(
-            { ForgedButton("${clip.speed}x SPEED", SmallSteelForge, { clip.changeSpeed(SPEEDS[(SPEEDS.indexOf(clip.speed) + 1) % SPEEDS.size]) }, it) },
-            { ForgedButton("NEXT SCENE", SmallSteelForge, { clip.jumpTo(SCENES[(scene + 1) % SCENES.size].start) }, it) },
-        ).chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { it(Modifier.weight(1f)) } }
+    }
+    Gap(gap)
+    listOf<@Composable (Modifier) -> Unit>(
+        { ForgedButton("${clip.speed}x SPEED", SmallSteelForge, { clip.changeSpeed(SPEEDS[(SPEEDS.indexOf(clip.speed) + 1) % SPEEDS.size]) }, it) },
+        { ForgedButton("NEXT SCENE", SmallSteelForge, onNext, it) },
+    ).chunked(columns).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { it(Modifier.weight(1f)) } }
+    }
+}
+
+/** The list of films, which the user can add to. */
+@Composable
+private fun Films(reel: Reel, films: List<Clip>, number: Int, onShow: (Int) -> Unit) {
+    var problem by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { film ->
+        if (film != null) problem = if (reel.add(film)) null else "The phone won't let me keep that one. Pick it from Downloads or Gallery files."
+    }
+    Gap(14.dp)
+    Heading("THE REEL")
+    Gap(8.dp)
+    films.forEachIndexed { i, film ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ForgedButton(
+                "CLIP ${i + 1}: ${film.title}",
+                if (i == number) HotChromeForge else SmallChromeForge,
+                { onShow(i) },
+                Modifier.weight(1f).testTag("film_$i").semantics { selected = i == number },
+            )
+            if (film.isOwn) ForgedButton("TAKE OUT", SmallSteelForge, { reel.remove(film) }, Modifier.testTag("film_out_$i"))
         }
     }
+    ForgedButton("ADD A CLIP OF YOUR OWN", SmallSteelForge, { picker.launch(arrayOf("video/*")) }, Modifier.fillMaxWidth().testTag("film_add"))
+    problem?.let { Body(it, color = WarningOrange) }
 }

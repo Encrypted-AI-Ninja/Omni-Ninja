@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Window
@@ -9,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.example.data.SavedSwitch
@@ -19,7 +21,20 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    setDarkContent { CompanionApp() }
+    summons.value = intent.getBooleanExtra(SUMMON, false)
+    setDarkContent { CompanionApp(summons = summons) }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (intent.getBooleanExtra(SUMMON, false)) summons.value = true
+  }
+
+  /** True while somebody outside of the app wants the ninja on the big stage. */
+  private val summons = mutableStateOf(false)
+
+  companion object {
+    const val SUMMON = "summon"
   }
 }
 

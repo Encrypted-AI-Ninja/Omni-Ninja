@@ -4,9 +4,11 @@ import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.net.Uri
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -35,6 +37,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.SavedSwitch
 import com.example.ui.CinematicSequenceOverlay
 import com.example.ui.CompanionApp
+import com.example.ui.Reel
 import com.example.ui.theme.MyApplicationTheme
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -90,11 +93,11 @@ class CutsceneTest {
   fun `a scene button jumps to its scene`() {
     open()
 
-    composeTestRule.onNodeWithText("6: USB DUMP").performClick()
+    composeTestRule.onNodeWithText("3: ZEN").performClick()
 
-    assertPlace(12_167..12_400)
-    composeTestRule.onNodeWithText("6: USB DUMP").assertIsSelected()
-    composeTestRule.onNodeWithText("SCENE 6: HARDWARE BRIDGE").assertIsDisplayed()
+    assertPlace(4_267..4_500)
+    composeTestRule.onNodeWithText("3: ZEN").assertIsSelected()
+    composeTestRule.onNodeWithText("SCENE 3: ZEN MODE").assertIsDisplayed()
   }
 
   @Test
@@ -141,28 +144,52 @@ class CutsceneTest {
   }
 
   @Test
-  fun `next scene goes through all scenes and back to the first`() {
+  fun `next scene goes through one clip after the other and back to the first`() {
     open()
 
-    val stops =
-      List(8) {
-        composeTestRule.onNodeWithText("NEXT SCENE").performScrollTo().performClick()
-        composeTestRule.runOnIdle { player.currentPosition }
-      }
-
-    assertEquals(stops.dropLast(1).sorted(), stops.dropLast(1))
-    assertTrue("last stop at ${stops.last()}", stops.last() < 500)
+    val titles = listOf("STAR THROW", "ZEN MODE", "DUCK ALERT", "THE REBOOT", "HARDWARE BRIDGE", "THE TURN", "SMOKE EVASION", "THE SWIPE")
+    for (title in titles) {
+      composeTestRule.onNodeWithText("NEXT SCENE").performScrollTo().performClick()
+      if (title == "THE REBOOT" || title == "THE SWIPE") giveItAScreen()
+      composeTestRule.onNodeWithText(": $title", substring = true).assertExists()
+    }
   }
 
   @Test
-  fun `the clip ends with the play button, which starts it over`() {
+  fun `the second clip starts when the first one is over, and the last one ends with the play button`() {
     open()
 
     ShadowLooper.idleMainLooper(LENGTH + 1_000L, TimeUnit.MILLISECONDS)
-    composeTestRule.onNodeWithContentDescription("Play").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("film_1").assertIsSelected()
+    giveItAScreen()
+    assertTrue(player.isPlaying)
+    composeTestRule.onNodeWithText("SCENE 1: THE REBOOT").assertExists()
 
+    ShadowLooper.idleMainLooper(LENGTH + 1_000L, TimeUnit.MILLISECONDS)
+    composeTestRule.onNodeWithContentDescription("Play").performClick()
     assertTrue(player.isPlaying)
     assertPlace(0..500)
+  }
+
+  // --- The user's own clips ---
+
+  @Test
+  fun `a clip of the user joins the reel, plays, and can be taken out again`() {
+    val film = Uri.parse("content://films/blood_eagle.mp4")
+    composeTestRule.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides FilePicker(film)) { Cutscene() } }
+    giveItAScreen()
+
+    composeTestRule.onNodeWithTag("film_add").performScrollTo().performClick()
+    composeTestRule.waitUntil(5_000) { Reel(context).clips.size == 3 }
+    composeTestRule.onNodeWithTag("film_2").performScrollTo().performClick()
+    giveItAScreen()
+
+    assertEquals(film, playing.sourceUri)
+    assertTrue(player.isPlaying)
+    composeTestRule.onNodeWithTag("film_out_2").performScrollTo().performClick()
+    composeTestRule.waitUntil(5_000) { Reel(context).clips.size == 2 }
+    composeTestRule.onNodeWithTag("film_1").assertIsSelected()
   }
 
   @Test
@@ -259,14 +286,16 @@ class CutsceneTest {
     val turn = StateRestorationTester(composeTestRule)
     turn.setContent { Cutscene() }
     giveItAScreen()
-    playing.setCurrentPosition(12_500)
+    composeTestRule.onNodeWithTag("film_1").performScrollTo().performClick()
+    giveItAScreen()
+    playing.setCurrentPosition(2_500)
     composeTestRule.mainClock.advanceTimeBy(200)
 
     turn.emulateSavedInstanceStateRestore()
     giveItAScreen()
 
-    assertPlace(12_500..13_000)
-    composeTestRule.onNodeWithText("SCENE 6: HARDWARE BRIDGE").assertIsDisplayed()
+    assertPlace(2_500..3_000)
+    composeTestRule.onNodeWithText("SCENE 2: HARDWARE BRIDGE").assertExists()
   }
 
   @Test
@@ -298,18 +327,22 @@ class CutsceneTest {
     val picture = composeTestRule.onNodeWithTag("cutscene_clip").getUnclippedBoundsInRoot()
     assertTrue("${picture.height} tall", picture.height > 340.dp)
     composeTestRule.onNodeWithTag("btn_close_cinematic").assertIsDisplayed()
-    composeTestRule.onNodeWithText("8: EVASION").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("4: DUCK").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("NEXT SCENE").performScrollTo().assertIsDisplayed()
   }
 
   @Test
-  fun `the clip is in the app, and not squeezed, so that the player can open it`() {
-    ApplicationProvider.getApplicationContext<Context>().resources.openRawResource(R.raw.cutscene).use {
-      val start = ByteArray(12)
-      it.read(start)
-      assertEquals("ftyp", String(start, 4, 4))
+  fun `every clip is in the app, and not squeezed, so that the player can open it`() {
+    for (clip in Reel(context).clips) {
+      context.contentResolver.openInputStream(clip.source)!!.use {
+        val start = ByteArray(12)
+        it.read(start)
+        assertEquals(clip.title, "ftyp", String(start, 4, 4))
+      }
     }
   }
+
+  private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
   @Composable
   private fun Cutscene() {
@@ -357,6 +390,6 @@ class CutsceneTest {
   }
 
   private companion object {
-    const val LENGTH = 20_000
+    const val LENGTH = 10_000
   }
 }

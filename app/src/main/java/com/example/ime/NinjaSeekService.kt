@@ -48,7 +48,16 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
             it.setViewTreeLifecycleOwner(this)
             it.setViewTreeSavedStateRegistryOwner(this)
         }
-        return ComposeView(this).apply { setContent { KeyboardView(keyboard) } }
+        return ComposeView(this).apply {
+            setContent { KeyboardView(keyboard) }
+            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> showRim(view) }
+        }
+    }
+
+    private fun showRim(view: View) {
+        val place = IntArray(2)
+        view.getLocationOnScreen(place)
+        if (lifecycle.currentState == Lifecycle.State.RESUMED && view.height > 0) KeyboardRim.isAt(place[1])
     }
 
     /** Otherwise Android covers the whole screen of a phone that is held sideways. */
@@ -88,11 +97,13 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        KeyboardRim.isAt(null)
         lifecycle.currentState = Lifecycle.State.CREATED
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        KeyboardRim.isAt(null)
         lifecycle.currentState = Lifecycle.State.DESTROYED
     }
 

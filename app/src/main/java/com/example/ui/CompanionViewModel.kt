@@ -13,6 +13,7 @@ import com.example.debug.DebugDrop
 import com.example.debug.DropFolders
 import com.example.debug.RoninDebugChopperWorker
 import com.example.ime.Clips
+import com.example.voice.Voices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -228,8 +229,10 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _isDecoyActive = MutableStateFlow(false)
     val isDecoyActive: StateFlow<Boolean> = _isDecoyActive.asStateFlow()
 
-    private val _isMaskEquipped = MutableStateFlow(true)
-    val isMaskEquipped: StateFlow<Boolean> = _isMaskEquipped.asStateFlow()
+    private val mask = ninjaMask(application)
+
+    /** The ninja in the Dojo, the one on the big stage and the floating one wear the same mask. */
+    val isMaskEquipped: StateFlow<Boolean> = mask.changes.stateIn(viewModelScope, SharingStarted.Eagerly, mask.isOn)
 
     private val _isSashEquipped = MutableStateFlow(true)
     val isSashEquipped: StateFlow<Boolean> = _isSashEquipped.asStateFlow()
@@ -345,7 +348,7 @@ class CompanionViewModel @JvmOverloads constructor(
 
     /** Everybody who can be talked to right now. */
     val chatChoices: StateFlow<List<Brain>> by lazy {
-        combine(keySlots.map { it.hasKey } + pathways.teams) { brains.choices() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        combine(combine(keySlots.map { it.hasKey }) { }, pathways.teams) { _, _ -> brains.choices() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     }
 
     fun chooseChatBrain(brain: Brain?) {
@@ -378,6 +381,11 @@ class CompanionViewModel @JvmOverloads constructor(
         _memoryProblem.value = null
         viewModelScope.launch { soul.remove() }
     }
+
+    /** The ninja on the big stage. */
+    val summon = Summon(brains, Voices.of(application), viewModelScope)
+
+    override fun onCleared() = summon.hush()
 
     /** What was said in the chat, for the AI. It remembers nothing by itself. */
     private val talk = ArrayDeque<Turn>()
@@ -906,7 +914,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     fun toggleMask() {
-        _isMaskEquipped.value = !_isMaskEquipped.value
+        mask.isOn = !mask.isOn
     }
 
     fun toggleSash() {
@@ -1112,6 +1120,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             keySlots.forEach { it.forgetReport() }
             _memoryProblem.value = null
             talk.clear()
+            summon.dismiss()
             Vault(getApplication()).eraseAll()
             RoninDebugChopperWorker.wipe(getApplication())
             _debugDrop.value = null

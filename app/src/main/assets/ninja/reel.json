@@ -1,0 +1,22 @@
+[
+  {
+    "file": "clip_duck_alert",
+    "title": "DUCK ALERT",
+    "scenes": [
+      {"start": 0, "button": "SWIPE", "title": "THE SWIPE", "story": "One swipe on the phone and there he stands. He even winks at you."},
+      {"start": 2000, "button": "STAR", "title": "STAR THROW", "story": "He leaps out of the scrolls and throws a star right at you. Shh!"},
+      {"start": 4267, "button": "ZEN", "title": "ZEN MODE", "story": "He sits down to meditate. A red-hot star flies by and he doesn't move a muscle."},
+      {"start": 5400, "button": "DUCK", "title": "DUCK ALERT", "story": "Alarm! He ropes in a blue duck, drops a smoke bomb and the duck goes in the trash."}
+    ]
+  },
+  {
+    "file": "clip_hardware_bridge",
+    "title": "HARDWARE BRIDGE",
+    "scenes": [
+      {"start": 0, "button": "REBOOT", "title": "THE REBOOT", "story": "His mask glitches with green matrix code, right next to the silver trash can."},
+      {"start": 2167, "button": "USB DUMP", "title": "HARDWARE BRIDGE", "story": "Out of the belt comes a blue USB drive. Into the gauntlet with it: debug complete."},
+      {"start": 4459, "button": "BLUE GRID", "title": "THE TURN", "story": "The green code on his mask turns into a blue grid, and the trash can into digital ash."},
+      {"start": 6584, "button": "EVASION", "title": "SMOKE EVASION", "story": "Backflip, smoke bomb, gone. Only his throwing star keeps on spinning."}
+    ]
+  }
+]
