@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -112,7 +113,7 @@ fun CompanionApp(
     var showEmergencyDialog by remember { mutableStateOf(false) }
     var showAddSlangDialog by remember { mutableStateOf(false) }
     var showWipeConfirmDialog by remember { mutableStateOf(false) }
-    var showCinematicSequence by remember { mutableStateOf(false) }
+    var showCinematicSequence by rememberSaveable { mutableStateOf(false) }
 
     // Flash-screen effect when EMP is triggered
     val flashAlpha by animateFloatAsState(
@@ -219,7 +220,7 @@ fun CompanionApp(
             )
         }
 
-        // Cinematic 24fps Anime Sequence Overlay
+        // The cutscene
         if (showCinematicSequence) {
             CinematicSequenceOverlay(
                 onDismiss = { showCinematicSequence = false }
