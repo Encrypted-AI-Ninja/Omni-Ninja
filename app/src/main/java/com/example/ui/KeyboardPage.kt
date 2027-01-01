@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SavedSwitch
+import com.example.dictionary.DictionaryCard
 import com.example.ime.Browser
 import com.example.ime.Clips
 import com.example.ime.Key
@@ -168,6 +169,7 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         LettersCard(settings, saved::change)
                         FeelCard(settings, saved::change)
                         TypingCard(settings, saved::change)
+                        DictionaryCard()
                         MacrosCard()
                         LoginsCard()
                         if (!isForAi) {

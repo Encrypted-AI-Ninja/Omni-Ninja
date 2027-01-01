@@ -13,6 +13,7 @@ import com.example.grab.Catches
 import com.example.debug.DebugDrop
 import com.example.debug.DropFolders
 import com.example.debug.RoninDebugChopperWorker
+import com.example.dictionary.DictionarySync
 import com.example.ime.Clips
 import com.example.voice.Voices
 import kotlinx.coroutines.Dispatchers
@@ -1116,6 +1117,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             Vault(getApplication()).eraseAll()
             VaultFiles(getApplication()).eraseAll()
             Catches(getApplication()).dropAll()
+            DictionarySync(getApplication()).forgetAll()
             RoninDebugChopperWorker.wipe(getApplication())
             _debugDrop.value = null
             delay(1500)

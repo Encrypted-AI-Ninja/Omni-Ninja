@@ -20,6 +20,9 @@ import androidx.core.view.inputmethod.InputContentInfoCompat
 
 enum class Shift { Off, Once, Locked }
 
+/** Spoken words in the text: where they begin, or -1 if the app doesn't say, and what they took the place of. */
+class Said(val at: Int, val removed: String, val text: String)
+
 /**
  * Types into one text field. Every change the keyboard makes to a text goes through here. The next
  * field gets a typist of its own, so that nothing is carried over from one app to another.
@@ -57,6 +60,9 @@ class Typist(
     private var start = minOf(info.initialSelStart, info.initialSelEnd)
     private var end = if (start < 0) start else maxOf(info.initialSelStart, info.initialSelEnd)
     private val hasSelection get() = start != end
+
+    /** Where the cursor or the selection begins, or -1 if the app doesn't say. */
+    val cursor get() = start
 
     /** Where the keyboard's own changes put the cursor, as long as the app has not reported it. */
     private val expected = ArrayDeque<Int>()
@@ -183,10 +189,15 @@ class Typist(
     /** True in the middle of a spoken sentence. */
     val isHearing get() = heard != null
 
-    /** Shows [words] while they are still being spoken. The next call puts its own in their place. */
-    fun hear(words: String, isFinal: Boolean = false) {
+    /**
+     * Shows [words] while they are still being spoken. The next call puts its own in their place.
+     *
+     * @param asHeard what the speech service wrote, if the dictionary knew better. The undo button brings it back first
+     */
+    fun hear(words: String, isFinal: Boolean = false, asHeard: String = words): Said {
         val now = heard ?: startHearing().also { heard = it }
-        now.text = now.lead + if (now.isCapital) words.replaceFirstChar(Char::uppercase) else words
+        now.text = now.cased(words)
+        now.asHeard = now.cased(asHeard)
         if (isFinal) {
             connection.commitText(now.text, 1)
             noteHeard(now)
@@ -194,6 +205,18 @@ class Typist(
             connection.setComposingText(now.text, 1)
             cursorMovedTo(now.end)
         }
+        return Said(now.at, now.removed, now.text)
+    }
+
+    /** Takes back what is being spoken, because it was only noise. The undo button brings it. */
+    fun dropHeard(words: String) {
+        val now = heard ?: startHearing()
+        heard = null
+        connection.commitText(now.removed, 1)
+        cursorMovedTo(if (now.at < 0) -1 else now.at + now.removed.length)
+        remember(Edit(now.at, now.cased(words), now.removed), isSmall = false)
+        forget()
+        lookSoon()
     }
 
     /** Keeps what was heard so far. */
@@ -213,7 +236,8 @@ class Typist(
     private fun noteHeard(words: Heard) {
         heard = null
         cursorMovedTo(words.end)
-        remember(Edit(words.at, words.removed, words.text), isSmall = false)
+        remember(Edit(words.at, words.removed, words.asHeard), isSmall = false)
+        if (words.text != words.asHeard) remember(Edit(words.at, words.asHeard, words.text), isSmall = false)
         forget()
         lookSoon()
     }
@@ -255,7 +279,8 @@ class Typist(
         return true
     }
 
-    private fun all(): String? {
+    /** The whole text of the field. Null if it is very long or the app keeps it to itself. */
+    fun all(): String? {
         val seen = connection.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = BOOK }, 0) ?: return null
         return seen.text?.toString()?.takeIf { seen.startOffset == 0 && it.length < BOOK }
     }
@@ -454,6 +479,10 @@ class Typist(
     /** Words that are being spoken, and what they took the place of. */
     private class Heard(val at: Int, val removed: String, val lead: String, val isCapital: Boolean) {
         var text = ""
+        var asHeard = ""
+
+        fun cased(words: String) = lead + if (isCapital) words.replaceFirstChar(Char::uppercase) else words
+
         val end get() = if (at < 0) -1 else at + text.length
     }
 

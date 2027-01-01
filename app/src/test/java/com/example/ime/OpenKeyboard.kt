@@ -166,6 +166,7 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     var onReturn: () -> Unit = {}
     val felt = mutableListOf<Touch>()
     val opened = mutableListOf<String>()
+    val started = mutableListOf<Intent>()
 
     /** Other screens that the keyboard has sent the user to. */
     val started = mutableListOf<Intent>()

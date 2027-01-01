@@ -1,0 +1,177 @@
+{
+  "format": "living_voice_dictionary",
+  "version": 1,
+  "about": "An invented dictionary. The tests of the app and of the server both read it, so that they can't drift apart.",
+  "cleared": 0,
+  "entries": [
+    {
+      "heard": "ninja sick",
+      "meant": "Ninja Seek",
+      "context": "",
+      "anywhere": true,
+      "typed": true,
+      "by_hand": 0,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "cafe ole",
+      "meant": "café olé",
+      "context": "",
+      "anywhere": true,
+      "typed": true,
+      "by_hand": 0,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "spiral",
+      "meant": "squirrel",
+      "context": "mascot tree",
+      "anywhere": false,
+      "typed": false,
+      "by_hand": 2,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "cal vara",
+      "meant": "Kalvara",
+      "context": "",
+      "anywhere": true,
+      "typed": false,
+      "by_hand": 2,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "bacon",
+      "meant": "beacon",
+      "context": "",
+      "anywhere": true,
+      "typed": false,
+      "by_hand": 1,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "barn",
+      "meant": "bar",
+      "context": "",
+      "anywhere": true,
+      "typed": false,
+      "by_hand": 2,
+      "by_ai": 0,
+      "undone": 1,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "sugar taint",
+      "meant": "Sugartaint",
+      "context": "",
+      "anywhere": true,
+      "typed": false,
+      "by_hand": 0,
+      "by_ai": 3,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "नमसते",
+      "meant": "नमस्ते",
+      "context": "",
+      "anywhere": true,
+      "typed": true,
+      "by_hand": 0,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "sci for",
+      "meant": "Cypher",
+      "context": "",
+      "anywhere": true,
+      "typed": false,
+      "by_hand": 1,
+      "by_ai": 1,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    },
+    {
+      "heard": "don's bar",
+      "meant": "Don's Barn",
+      "context": "",
+      "anywhere": true,
+      "typed": true,
+      "by_hand": 0,
+      "by_ai": 0,
+      "undone": 0,
+      "kept": 0,
+      "used": 0,
+      "changed": 1767225600000
+    }
+  ],
+  "noise": [
+    {
+      "line": "get on the ground",
+      "on": true,
+      "changed": 0
+    },
+    {
+      "line": "stop resisting",
+      "on": false,
+      "changed": 5
+    }
+  ],
+  "gone": [
+    {
+      "id": "b319879080fff04ebbb93886d9521fb8",
+      "changed": 1767225600000
+    }
+  ],
+  "test_ids": {
+    "ninja sick": "1379de1aff66816f261c9921534feaef",
+    "cafe ole": "1b833cf5577ec433a63f51922d719cc8",
+    "spiral": "33d6f1ef395a8bcf523c3316ad5d0c41",
+    "cal vara": "342b53de6b8683aebe75bf201dd36e63",
+    "bacon": "35220ead464a3beeefd490b1077cf358",
+    "barn": "6c89b0e2d1cdefa1f62aa4df93c6bb56",
+    "sugar taint": "96bc5accbee10391298697dd9ec7d416",
+    "नमसते": "a02d5940b0c7b6eb123e91496577f204",
+    "sci for": "c44687caf52acc0e585b4490bd7cd769",
+    "don's bar": "f95c7d45004af6d88af80fa8584f5842"
+  },
+  "test_sentences": {
+    "Cal vara called about the claim.": "Kalvara called about the claim.",
+    "ask sugar taint, then sci for!": "ask Sugartaint, then Cypher!",
+    "the mascots are a spiral and a duck": "the mascots are a squirrel and a duck",
+    "a spiral staircase near the barn": "a spiral staircase near the barn",
+    "bacon and eggs at Don’s bar with CAFE OLE": "bacon and eggs at Don's Barn with CAFÉ OLÉ",
+    "नमसते from the Ninja-sick keyboard": "नमस्ते from the Ninja Seek keyboard",
+    "we need sugar. Taint it not": "we need sugar. Taint it not"
+  }
+}

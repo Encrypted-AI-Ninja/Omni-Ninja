@@ -181,6 +181,19 @@
             android:taskAffinity=".organizer"
             android:theme="@style/Theme.MyApplication" />
 
+        <!-- The words that the phone always hears wrong. -->
+        <activity
+            android:name=".dictionary.DictionaryActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:label="@string/dictionary_name"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+        <service
+            android:name=".dictionary.DictionarySyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Counts unread messages for the keyboard and hands quick replies over, once the user has allowed it. Only Android may bind it. -->
         <service
             android:name=".ears.NinjaEars"

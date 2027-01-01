@@ -74,7 +74,7 @@ class PhoneFiles : ContentProvider() {
 }
 
 /** Asks a folder in the way of Android 8 and newer. Robolectric only knows the old one, which folders refuse. */
-private class Door(private val folder: DocumentsProvider) : ContentProvider() {
+internal class Door(private val folder: DocumentsProvider) : ContentProvider() {
   override fun onCreate() = true
 
   override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?): Cursor =

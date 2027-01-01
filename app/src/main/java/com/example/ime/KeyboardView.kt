@@ -162,7 +162,10 @@ private fun Strip(keyboard: Keyboard, look: KeyLook) {
     val notice = keyboard.notice
     val suggestions = keyboard.suggestions
     when {
-        dictation.isOn -> Listening(dictation, look)
+        dictation.isOn -> Column {
+            notice?.let { Note(it, keyboard::closeNotice, look) }
+            Listening(dictation, look)
+        }
         note != null -> Note(note, dictation::stop, look)
         notice != null -> Note(notice, keyboard::closeNotice, look)
         keyboard.logins.chips.isNotEmpty() && keyboard.panel == Panel.None && !keyboard.isStealth -> Logins(keyboard, look)

@@ -59,6 +59,9 @@ class AiCore(
     private var asked = emptyList<Brain>()
     private var order = ""
 
+    /** True if the answer corrects what was heard wrong. */
+    val isVoiceFix get() = order == AiTask.FixVoice.order
+
     /** Asks the last question once more. */
     private var again: () -> Unit = {}
     private var work: Job? = null

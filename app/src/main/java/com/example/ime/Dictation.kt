@@ -15,14 +15,16 @@ import androidx.compose.runtime.setValue
 import com.example.data.Blackout
 import com.example.data.Quiet
 import com.example.data.SavedSwitch
+import com.example.dictionary.VoiceCoach
 
 /**
  * Writes down what the user says, with the phone's own speech service. It goes on sentence after sentence until the
  * user taps DONE or a key, leaves the text field or falls silent.
  *
+ * @param coach knows which words are always heard wrong
  * @param typist where the words go
  */
-class Dictation(private val context: Context, private val askForMicrophone: () -> Unit, private val typist: () -> Typist?) {
+class Dictation(private val context: Context, private val askForMicrophone: () -> Unit, private val coach: VoiceCoach, private val typist: () -> Typist?) {
     private val offlineMode = SavedSwitch.offlineMode(context)
     private val incognito = SavedSwitch.incognito(context)
     private val blackout = Blackout(context)
@@ -113,7 +115,7 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
         if (words.isNotEmpty()) {
             hasHeard = true
-            typist()?.hear(words, isFinal)
+            typist()?.let { coach.hear(it, words, isFinal) }
         } else if (isFinal) {
             typist()?.stopHearing()
         }
