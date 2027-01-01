@@ -41,6 +41,20 @@
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Companion Character Overlay"/>
         </service>
+
+        <!-- Only Android itself may use the keyboard. That is what the permission says. -->
+        <service
+            android:name=".ime.NinjaSeekService"
+            android:exported="true"
+            android:label="@string/keyboard_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/ninja_seek" />
+        </service>
     </application>
 
 </manifest>

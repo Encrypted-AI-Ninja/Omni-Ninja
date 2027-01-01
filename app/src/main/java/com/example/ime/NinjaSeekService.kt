@@ -1,0 +1,87 @@
+package com.example.ime
+
+import android.content.Intent
+import android.inputmethodservice.InputMethodService
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.MainActivity
+
+/** The Ninja Seek keyboard as Android sees it. It opens whenever a text field is tapped, in any app. */
+class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner, Keyboard.Phone {
+    override val lifecycle = LifecycleRegistry(this)
+    private val savedState = SavedStateRegistryController.create(this)
+    override val savedStateRegistry get() = savedState.savedStateRegistry
+
+    private lateinit var keyboard: Keyboard
+
+    override fun onCreate() {
+        super.onCreate()
+        savedState.performRestore(null)
+        lifecycle.currentState = Lifecycle.State.CREATED
+        keyboard = Keyboard(this, lifecycleScope, this)
+    }
+
+    override fun onCreateInputView(): View {
+        // The drawing looks for these at the top of its window.
+        window.window?.decorView?.let {
+            it.setViewTreeLifecycleOwner(this)
+            it.setViewTreeSavedStateRegistryOwner(this)
+        }
+        return ComposeView(this).apply { setContent { KeyboardView(keyboard) } }
+    }
+
+    /** Otherwise Android covers the whole screen of a phone that is held sideways. */
+    override fun onEvaluateFullscreenMode() = false
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        lifecycle.currentState = Lifecycle.State.RESUMED
+        currentInputConnection?.let { keyboard.open(it, info, isSameField = restarting) }
+    }
+
+    override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd)
+        keyboard.cursorMoved(newStart, newEnd)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        keyboard.close()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        lifecycle.currentState = Lifecycle.State.CREATED
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        lifecycle.currentState = Lifecycle.State.DESTROYED
+    }
+
+    // --- What the keyboard asks the phone for ---
+
+    override fun vibrate() {
+        window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    override fun openSettings() {
+        requestHideSelf(0)
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun chooseKeyboard() {
+        getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+    }
+}

@@ -1,0 +1,136 @@
+package com.example.ime
+
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Binder
+import android.os.IBinder
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethod
+import android.view.inputmethod.InputMethodInfo
+import android.widget.EditText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import com.example.ime.OpenKeyboard.Companion.PASSWORD
+import com.example.ime.OpenKeyboard.Companion.PLAIN
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+
+/** The keyboard as Android starts it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xhdpi")
+class NinjaSeekServiceTest {
+
+  private val context = ApplicationProvider.getApplicationContext<Application>()
+  private val controller = Robolectric.buildService(NinjaSeekService::class.java)
+  private lateinit var android: InputMethod
+  private val service
+    get() = controller.get()
+
+  @Test
+  fun `Android finds the keyboard under its name`() {
+    val found =
+      context.packageManager
+        .queryIntentServices(Intent(InputMethod.SERVICE_INTERFACE), PackageManager.GET_META_DATA)
+        .single()
+
+    val keyboard = InputMethodInfo(context, found)
+
+    assertEquals("Ninja Seek", keyboard.loadLabel(context.packageManager).toString())
+    assertEquals("android.permission.BIND_INPUT_METHOD", found.serviceInfo.permission)
+    assertEquals(1, keyboard.subtypeCount)
+    assertTrue("not offered for passwords", keyboard.getSubtypeAt(0).isAsciiCapable)
+  }
+
+  @Test
+  fun `the keyboard types into the field that was tapped`() {
+    startKeyboard()
+    val name = tapField()
+    press("h", "i")
+
+    val city = tapField()
+    press("y")
+
+    assertEquals("hi", name.text.toString())
+    assertEquals("y", city.text.toString())
+  }
+
+  @Test
+  fun `the keyboard rests while it is hidden and wakes up for the next field`() {
+    startKeyboard()
+    tapField()
+    assertEquals(Lifecycle.State.RESUMED, service.lifecycle.currentState)
+
+    service.hideWindow()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(Lifecycle.State.CREATED, service.lifecycle.currentState)
+
+    val field = tapField(PASSWORD)
+    press("x")
+    assertEquals("x", field.text.toString())
+
+    controller.destroy()
+    assertEquals(Lifecycle.State.DESTROYED, service.lifecycle.currentState)
+  }
+
+  @Test
+  @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+  fun `the keyboard never covers the whole screen`() {
+    startKeyboard()
+    tapField()
+
+    assertFalse(service.onEvaluateFullscreenMode())
+  }
+
+  /** What Android does when Ninja Seek becomes the phone's keyboard. */
+  private fun startKeyboard() {
+    controller.create()
+    android = service.onCreateInputMethodInterface()
+    // The test phone cannot do this the usual way.
+    ReflectionHelpers.callInstanceMethod<Any?>(service.window, "setToken", ClassParameter.from(IBinder::class.java, Binder()))
+  }
+
+  private fun tapField(type: Int = PLAIN): EditText {
+    val field = EditText(context).apply { inputType = type }
+    val info = EditorInfo()
+    val connection = field.onCreateInputConnection(info)!!
+    info.packageName = "com.example.chat"
+    android.startInput(connection, info)
+    service.showWindow(true)
+    shadowOf(Looper.getMainLooper()).idle()
+    return field
+  }
+
+  private fun press(vararg keys: String) {
+    for (key in keys) {
+      val node = nodes().single { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == key } == true }
+      node.config[SemanticsActions.OnClick].action!!()
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+  }
+
+  private fun nodes(): List<SemanticsNode> =
+    service.window.window!!.decorView.all().filterIsInstance<ViewRootForTest>().single().semanticsOwner
+      .getAllSemanticsNodes(mergingEnabled = true)
+
+  private fun View.all(): Sequence<View> =
+    sequenceOf(this) + if (this is ViewGroup) (0 until childCount).asSequence().flatMap { getChildAt(it).all() } else emptySequence()
+}
