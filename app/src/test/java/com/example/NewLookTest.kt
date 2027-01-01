@@ -75,6 +75,20 @@ class NewLookTest {
     }
   }
 
+  @Test
+  @Config(qualifiers = "w411dp-h900dp-hdpi")
+  fun `the bottom bar keeps its height when another tab opens`() {
+    openApp()
+
+    val heights =
+      TABS.map {
+        composeTestRule.onNodeWithText(it).performClick()
+        composeTestRule.onNodeWithText(it).fetchSemanticsNode().size.height
+      }
+
+    assertEquals("heights on $TABS", TABS.map { heights.first() }, heights)
+  }
+
   @Test fun `button labels fit on a narrow phone`() = checkAllLabels()
 
   @Test

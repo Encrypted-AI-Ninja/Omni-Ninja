@@ -64,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -570,10 +571,21 @@ private fun TabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
                             color = color,
                             fontFamily = if (isGold) Inconsolata else RobotoCondensed,
                             fontWeight = FontWeight.Medium,
-                            fontSize = if (isGold) 16.8.sp else 13.8.sp
+                            fontSize = if (isGold) 16.8.sp else 13.8.sp,
+                            // Lines of the same height keep the bar from jumping when the look changes.
+                            lineHeight = 17.5.sp,
+                            style = LocalTextStyle.current.copy(
+                                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+                            )
                         )
                     }
-                    if (isOpen && !isGold) Art(R.drawable.star_small, AbsoluteAlignment.TopRight, 27.dp, x = (-2).dp, y = (-8).dp)
+                    if (isOpen && !isGold) {
+                        // Matching the tab keeps the star out of the bar's height, which would otherwise grow to the
+                        // picture's own size on a screen with few pixels.
+                        Box(Modifier.matchParentSize()) {
+                            Art(R.drawable.star_small, AbsoluteAlignment.TopRight, 27.dp, x = (-2).dp, y = (-8).dp)
+                        }
+                    }
                 }
             }
         }
