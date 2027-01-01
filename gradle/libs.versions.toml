@@ -40,13 +40,10 @@ robolectric = "4.16.1"
 roborazzi = "1.59.0"
 firebaseBom = "34.15.0"
 googleServices = "4.5.0"
-filament = "1.75.1"
 
 [libraries]
 tesseract = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract" }
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version = "1.0.0" }
-filament = { group = "com.google.android.filament", name = "filament-android", version.ref = "filament" }
-filament-gltfio = { group = "com.google.android.filament", name = "gltfio-android", version.ref = "filament" }
 androidx-autofill = { group = "androidx.autofill", name = "autofill", version = "1.3.0" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

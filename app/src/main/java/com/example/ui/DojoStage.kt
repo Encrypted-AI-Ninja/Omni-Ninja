@@ -1,82 +1,79 @@
 package com.example.ui
 
 import android.graphics.Paint
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.example.avatar.ActionClip
+import com.example.avatar.ActionClips
 import com.example.avatar.CageView
 import com.example.avatar.LipGear
 import com.example.avatar.LipSync
 import com.example.avatar.MaskLight
 import com.example.avatar.Mood
-import com.example.avatar.Move
+import com.example.avatar.NinjaStyle
 import com.example.avatar.NinjaView
 import com.example.avatar.Quip
 import com.example.avatar.Shot
-import com.example.avatar.StageGuard
 import com.example.data.Kennel
 import com.example.data.KennelPlace
 import com.example.data.Saved
+import com.example.ui.theme.Coral
+import com.example.ui.theme.Gold
 import com.example.ui.theme.Mist
 import com.example.ui.theme.SteelEdge
+import com.example.ui.theme.WarningOrange
 import com.example.voice.GeminiVoice
-import com.example.voice.Speaker
 import com.example.voice.Talker
 import com.example.voice.VoiceSource
 import com.example.voice.Voices
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** The living ninja in the Dojo, or what the phone can show instead of him. Swiping turns him around. */
+/** The living ninja in the Dojo. */
 @Composable
-fun DojoStage(isSick: Boolean, isAway: Boolean, standIn: @Composable () -> Unit) {
+fun DojoStage(isSick: Boolean, isAway: Boolean, hasSash: Boolean) {
     val context = LocalContext.current
     val kennel = remember { Kennel(context) }
     val isCaged by kennel.changes.collectAsState(kennel.isCaged)
-    val guard = remember { StageGuard(context) }
-    var isPossible by remember { mutableStateOf(guard.isOpen) }
-    if (!isPossible) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.barred(isCaged)) { standIn() }
-            if (guard.hasGivenUp) {
-                Note("This phone's graphics stopped him twice, so you see his portrait. Nothing else is affected.", Modifier.padding(horizontal = 18.dp))
-                TextAction("TRY 3D AGAIN", { guard.tryAgain(); isPossible = guard.isOpen })
-            }
-        }
-        return
-    }
-
-    val isSpeaking by remember { Speaker.of(context) }.isSpeaking.collectAsState()
-    var turn by remember { mutableFloatStateOf(0f) }
     val frame = RoundedCornerShape(10.dp)
     Box(
         Modifier
@@ -85,20 +82,77 @@ fun DojoStage(isSick: Boolean, isAway: Boolean, standIn: @Composable () -> Unit)
             .height(360.dp)
             .clip(frame)
             .background(Brush.radialGradient(listOf(Color(0xFF2B343B), Color(0xFF161B1F))))
-            .border(1.2.dp, SteelEdge, frame)
+            .border(if (isSick) 4.dp else 1.2.dp, if (isSick) WarningOrange else SteelEdge, frame)
             .barred(isCaged)
-            .pointerInput(Unit) { detectHorizontalDragGestures { _, by -> turn = (turn + by * 0.4f).coerceIn(-170f, 170f) } }
             .testTag("dojo_stage"),
+        Alignment.Center,
     ) {
-        if (!isAway) {
-            NinjaView(
-                shot = if (isCaged) Shot.Full else Shot.Half,
-                move = if (isCaged) Move.Bars else if (isSick) Move.Dizzy else if (isSpeaking) Move.Talk else Move.Idle,
-                mood = if (isSick) Mood.Startled else if (isCaged) Mood.Sly else Mood.Calm,
-                turn = turn,
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (isAway) {
+            Heading("BOUNDS", color = Coral)
+        } else {
+            NinjaView(Shot.Bust, Modifier.fillMaxSize().padding(top = 10.dp), mood = if (isSick) Mood.Kind else if (isCaged) Mood.Sly else Mood.Calm, hasSash = hasSash)
         }
+    }
+}
+
+/** Who he is: the one with the wild hair, or the one in the hood. */
+@Composable
+fun StyleChoice() {
+    val context = LocalContext.current
+    val saved = remember { NinjaStyle.saved(context) }
+    val style by saved.changes.collectAsState(saved.value)
+    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        for (each in NinjaStyle.entries) {
+            val isChosen = each == style
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .selectable(isChosen, role = Role.RadioButton) { saved.value = each }
+                    .testTag("style_${each.name}")
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(painterResource(each.portrait), null, Modifier.fillMaxWidth().widthIn(max = 150.dp).aspectRatio(1f).alpha(if (isChosen) 1f else 0.45f))
+                Gap(8.dp)
+                Label(each.label, Modifier.shrinkToFit(), color = if (isChosen) Gold else Mist)
+            }
+        }
+    }
+    Gap(6.dp)
+    Note(style.about)
+}
+
+/** Clips that the user has made, for example with Google Flow. They play while he roams. */
+@Composable
+fun ClipsCard() {
+    val context = LocalContext.current
+    val clips = remember { ActionClips(context) }
+    val all by produceState(emptyList<ActionClip>()) { clips.changes.collect { value = withContext(Dispatchers.IO) { clips.all() } } }
+    val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf<String?>(null) }
+    var sure by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file -> file?.let { scope.launch { problem = clips.add(it) } } }
+    ForgedCard {
+        Heading("HIS OWN MOVES")
+        Gap(8.dp)
+        Body("Drop in short clips, and he plays them while he roams over your screen. A film should stand on plain green: I take the green out. A moving webp or gif can be see-through already.")
+        problem?.let {
+            Gap(8.dp)
+            Note(it, Modifier.testTag("clip_problem"), color = WarningOrange)
+        }
+        for (clip in all) {
+            Gap(10.dp)
+            CardDivider()
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("clip_${clip.name}"), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Body(clip.name, Modifier.weight(1f))
+                ForgedButton(if (sure == clip.file.name) "REALLY?" else "REMOVE", CarbonRedForge, { if (sure == clip.file.name) scope.launch { clips.remove(clip) } else sure = clip.file.name }, Modifier.testTag("clip_remove"))
+            }
+        }
+        Gap(14.dp)
+        ForgedButton("ADD A CLIP", CarbonGoldForge, { problem = null; picker.launch(arrayOf("video/*", "image/webp", "image/gif")) }, Modifier.fillMaxWidth().testTag("clip_add"))
+        Gap(8.dp)
+        Note("Clips stay on this phone and play without sound.")
     }
 }
 
@@ -108,7 +162,7 @@ private fun Modifier.barred(isBarred: Boolean) = if (!isBarred) this else drawWi
     drawIntoCanvas { CageView.draw(it.nativeCanvas, Paint(Paint.ANTI_ALIAS_FLAG), size.width, size.height, density, 1f) }
 }
 
-/** The color of the lights on his mask. Each tap shows the next one. */
+/** The color of his eyes and of his voice. Each tap shows the next one. */
 @Composable
 fun MaskLightButton(modifier: Modifier) {
     val context = LocalContext.current

@@ -264,7 +264,7 @@ class FloatingNinjaTest {
     // Otherwise the test phone draws a thousand pictures in a second.
     ShadowChoreographer.setFrameDelay(Duration.ofMillis(100))
     Quiet.isListening.value = false
-    val speaker = Speaker.of(application) { sound -> FakePlayer(sound).also { players += it } }
+    val speaker = Speaker.of(application) { sound -> FakePlayer(sound) { players += it } }
     Voices.use(Voices(application, speaker, FakePhoneVoice()))
   }
 

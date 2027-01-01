@@ -1,69 +1,105 @@
 package com.example.avatar
 
-import android.view.TextureView
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import android.content.Context
+import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.compose.LifecycleStartEffect
-import com.example.R
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.voice.Speaker
 
-/** The ninja in 3D. Until he is there, and on phones that can't show him, a painted one stands in. */
+/**
+ * The living ninja, in the style that the user has chosen.
+ *
+ * @param entrance he slides in from the side whenever this changes. Null if he should just be there.
+ */
 @Composable
-fun NinjaView(
-    shot: Shot,
-    move: Move,
-    modifier: Modifier = Modifier,
-    mood: Mood = Mood.Calm,
-    light: MaskLight = MaskLight.Green,
-    turn: Float = 0f,
-    @DrawableRes standIn: Int = R.drawable.ninja_floating,
-) {
+fun NinjaView(shot: Shot, modifier: Modifier = Modifier, move: Move = Move.Idle, mood: Mood = Mood.Calm, light: MaskLight = MaskLight.Green, hasSash: Boolean = true, entrance: Any? = null) {
     val context = LocalContext.current
     val speaker = remember { Speaker.of(context) }
-    val scene = remember { SceneNotes(speaker) }
-    scene.shot = shot
-    val saved = remember { MaskLight.saved(context) }
-    val chosen by saved.changes.collectAsState(saved.value)
-    scene.light = chosen.or(light)
-    scene.turn = turn
-    val isPossible = remember { Stage.isPossible(context) }
-    var state by remember { mutableStateOf(if (isPossible) Stage.State.Loading else Stage.State.Broken) }
-    val stage = remember { if (isPossible) Stage(context, scene) { state = it } else null }
-    DisposableEffect(stage) { onDispose { stage?.release() } }
-    LifecycleStartEffect(stage) {
-        stage?.setRunning(true)
-        onStopOrDispose { stage?.setRunning(false) }
-    }
-    LaunchedEffect(stage, state, move) { stage?.play(move) }
-    LaunchedEffect(stage, state, mood) { stage?.feel(mood) }
+    val figure = remember { NinjaFigure() }
+    val savedStyle = remember { NinjaStyle.saved(context) }
+    val style by savedStyle.changes.collectAsState(savedStyle.value)
+    val savedLight = remember { MaskLight.saved(context) }
+    val chosen by savedLight.changes.collectAsState(savedLight.value)
+    var frame by remember { mutableLongStateOf(0L) }
+    val away = remember { Animatable(if (entrance == null) 0f else 1f) }
+    val owner = LocalLifecycleOwner.current
 
-    Box(modifier.semantics { contentDescription = "Omni Ninja" }, Alignment.Center) {
-        if (stage != null && state != Stage.State.Broken) AndroidView({ TextureView(it).also(stage::attachTo) }, Modifier.fillMaxSize())
-        if (state != Stage.State.Ready) Image(painterResource(standIn), null, Modifier.fillMaxSize())
+    SideEffect {
+        figure.light = chosen.or(light)
+        figure.hasSash = hasSash
+        figure.actor.mood = mood
+        figure.actor.play(move)
+    }
+    LaunchedEffect(style, shot) {
+        figure.art = NinjaArt.load(context, style, shot)
+        frame++
+    }
+    LaunchedEffect(entrance) {
+        if (entrance == null) return@LaunchedEffect
+        away.snapTo(1f)
+        away.animateTo(0f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow))
+    }
+    LaunchedEffect(figure, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var last = 0L
+            while (true) withInfiniteAnimationFrameNanos { now ->
+                val mouth = speaker.mouth()
+                // While he is silent, half of the pictures are enough.
+                if (last == 0L || mouth != null || figure.bars.isVisible || now - last > 30_000_000) {
+                    if (last != 0L) figure.update(((now - last) / 1e9f).coerceAtMost(0.1f), mouth)
+                    last = now
+                    frame = now
+                }
+            }
+        }
+    }
+
+    Canvas(
+        modifier
+            .semantics { contentDescription = "Omni Ninja" }
+            .graphicsLayer {
+                translationX = away.value * size.width * 0.8f
+                alpha = (1 - away.value).coerceIn(0f, 1f)
+            },
+    ) {
+        if (frame >= 0) figure.draw(this)
     }
 }
 
-private class SceneNotes(private val speaker: Speaker) : Direction {
-    @Volatile override var shot = Shot.Half
-    @Volatile override var light = 0
-    @Volatile override var turn = 0f
+/** The same ninja for the window of the floating one, which is no Compose screen. Draws only when it is told to. */
+class NinjaFrame(context: Context) : View(context) {
+    val figure = NinjaFigure()
+    private val scope = CanvasDrawScope()
 
-    override fun mouth() = speaker.mouth()
+    fun update(seconds: Float, mouth: FloatArray?) {
+        figure.update(seconds, mouth)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        scope.draw(Density(resources.displayMetrics.density), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(canvas), Size(width.toFloat(), height.toFloat())) { figure.draw(this) }
+    }
 }
