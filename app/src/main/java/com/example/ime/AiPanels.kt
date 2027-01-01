@@ -1,5 +1,6 @@
 package com.example.ime
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -106,7 +107,7 @@ internal fun AnswerPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier) 
         when (val state = ai.state) {
             AiCore.State.Asking -> Unit
             is AiCore.State.Thinking -> {
-                Box(room, Alignment.Center) { SpinningStar("${state.brain ?: "The AI"} is thinking", look) }
+                Box(room, Alignment.Center) { PanelStar("${state.who ?: "The AI"} is thinking", look) }
                 PanelKeys { PanelKey("CANCEL", look, ai::stop, Modifier.weight(1f).fillMaxHeight()) }
             }
             is AiCore.State.Answer -> {
@@ -141,14 +142,23 @@ private fun Reading(text: String, look: KeyLook, modifier: Modifier) =
     }
 
 @Composable
-private fun SpinningStar(description: String, look: KeyLook) {
+private fun PanelStar(description: String, look: KeyLook) {
+    if (look.isNinja) {
+        // The big one fills the room that it has.
+        SpinningStar(R.drawable.star_neon, description, Modifier.sizeIn(maxWidth = 210.dp, maxHeight = 210.dp).fillMaxSize(), turn = 5_000)
+    } else {
+        SpinningStar(R.drawable.star_six, description, Modifier.size(72.dp))
+    }
+}
+
+/** Spins while an AI is thinking. One [turn] takes so many milliseconds. */
+@Composable
+internal fun SpinningStar(@DrawableRes star: Int, description: String?, modifier: Modifier, turn: Int = 1_400) {
     val angle by rememberInfiniteTransition(label = "star").animateFloat(
         0f,
         360f,
-        infiniteRepeatable(tween(if (look.isNinja) 5_000 else 1_400, easing = LinearEasing)),
+        infiniteRepeatable(tween(turn, easing = LinearEasing)),
         label = "angle",
     )
-    // The big one fills the room that it has.
-    val size = if (look.isNinja) Modifier.sizeIn(maxWidth = 210.dp, maxHeight = 210.dp).fillMaxSize() else Modifier.size(72.dp)
-    Image(painterResource(if (look.isNinja) R.drawable.star_neon else R.drawable.star_six), description, size.rotate(angle))
+    Image(painterResource(star), description, modifier.rotate(angle))
 }

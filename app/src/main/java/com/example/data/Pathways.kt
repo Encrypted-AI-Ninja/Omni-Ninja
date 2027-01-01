@@ -30,6 +30,9 @@ class Pathways(context: Context) {
     /** Pathway A: the AIs in the cloud. */
     val cloud = SavedSwitch(context, "pathway_cloud", isOnAtFirst = true)
 
+    /** Pathway C: the AI on the phone itself. */
+    val local = SavedSwitch(context, "pathway_local")
+
     /** Pathway D: what the app does when the network is gone. Costs nothing, so it is ready before it is needed. */
     val blackout = SavedSwitch(context, "pathway_blackout", isOnAtFirst = true)
 

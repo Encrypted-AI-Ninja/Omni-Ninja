@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Google's library for the phone's own AI needs Android 8. On older phones it is never touched: see LocalModel. -->
+    <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt, com.google.mlkit.genai.common, com.google.mlkit.genai.schema" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To notice when the network is gone. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -74,6 +77,14 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Steps in front of the user's app while the phone's own AI works for the keyboard. -->
+        <activity
+            android:name=".ime.FrontActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Only Android itself may use the keyboard. That is what the permission says. -->
         <service
             android:name=".ime.NinjaSeekService"
@@ -86,6 +97,22 @@
             <meta-data
                 android:name="android.view.im"
                 android:resource="@xml/ninja_seek" />
+        </service>
+
+        <!--
+          Google's library for the phone's own AI. It starts when the user switches that AI on, and not with the app. It counts how
+          it is used and wants to send that to Google. Without an address it can't: pathway C promises that nothing leaves the phone.
+        -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
         </service>
     </application>
 

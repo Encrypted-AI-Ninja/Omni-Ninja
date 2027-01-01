@@ -9,6 +9,7 @@ import com.example.data.ClaudeApiService
 import com.example.data.ClaudeClient
 import com.example.data.CloudBrain
 import com.example.data.GeminiApiService
+import com.example.data.LocalModel
 import com.example.data.Question
 import com.example.data.RetrofitClient
 import java.io.InputStream
@@ -31,6 +32,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.KeyGeneratorSpi
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactorySpi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -241,5 +244,29 @@ class FakeBrain(private val name: String, var respond: suspend (Question) -> Bra
   override suspend fun checkKey(): BrainReply {
     checks++
     return BrainReply.Answer("The key works.")
+  }
+}
+
+/** An AI on the phone itself. */
+class FakeModel : LocalModel {
+  var status = LocalModel.Status.Ready
+  var reply = "Local reply"
+  var trouble: LocalModel.Trouble.Kind? = null
+  var download: Flow<Float?> = emptyFlow()
+  val asked: MutableList<String> = CopyOnWriteArrayList()
+
+  /** Android only serves the app in front. */
+  var needsFront = false
+  var isInFront = false
+
+  override suspend fun status() = status
+
+  override fun download() = download
+
+  override suspend fun answer(prompt: String): String {
+    if (needsFront && !isInFront) throw LocalModel.Trouble(LocalModel.Trouble.Kind.NotInFront)
+    trouble?.let { throw LocalModel.Trouble(it) }
+    asked += prompt
+    return reply
   }
 }

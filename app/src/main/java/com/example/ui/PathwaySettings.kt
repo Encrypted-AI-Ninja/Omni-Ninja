@@ -13,9 +13,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +29,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.CloudStop
+import com.example.data.LocalBrain
+import com.example.data.LocalBrain.State
 import com.example.data.Pathways
 import com.example.data.SavedSwitch
 import com.example.data.Team
@@ -35,7 +39,10 @@ import com.example.ui.theme.Gold
 import com.example.ui.theme.Mist
 import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.SteelPit
+import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarningOrange
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The ways in which the app gets its work done. Each has its own switch, so that it suits every phone. */
 @Composable
@@ -49,6 +56,8 @@ fun PathwaySettings() {
         Body("How the ninja gets things done. Switch on what suits you and this phone.")
         Gap(18.dp)
         CloudPathway(pathways)
+        NextPathway()
+        LocalPathway(pathways, remember { LocalBrain(context) })
         NextPathway()
         SavedSwitchRow(
             pathways.blackout,
@@ -108,6 +117,51 @@ private fun CloudPathway(pathways: Pathways) {
             Team.ClaudeOnly -> "Everything goes to Claude, the quick work too. Gemini gets nothing."
         },
     )
+}
+
+@Composable
+internal fun LocalPathway(pathways: Pathways, brain: LocalBrain) {
+    val isOn by pathways.local.changes.collectAsState(pathways.local.isOn)
+    val state by brain.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val isThere = state != State.Missing && state != State.Looking
+    LaunchedEffect(brain) {
+        brain.look()
+        // A download goes on without us. Android does not say how far it is then.
+        while (brain.state.value == State.Downloading(null)) {
+            delay(5_000)
+            brain.look()
+        }
+    }
+
+    SwitchRow(
+        "C: On-device AI",
+        "Some newer phones carry an AI of their own. With this on, it does the keyboard's rewrites: free, without any network, and your " +
+            "text never leaves the phone. Android wants it in front of the app you are writing in, so the keyboard may step aside for a moment.",
+        isOn && isThere,
+        { pathways.local.isOn = !isOn },
+        Modifier.testTag("switch_pathway_local"),
+        isEnabled = isThere,
+    )
+    Gap(10.dp)
+    when (val state = state) {
+        State.Looking -> Badge("LOOKING...", Mist)
+        State.Missing -> Badge("NOT ON THIS PHONE", WarningOrange)
+        State.Silent -> Badge("DOES NOT ANSWER RIGHT NOW", WarningOrange)
+        State.Ready -> Badge("READY", SuccessGreen)
+        is State.Downloading -> Badge("ON ITS WAY" + state.share?.let { ": ${(it * 100).toInt()}%" }.orEmpty(), Gold)
+        is State.CanDownload -> {
+            Badge("NEEDS A DOWNLOAD", Gold)
+            state.problem?.let {
+                Gap(8.dp)
+                Note(it, color = WarningOrange)
+            }
+            Gap(12.dp)
+            ForgedButton("DOWNLOAD", CarbonGoldForge, { scope.launch { brain.download() } }, Modifier.fillMaxWidth())
+            Gap(8.dp)
+            Note("Android fetches it from Google. It is big, so use Wi-Fi.")
+        }
+    }
 }
 
 /** One of a few things to choose from. */

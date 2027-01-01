@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.example.data.Brains
+import com.example.data.LocalBrain
+import com.example.data.LocalModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -28,6 +30,7 @@ class Keyboard(
     private val scope: CoroutineScope,
     private val phone: Phone,
     brains: Brains = Brains(context),
+    localModel: LocalModel? = LocalModel.ofThisPhone(context),
 ) : KeyActions {
 
     /** What only the keyboard service can do. */
@@ -45,6 +48,9 @@ class Keyboard(
 
         /** Asks the user whether the app may use it. Only needed once. */
         fun askForMicrophone()
+
+        /** Does the work while this app is in front of the one with the text field. Null if the user stops it. */
+        suspend fun <T : Any> inFront(work: suspend () -> T): T?
     }
 
     private val savedSettings = SavedKeyboardSettings(context)
@@ -65,7 +71,12 @@ class Keyboard(
     var typist by mutableStateOf<Typist?>(null)
         private set
 
-    val ai = AiCore(context, scope, brains) { settings }
+    private val local = LocalBrain(context, localModel) {
+        isAway = true
+        phone.inFront(it)
+    }
+
+    val ai = AiCore(context, scope, brains, local) { settings }
 
     /** What the keys type into: the text field, or the prompt of the AI panel. */
     val target by derivedStateOf { if (panel == Panel.AiCore && ai.state == AiCore.State.Asking) ai.typist else typist }
@@ -86,6 +97,9 @@ class Keyboard(
         private set
 
     private var isOpen = false
+
+    /** True while another screen is in front of the text field, because the phone's own AI wants that. The field comes back. */
+    private var isAway = false
 
     /** Nothing is remembered, suggested or sent: in passwords, in private tabs, on a locked phone, before curious eyes. */
     private val isDiscreet get() = isStealth || isLocked || typist?.field?.isPrivate == true
@@ -132,8 +146,11 @@ class Keyboard(
         if (isSameField && last?.shift == Shift.Locked) next.lockShift()
         if (!isSameField || last == null || last.field.wantsNumbers != next.field.wantsNumbers) page = openingPage(next.field)
         if (!isSameField) {
-            panel = Panel.None
-            ai.reset()
+            if (!isAway || last?.field?.isSameAs(next.field) != true) {
+                panel = Panel.None
+                ai.reset()
+            }
+            isAway = false
         }
         typist = next
         isLocked = lock.isDeviceLocked
@@ -153,7 +170,7 @@ class Keyboard(
         dictation.stop()
         typist?.leave()
         speller.forget()
-        ai.stop()
+        if (!isAway) ai.stop()
         logins.clear()
         isOpen = false
     }

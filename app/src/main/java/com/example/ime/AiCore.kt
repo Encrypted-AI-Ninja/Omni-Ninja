@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import com.example.data.Brain
 import com.example.data.BrainReply
 import com.example.data.Brains
+import com.example.data.LocalBrain
 import com.example.data.Question
 import com.example.data.Work
 import kotlinx.coroutines.CoroutineScope
@@ -37,14 +38,20 @@ enum class AiTask(val label: String, val order: String) {
 }
 
 /** Lets an AI write a text, or work on the one in the open field. Nothing is sent before the user taps. */
-class AiCore(context: Context, private val scope: CoroutineScope, private val brains: Brains, private val settings: () -> KeyboardSettings) {
+class AiCore(
+    context: Context,
+    private val scope: CoroutineScope,
+    private val brains: Brains,
+    private val local: LocalBrain,
+    private val settings: () -> KeyboardSettings,
+) {
 
     sealed interface State {
         /** The user says what to do. */
         data object Asking : State
 
-        /** @property brain who thinks. Null until that is decided. */
-        data class Thinking(val brain: Brain?) : State
+        /** Null until it is decided who thinks. */
+        data class Thinking(val who: String?) : State
 
         /** @property checker who could give a second opinion on it, or null */
         data class Answer(val text: String, val checker: Brain?) : State
@@ -97,9 +104,16 @@ class AiCore(context: Context, private val scope: CoroutineScope, private val br
         this.order = order
         again = { ask(kind, order) }
         think {
-            val brain = brains.pick(kind)
-            state = State.Thinking(brain)
-            state = show(brains.ask(kind, Question(question(order), INSTRUCTION), brain), brains.otherThan(brain))
+            val question = Question(question(order), INSTRUCTION)
+            if (local.isInCharge()) {
+                state = State.Thinking("This phone")
+                // No second opinion: that would send the text to the cloud after all.
+                state = show(local.ask(question), checker = null)
+            } else {
+                val brain = brains.pick(kind)
+                state = State.Thinking(brain.name)
+                state = show(brains.ask(kind, question, brain), brains.otherThan(brain))
+            }
         }
     }
 
@@ -112,7 +126,7 @@ class AiCore(context: Context, private val scope: CoroutineScope, private val br
     private fun check(answer: String, checker: Brain) {
         again = { check(answer, checker) }
         think {
-            state = State.Thinking(checker)
+            state = State.Thinking(checker.name)
             val question = "${question(order)}\n\nAnswer of the other AI:\n<<<\n$answer\n>>>"
             state = show(brains.ask(Work.SecondOpinion, Question(question, "$INSTRUCTION $CHECK"), checker), checker = null)
         }

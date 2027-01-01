@@ -14,6 +14,8 @@ import com.example.PhoneKeyStore
 import com.example.claudeAnswer
 import com.example.data.Brain
 import com.example.data.BrainKey
+import com.example.data.LocalModel
+import com.example.data.Pathways
 import com.example.data.SavedSwitch
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
 import com.example.ime.OpenKeyboard.Companion.PLAIN
@@ -340,6 +342,84 @@ class AiCoreTest {
   }
 
   private fun saveClaudeKey() = runBlocking { BrainKey(phone.context, Brain.Claude).save("sk-ant-not-a-real-key") }
+
+  // --- The phone's own AI ---
+
+  @Test
+  fun `the phone's own AI rewrites without the cloud, even in offline mode`() {
+    useLocalAi()
+    SavedSwitch.offlineMode(phone.context).isOn = true
+    phone.open(PLAIN, "i has cheezburger")
+
+    phone.tap("AI CORE", "FIX TYPOS")
+    phone.waitFor("Local reply")
+
+    assertTrue(phone.phone.model.asked.single(), "i has cheezburger" in phone.phone.model.asked.single())
+    phone.tap("REPLACE")
+    assertEquals("Local reply", phone.text)
+    assertEquals(0, google.requests.size + anthropic.requests.size)
+  }
+
+  @Test
+  fun `after the phone's own AI there is no second opinion from the cloud`() {
+    useLocalAi()
+    runBlocking { BrainKey(phone.context, Brain.Claude).save("sk-ant-not-a-real-key") }
+    phone.open(PLAIN, "hello")
+
+    phone.tap("AI CORE", "FORMAL")
+    phone.waitFor("Local reply")
+
+    phone.find("SECOND OPINION FROM CLAUDE").assertDoesNotExist()
+    phone.find("SECOND OPINION FROM GEMINI").assertDoesNotExist()
+  }
+
+  @Test
+  fun `a phone without an AI of its own asks the cloud, whatever the switch says`() {
+    useLocalAi()
+    phone.phone.model.status = LocalModel.Status.Missing
+    phone.open(PLAIN, "hello")
+
+    phone.tap("AI CORE", "FORMAL")
+    phone.waitFor("Gemini reply")
+  }
+
+  @Test
+  fun `the answer is there when the text field comes back from behind our own screen`() {
+    useLocalAi()
+    phone.phone.model.needsFront = true
+    phone.phone.onLeave = { phone.keyboard.close() }
+    phone.open(PLAIN, "i has cheezburger")
+
+    phone.tap("AI CORE", "FIX TYPOS")
+    phone.waitFor("Local reply")
+    phone.open(PLAIN, "i has cheezburger")
+
+    phone.find("Local reply").assertExists()
+    phone.tap("REPLACE")
+    assertEquals("Local reply", phone.text)
+  }
+
+  @Test
+  fun `another field than the one before never sees the answer`() {
+    useLocalAi()
+    phone.phone.model.needsFront = true
+    phone.phone.onLeave = { phone.keyboard.close() }
+    phone.open(PLAIN, "my secret")
+    phone.tap("AI CORE", "FIX TYPOS")
+    phone.waitFor("Local reply")
+
+    phone.open(PLAIN, "", app = "com.example.other")
+
+    phone.find("Local reply").assertDoesNotExist()
+    phone.find("q").assertExists()
+  }
+
+  private fun useLocalAi() {
+    Pathways(phone.context).local.isOn = true
+    phone.phone.model.status = LocalModel.Status.Ready
+  }
+
+  // --- The end ---
 
   @Test
   fun `CANCEL stops the request, and so does leaving the field`() {

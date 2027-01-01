@@ -35,6 +35,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -494,9 +495,9 @@ private val BRUSHED_GOLD = listOf(
 
 /** A setting that is on or off. A tap anywhere in the row switches it. */
 @Composable
-fun SwitchRow(name: String, about: String, isOn: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun SwitchRow(name: String, about: String, isOn: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, isEnabled: Boolean = true) {
     Row(
-        modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch) { onToggle() },
+        modifier.fillMaxWidth().toggleable(isOn, isEnabled, Role.Switch) { onToggle() },
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -505,7 +506,7 @@ fun SwitchRow(name: String, about: String, isOn: Boolean, onToggle: () -> Unit, 
             Gap(3.dp)
             Note(about)
         }
-        GoldSwitch(isOn, onToggle = null)
+        GoldSwitch(isOn, onToggle = null, Modifier.alpha(if (isEnabled) 1f else 0.4f))
     }
 }
 

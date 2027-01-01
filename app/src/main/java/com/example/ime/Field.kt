@@ -10,12 +10,15 @@ import android.view.inputmethod.EditorInfo.IME_MASK_ACTION
 /** What the keyboard has to know about the text field it types into. */
 class Field(info: EditorInfo) {
     private val type = info.inputType
+    private val id = info.fieldId
     private val kind = type and InputType.TYPE_MASK_CLASS
     private val isText = kind == InputType.TYPE_CLASS_TEXT
     private val variation = if (isText) type and InputType.TYPE_MASK_VARIATION else -1
 
     /** The app the field belongs to. */
     val app: String = info.packageName.orEmpty()
+
+    fun isSameAs(other: Field) = app == other.app && id == other.id && type == other.type
 
     /** A terminal or a game. It has no text and only understands key presses. */
     val isBareKeys = kind == InputType.TYPE_NULL

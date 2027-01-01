@@ -26,9 +26,11 @@ import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeAnthropic
 import com.example.FakeGoogle
+import com.example.FakeModel
 import com.example.data.Brains
 import com.example.data.Claude
 import com.example.data.Gemini
+import com.example.data.LocalModel
 import org.robolectric.Shadows.shadowOf
 
 /** The keyboard on the screen, typing into a real text field. */
@@ -92,7 +94,7 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
     rule.setContent {
       val scope = rememberCoroutineScope()
       val density = LocalDensity.current.density
-      keyboard = remember { Keyboard(context, scope, phone, Brains(context, Gemini(context, google.api), Claude(context, anthropic.api))) }
+      keyboard = remember { Keyboard(context, scope, phone, Brains(context, Gemini(context, google.api), Claude(context, anthropic.api)), phone.model) }
       window = LocalView.current.rootView
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { KeyboardView(keyboard) }
     }
@@ -149,6 +151,12 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
   fun waitForPart(text: String) = waitUntil { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
   class FakePhone : Keyboard.Phone {
+    /** The phone's own AI. Most phones have none. */
+    val model = FakeModel().apply { status = LocalModel.Status.Missing }
+
+    /** What happens when another screen covers the text field, and when it is gone. */
+    var onLeave: () -> Unit = {}
+    var onReturn: () -> Unit = {}
     var vibrations = 0
     val opened = mutableListOf<String>()
 
@@ -170,6 +178,15 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
 
     override fun askForMicrophone() {
       opened += "microphone"
+    }
+
+    override suspend fun <T : Any> inFront(work: suspend () -> T): T? {
+      onLeave()
+      model.isInFront = true
+      return work().also {
+        model.isInFront = false
+        onReturn()
+      }
     }
   }
 

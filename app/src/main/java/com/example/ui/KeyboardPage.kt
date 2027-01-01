@@ -557,7 +557,11 @@ private fun AiCard() {
         Gap(14.dp)
         Setting(
             "Offline mode",
-            if (isOffline) "AI CORE can't answer while this is on. Nothing goes to the cloud." else "AI CORE asks the cloud when you tap one of its buttons.",
+            if (isOffline) {
+                "Nothing goes to the cloud while this is on. AI CORE then needs an AI on the phone itself: pathway C."
+            } else {
+                "AI CORE asks the cloud when you tap one of its buttons. With pathway C on, it asks the phone itself."
+            },
             isOffline,
         ) { offlineMode.isOn = !isOffline }
         CardDivider()
