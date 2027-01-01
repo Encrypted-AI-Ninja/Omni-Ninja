@@ -97,18 +97,23 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import kotlin.math.ceil
 import com.example.R
 import com.example.ui.shrinkToFit
 import com.example.ui.textGlow
 
-private val STRIP = 48.dp
+internal val STRIP = 48.dp
 
 /** The whole keyboard: the strip with the tools, and the keys. It is as tall as the user wants it. */
 @Composable
 fun KeyboardView(keyboard: Keyboard) {
     val field = keyboard.typist?.field ?: return
     val settings = keyboard.settings
-    val look = remember(settings, keyboard.isStealth) { KeyLook(settings, keyboard.isStealth) }
+    val isHidden = keyboard.isStealth || keyboard.isXRay
+    val look = remember(settings, isHidden) { KeyLook(settings, isHidden) }
     val screen = LocalConfiguration.current.screenHeightDp
     val height = settings.heightOn(screen, field.app).dp - look.top - STRIP
     val lift = settings.liftOn(screen, field.app).dp
@@ -118,13 +123,20 @@ fun KeyboardView(keyboard: Keyboard) {
     MakeRoomForNavigationBar(bar)
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
         Column(Modifier.fillMaxWidth().then(look.frame(below)).navigationBarsPadding().padding(top = look.top, bottom = lift)) {
+            CaughtCard(keyboard, look)
+            LiveBar(keyboard, look)
             Strip(keyboard, look)
             val room = Modifier.fillMaxWidth().height(height).padding(start = look.side, end = look.side, bottom = look.bottom)
             when {
                 keyboard.panel == Panel.Clips -> ClipsPanel(keyboard, look, room)
                 keyboard.panel == Panel.AiCore && keyboard.ai.state != AiCore.State.Asking -> AnswerPanel(keyboard, look, room)
+                keyboard.panel == Panel.Drawer -> DrawerPanel(keyboard, look, room)
+                keyboard.panel == Panel.Review -> ReviewPanel(keyboard, look, room)
+                keyboard.panel == Panel.Diagnostics -> DiagnosticsPanel(keyboard, look, room)
+                keyboard.panel == Panel.Messages && keyboard.replies.to == null -> MessagesPanel(keyboard, look, room)
                 else -> {
                     if (keyboard.panel == Panel.AiCore) PromptPanel(keyboard, look)
+                    if (keyboard.panel == Panel.Messages) ReplyPanel(keyboard, look)
                     Keys(keyboard, look, height)
                 }
             }
@@ -147,10 +159,12 @@ private fun MakeRoomForNavigationBar(bar: Int) {
 private fun Strip(keyboard: Keyboard, look: KeyLook) {
     val dictation = keyboard.dictation
     val note = dictation.note
+    val notice = keyboard.notice
     val suggestions = keyboard.suggestions
     when {
         dictation.isOn -> Listening(dictation, look)
         note != null -> Note(note, dictation::stop, look)
+        notice != null -> Note(notice, keyboard::closeNotice, look)
         keyboard.logins.chips.isNotEmpty() && keyboard.panel == Panel.None && !keyboard.isStealth -> Logins(keyboard, look)
         suggestions.isNotEmpty() && keyboard.panel == Panel.None -> Suggestions(suggestions, keyboard, look)
         else -> Tools(keyboard, look)
@@ -230,63 +244,18 @@ private fun Suggestions(suggestions: List<String>, keyboard: Keyboard, look: Key
     }
 }
 
+/** @param signal a color that says something about the tool, or null */
 @Composable
-private fun Tools(keyboard: Keyboard, look: KeyLook) {
-    val target = keyboard.target
-    Row(Modifier.fillMaxWidth().height(STRIP).padding(horizontal = look.side), verticalAlignment = Alignment.CenterVertically) {
-        Tool(Icons.AutoMirrored.Filled.Undo, "Undo", look, keyboard::undo, isEnabled = target?.canUndo == true)
-        Tool(Icons.AutoMirrored.Filled.Redo, "Redo", look, keyboard::redo, isEnabled = target?.canRedo == true)
-        Tool(Icons.Filled.ContentPaste, "Clipboard", look, { keyboard.show(Panel.Clips) }, isOpen = keyboard.panel == Panel.Clips)
-        Tool(Icons.Filled.Mic, "Voice typing", look, keyboard::startDictation)
-        AiTool(look, { keyboard.show(Panel.AiCore) }, isOpen = keyboard.panel == Panel.AiCore)
-        Tool(Icons.Filled.Settings, "Keyboard settings", look, keyboard::openSettings)
-        Tool(Icons.Filled.Language, "Other keyboards", look, keyboard::chooseKeyboard)
+internal fun ToolIcon(icon: ImageVector, name: String?, look: KeyLook, isOpen: Boolean, modifier: Modifier, signal: Color? = null) {
+    when {
+        signal != null && look.hasStars -> Icon(icon, name, modifier, tint = signal)
+        isOpen -> Icon(icon, name, modifier, tint = look.accent)
+        else -> Icon(icon, name, modifier.then(look.metal()), tint = look.tools)
     }
 }
 
 @Composable
-private fun RowScope.Tool(
-    icon: ImageVector,
-    name: String,
-    look: KeyLook,
-    onClick: () -> Unit,
-    isEnabled: Boolean = true,
-    isOpen: Boolean = false,
-) {
-    StripButton(look, onClick, Modifier.weight(1f), isEnabled, isOpen) {
-        ToolIcon(icon, name, look, isOpen, Modifier.size(22.dp).alpha(if (isEnabled) 1f else 0.35f))
-    }
-}
-
-@Composable
-private fun ToolIcon(icon: ImageVector, name: String?, look: KeyLook, isOpen: Boolean, modifier: Modifier) {
-    if (isOpen) Icon(icon, name, modifier, tint = look.accent) else Icon(icon, name, modifier.then(look.metal()), tint = look.tools)
-}
-
-@Composable
-private fun RowScope.AiTool(look: KeyLook, onClick: () -> Unit, isOpen: Boolean) {
-    val name = Modifier.semantics { contentDescription = "AI CORE" }
-    if (!look.isNinja) {
-        return StripButton(look, onClick, Modifier.weight(1f).then(name), isOpen = isOpen) {
-            KeyText("AI", 21.dp, if (isOpen) look.accent else look.letters, look, Modifier.clearAndSetSemantics {})
-        }
-    }
-    Box(Modifier.weight(1.6f)) {
-        StripButton(look, onClick, name, isOpen = isOpen) {
-            // Leaves some room for the star.
-            Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                ToolIcon(Icons.Filled.AutoAwesome, null, look, isOpen, Modifier.size(17.dp))
-                KeyText("AI", 17.dp, if (isOpen) look.accent else look.words, look, Modifier.clearAndSetSemantics {}, look.keyFont)
-            }
-        }
-        // Sticks out over the edge of the keyboard.
-        val place = Modifier.align(AbsoluteAlignment.TopRight).absoluteOffset(x = 5.dp, y = (-6).dp).size(33.dp)
-        if (look.hasStars) Image(painterResource(R.drawable.ic_steel_star), null, place)
-    }
-}
-
-@Composable
-private fun StripButton(
+internal fun StripButton(
     look: KeyLook,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -350,6 +319,17 @@ private fun Modifier.fingersOn(touches: Touches) = pointerInput(touches) {
     }
 }
 
+/** The fuse on the space bar burns from left to right. */
+private fun Modifier.burning(burned: () -> Float?) = drawWithContent {
+    val share = burned()
+    if (share != null) {
+        val room = 4.dp.toPx()
+        val round = CornerRadius(8.dp.toPx())
+        drawRoundRect(Color(0xFFFF5A3C), Offset(room, room), Size((size.width - 2 * room) * (0.06f + 0.94f * share), size.height - 2 * room), round, alpha = 0.55f)
+    }
+    drawContent()
+}
+
 /** What stands on a key: a text or an icon. */
 private class Face(val text: String, val icon: ImageVector? = null, val name: String? = null)
 
@@ -359,7 +339,7 @@ private fun KeyFace(placed: PlacedKey, keyboard: Keyboard, look: KeyLook, rowHei
     val face = faceOf(key, keyboard)
     val ink = look.ink(key)
     Box(
-        look.plate(key) { placed.isPressed }.semantics(mergeDescendants = true) {
+        look.plate(key) { placed.isPressed }.burning { if (key == Key.Space) keyboard.fuse else null }.semantics(mergeDescendants = true) {
             role = Role.Button
             if (face.name != null) contentDescription = face.name
             if (key == Key.Shift) selected = keyboard.shift == Shift.Locked
@@ -395,7 +375,10 @@ private fun faceOf(key: Key, keyboard: Keyboard): Face = when (key) {
         Shift.Locked -> Face("", KeyIcons.ShiftLocked, "Shift")
     }
     Key.Backspace -> Face("", Icons.AutoMirrored.Outlined.Backspace, "Backspace")
-    Key.Space -> Face("SPACE", name = "Space")
+    Key.Space -> keyboard.fuse.let { burned ->
+        // In words, so that it is no surprise: letting go puts the fuse out.
+        if (burned == null) Face("SPACE", name = "Space") else Face("BOOM IN ${ceil((1 - burned) * 1.8f).toInt().coerceAtLeast(1)}", name = "The fuse burns. Let go to put it out.")
+    }
     Key.Enter -> keyboard.enterLabel?.let { Face(it) } ?: when (keyboard.enterAction) {
         EditorInfo.IME_ACTION_SEARCH -> Face("", Icons.Filled.Search, "Search")
         EditorInfo.IME_ACTION_SEND -> Face("", Icons.AutoMirrored.Filled.Send, "Send")

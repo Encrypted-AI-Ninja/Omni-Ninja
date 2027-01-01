@@ -1700,6 +1700,8 @@ fun VaultTab(viewModel: CompanionViewModel) {
             PriceChart(btcHistory)
         }
 
+        MemosCard()
+
         // Subscription Sniper Outflow lists
         ForgedCard(art = { Lattice(SmallLattice) }) {
             Heading("BLOCK 4.2: SUBSCRIPTION SNIPER", Modifier.padding(end = 40.dp))

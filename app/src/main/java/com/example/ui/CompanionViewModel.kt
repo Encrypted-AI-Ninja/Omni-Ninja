@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.grab.Catches
 import com.example.debug.DebugDrop
 import com.example.debug.DropFolders
 import com.example.debug.RoninDebugChopperWorker
@@ -1113,6 +1114,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             talk.clear()
             summon.dismiss()
             Vault(getApplication()).eraseAll()
+            VaultFiles(getApplication()).eraseAll()
+            Catches(getApplication()).dropAll()
             RoninDebugChopperWorker.wipe(getApplication())
             _debugDrop.value = null
             delay(1500)

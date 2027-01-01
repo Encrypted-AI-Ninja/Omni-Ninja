@@ -262,9 +262,11 @@ class Typist(
 
     // --- Other things than text ---
 
+    fun takes(type: String) = EditorInfoCompat.getContentMimeTypes(info).any { ClipDescription.compareMimeTypes(type, it) }
+
     /** Hands a picture or a file over to the app. Returns false if this field does not take it. */
     fun attach(uri: Uri, name: String, type: String): Boolean {
-        if (EditorInfoCompat.getContentMimeTypes(info).none { ClipDescription.compareMimeTypes(type, it) }) return false
+        if (!takes(type)) return false
         val content = InputContentInfoCompat(uri, ClipDescription(name, arrayOf(type)), null)
         return InputConnectionCompat.commitContent(connection, info, content, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
     }

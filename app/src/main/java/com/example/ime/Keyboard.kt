@@ -16,6 +16,8 @@ import com.example.data.Brains
 import com.example.data.LocalBrain
 import com.example.data.LocalModel
 import com.example.data.SavedSwitch
+import com.example.debug.DebugDrop
+import com.example.debug.RoninDebugChopperWorker
 import com.example.files.OrganizerActivity
 import com.example.grab.CaptureActivity
 import com.example.grab.Catch
@@ -378,7 +380,8 @@ class Keyboard(
             Tool.Redo -> redo()
             Tool.Clipboard -> show(Panel.Clips)
             Tool.Voice -> startDictation()
-            Tool.Ai -> show(Panel.AiCore)
+            // Several paragraphs are easier to work on one by one.
+            Tool.Ai -> show(if (panel == Panel.Review) Panel.Review else if (panel != Panel.AiCore && hasParagraphs()) Panel.Review else Panel.AiCore)
             Tool.Review -> show(Panel.Review)
             Tool.Messages -> show(Panel.Messages)
             Tool.Diagnostics -> show(Panel.Diagnostics)
@@ -396,6 +399,18 @@ class Keyboard(
             Tool.Pdf -> savePdf()
             Tool.Settings -> openSettings()
             Tool.Keyboards -> chooseKeyboard()
+        }
+    }
+
+    /** Another screen, such as one of Android's own pages. */
+    fun openScreen(screen: Intent) = go(screen)
+
+    /** Five files with everything about the last minutes, for the AIs to look at. Their notification leads to them. */
+    fun makeDebugDrop() {
+        notice = MAKING_DROP
+        scope.launch {
+            RoninDebugChopperWorker.announce(context, DebugDrop(context).chop())
+            notice = DROP_READY
         }
     }
 
@@ -575,6 +590,8 @@ class Keyboard(
         ai.open(if (problem == null) typist?.textToWorkOn().orEmpty() else "", problem)
     }
 
+    private fun hasParagraphs() = whyNotAsk() == null && Review.count(typist?.wholeText().orEmpty()) > 1
+
     private fun whyNotAsk(): String? = when {
         isLocked -> AiCore.LOCKED
         isStealth -> AiCore.HIDDEN
@@ -649,6 +666,8 @@ class Keyboard(
         private const val READABLE = 1_100
 
         const val LOCKED = "Unlock the phone first."
+        private const val MAKING_DROP = "Packing the debug drop..."
+        private const val DROP_READY = "The debug drop is ready. Its notification leads to it."
         const val PRIVATE = "This is a private field. It is not read aloud, printed or sent."
         private const val NO_VOICE = "This phone has no voice. Android's settings for text-to-speech can install one."
         private const val BUSY_MICROPHONE = "The microphone is busy. Is another app using it?"

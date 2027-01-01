@@ -161,6 +161,10 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         }
                         TurnOnCard(setup, state)
                         LookCard(settings, saved::change)
+                        StripCard(settings, saved::change)
+                        StealthCard(settings, saved::change)
+                        MessagesCard()
+                        QuickAppsCard()
                         LettersCard(settings, saved::change)
                         FeelCard(settings, saved::change)
                         TypingCard(settings, saved::change)
@@ -611,7 +615,9 @@ private fun MovesCard() {
 }
 
 private val MOVES = listOf(
+    "The eye in the frame" to "Hold it to look through the keyboard at the page behind it. Tap it twice, and it stays like that while you type.",
     "Hold 1" to "Hides the keyboard from curious eyes. The keys still work. Hold 2 to see them again.",
+    "Hold the space bar" to "After two and a half seconds the whole text is gone for good. Let go early to keep it.",
     "Slide before you let go" to "Landed on the wrong key? Slide to the right one.",
     "Tap shift twice" to "Capitals stay on until you tap it again.",
     "Hold the erase key" to "Erases letter by letter, then word by word.",
@@ -628,7 +634,7 @@ private fun ResetCard(onReset: () -> Unit) {
 
 /** For what only Android's own windows can change. Looks at it again each time the user comes back from there. */
 @Composable
-private fun <T> lookAgain(look: () -> T): T {
+internal fun <T> lookAgain(look: () -> T): T {
     var seen by remember { mutableStateOf(look()) }
     LifecycleResumeEffect(Unit) {
         seen = look()

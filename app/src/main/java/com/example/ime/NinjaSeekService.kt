@@ -10,6 +10,7 @@ import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -21,6 +22,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.data.Blackout
 import com.example.shieldWith
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** The Ninja Seek keyboard as Android sees it. It opens whenever a text field is tapped, in any app. */
@@ -40,6 +42,8 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         lifecycleScope.launch { ClipboardReaper(this@NinjaSeekService).reap() }
         lifecycleScope.launch { Blackout(this@NinjaSeekService).keepLog() }
         window.window?.shieldWith(this)
+        // Android only asks for the insets again when something is laid out anew.
+        lifecycleScope.launch { snapshotFlow { keyboard.isXRay }.drop(1).collect { window.window?.decorView?.requestLayout() } }
     }
 
     override fun onCreateInputView(): View {
@@ -58,6 +62,18 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         val place = IntArray(2)
         view.getLocationOnScreen(place)
         if (lifecycle.currentState == Lifecycle.State.RESUMED && view.height > 0) KeyboardRim.isAt(place[1])
+    }
+
+    /** While the user looks through the keyboard, the app gets the whole screen, and the keyboard lies on top like a pane of glass. */
+    override fun onComputeInsets(insets: Insets) {
+        super.onComputeInsets(insets)
+        if (!keyboard.isXRay) return
+        val whole = window.window?.decorView ?: return
+        val top = insets.visibleTopInsets
+        insets.contentTopInsets = whole.height
+        insets.visibleTopInsets = whole.height
+        insets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        insets.touchableRegion.set(0, top, whole.width, whole.height)
     }
 
     /** Otherwise Android covers the whole screen of a phone that is held sideways. */

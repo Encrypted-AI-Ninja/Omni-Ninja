@@ -50,6 +50,7 @@ internal fun PromptPanel(keyboard: Keyboard, look: KeyLook) {
         Modifier.fillMaxWidth().padding(start = look.side + 3.dp, end = look.side + 3.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (ai.choices.size > 1) Chips(ai.choices, ai.chosen, ai::choose, look)
         if (ai.source.isNotEmpty()) {
             val preview = ai.source.trim().replace(SPACES, " ")
             PanelText("“$preview”", look, Modifier.padding(horizontal = 4.dp).testTag("ai_source"), maxLines = 1)
@@ -81,18 +82,21 @@ private fun TaskKeys(ai: AiCore, look: KeyLook, modifier: Modifier) =
         for (task in AiTask.entries) PanelKey(task.label, look, { ai.ask(task) }, Modifier.weight(1f).fillMaxHeight())
     }
 
-/** Shows the end of the prompt, with a cursor behind it. */
 @Composable
-private fun Prompt(ai: AiCore, look: KeyLook, modifier: Modifier) {
+private fun Prompt(ai: AiCore, look: KeyLook, modifier: Modifier) =
+    PromptLineView(ai.prompt, if (ai.source.isEmpty()) AiCore.ASK_WITHOUT_TEXT else AiCore.ASK_WITH_TEXT, look, modifier, "ai_prompt")
+
+/** Shows the end of a line that is typed inside the keyboard, with a cursor behind it. */
+@Composable
+internal fun PromptLineView(words: String, hint: String, look: KeyLook, modifier: Modifier, tag: String) {
     Box(modifier.heightIn(min = 44.dp, max = 72.dp).then(look.pane()).padding(horizontal = 10.dp), Alignment.CenterStart) {
         var cursor by remember { mutableStateOf(Rect.Zero) }
-        val isEmpty = ai.prompt.isEmpty()
-        val hint = if (ai.source.isEmpty()) AiCore.ASK_WITHOUT_TEXT else AiCore.ASK_WITH_TEXT
+        val isEmpty = words.isEmpty()
         Box(Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true).padding(vertical = 6.dp)) {
             PanelText(
-                ai.prompt.ifEmpty { hint },
+                words.ifEmpty { hint },
                 look,
-                Modifier.fillMaxWidth().testTag("ai_prompt").drawBehind {
+                Modifier.fillMaxWidth().testTag(tag).drawBehind {
                     drawRect(look.accent, cursor.topLeft, Size(2.dp.toPx(), cursor.height))
                 }.padding(start = if (isEmpty) 6.dp else 0.dp).alpha(if (isEmpty) 0.6f else 1f),
                 onTextLayout = { cursor = it.getCursorRect(if (isEmpty) 0 else it.layoutInput.text.length) },
