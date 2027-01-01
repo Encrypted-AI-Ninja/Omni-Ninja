@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Language
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -89,7 +92,8 @@ fun KeyboardView(keyboard: Keyboard) {
 
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
         Column(Modifier.fillMaxWidth().then(look.frame()).navigationBarsPadding()) {
-            Strip(keyboard, typist, look)
+            val suggestions = keyboard.suggestions
+            if (suggestions.isEmpty() || keyboard.panel != Panel.None) Tools(keyboard, typist, look) else Suggestions(suggestions, keyboard, look)
             val room = Modifier.fillMaxWidth().height(height - STRIP).padding(start = 3.dp, end = 3.dp, bottom = 4.dp)
             if (keyboard.panel == Panel.Clips) ClipsPanel(keyboard, look, room) else Keys(keyboard, look, room)
         }
@@ -97,7 +101,28 @@ fun KeyboardView(keyboard: Keyboard) {
 }
 
 @Composable
-private fun Strip(keyboard: Keyboard, typist: Typist, look: KeyLook) {
+private fun Suggestions(suggestions: List<String>, keyboard: Keyboard, look: KeyLook) {
+    Row(Modifier.fillMaxWidth().height(STRIP), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.width(STRIP).fillMaxHeight().clickable(role = Role.Button, onClick = keyboard::hideSuggestions),
+            Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Apps, "Tools", Modifier.size(20.dp), tint = look.accent)
+        }
+        for (word in suggestions) {
+            VerticalDivider(Modifier.height(22.dp), color = look.letters.copy(alpha = 0.2f))
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { keyboard.useSuggestion(word) },
+                Alignment.Center,
+            ) {
+                KeyText(word, 18.dp, look.letters, look, Modifier.padding(horizontal = 8.dp).shrinkToFit())
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tools(keyboard: Keyboard, typist: Typist, look: KeyLook) {
     Row(Modifier.fillMaxWidth().height(STRIP), verticalAlignment = Alignment.CenterVertically) {
         Tool(Icons.AutoMirrored.Filled.Undo, "Undo", look, keyboard::undo, isEnabled = typist.canUndo)
         Tool(Icons.AutoMirrored.Filled.Redo, "Redo", look, keyboard::redo, isEnabled = typist.canRedo)

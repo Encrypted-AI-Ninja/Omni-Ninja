@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.app.Application
+import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import org.robolectric.Shadows.shadowOf
 
 /** The keyboard on the screen, typing into a real text field. */
 class OpenKeyboard(private val rule: ComposeContentTestRule) {
@@ -32,6 +34,10 @@ class OpenKeyboard(private val rule: ComposeContentTestRule) {
 
   private val field = EditText(context)
   private var isShown = false
+
+  init {
+    PhoneSpellChecker.addTo(context)
+  }
 
   /** The enter key's actions that reached the app. */
   val actions = mutableListOf<Int>()
@@ -109,6 +115,13 @@ class OpenKeyboard(private val rule: ComposeContentTestRule) {
     rule.runOnIdle { keyboard.cursorMoved(field.selectionStart, field.selectionEnd) }
     rule.waitForIdle()
   }
+
+  /** Waits for work that happens in the background, such as saving. */
+  fun waitUntil(isDone: () -> Boolean) =
+    rule.waitUntil(5_000) {
+      shadowOf(Looper.getMainLooper()).idle()
+      isDone()
+    }
 
   class FakePhone : Keyboard.Phone {
     var vibrations = 0

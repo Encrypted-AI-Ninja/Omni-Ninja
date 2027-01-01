@@ -4,44 +4,27 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import com.example.data.Vault
+import com.example.data.SecretList
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONException
 
 /** The texts the user copied lately, newest first. They are kept in the vault. */
 class Clips(context: Context) {
-    private val vault = Vault(context)
+    private val saved = SecretList(context, "clips")
 
-    val all: Flow<List<String>> = vault.values(NAME).map(::read)
+    val all: Flow<List<String>> = saved.all
 
     suspend fun add(text: String) {
-        if (text.isNotBlank() && text.length <= LONGEST) change { listOf(text) + (it - text) }
+        if (text.isNotBlank() && text.length <= LONGEST) saved.change { (listOf(text) + (it - text)).take(MOST) }
     }
 
-    suspend fun remove(text: String) = change { it - text }
+    suspend fun remove(text: String) = saved.change { it - text }
 
     /** For a key or a password that was copied, however it was copied. */
-    suspend fun forget(secret: String) = change { texts -> texts.filterNot { it.withoutSpaces() == secret.withoutSpaces() } }
+    suspend fun forget(secret: String) = saved.change { texts -> texts.filterNot { it.withoutSpaces() == secret.withoutSpaces() } }
 
-    suspend fun clear() = vault.remove(NAME)
-
-    private suspend fun change(change: (List<String>) -> List<String>) {
-        vault.update(NAME) { saved ->
-            val texts = change(read(saved)).take(MOST)
-            if (texts.isEmpty()) null else JSONArray(texts).toString()
-        }
-    }
-
-    private fun read(saved: String?): List<String> = try {
-        val texts = JSONArray(saved ?: "[]")
-        List(texts.length(), texts::getString)
-    } catch (_: JSONException) {
-        emptyList()
-    }
+    suspend fun clear() = saved.clear()
 
     private fun String.withoutSpaces() = filterNot(Char::isWhitespace)
 
@@ -50,7 +33,6 @@ class Clips(context: Context) {
         const val OFF = "The clipboard history is switched off. The keyboard settings can switch it on."
         const val LOCKED = "Unlock the phone to see what you copied."
 
-        private const val NAME = "clips"
         private const val MOST = 20
 
         /** In letters. Saving a whole book with every copy would slow the phone down. */

@@ -6,7 +6,6 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.os.Looper
 import android.os.PersistableBundle
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -191,10 +190,7 @@ class ClipsTest {
     val app = CompanionViewModel(phone.context)
 
     app.saveGeminiKey(" $FAKE_KEY\n")
-    composeTestRule.waitUntil(5_000) {
-      shadowOf(Looper.getMainLooper()).idle()
-      runBlocking { GeminiKey(phone.context).isSaved.first() } && saved.size == 1
-    }
+    phone.waitUntil { runBlocking { GeminiKey(phone.context).isSaved.first() } && saved.size == 1 }
 
     assertEquals(listOf("before"), saved)
   }

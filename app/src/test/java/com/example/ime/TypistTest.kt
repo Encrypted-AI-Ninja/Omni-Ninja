@@ -27,7 +27,7 @@ class TypistTest {
 
   private val field = EditText(ApplicationProvider.getApplicationContext<Application>())
   private var settings = KeyboardSettings()
-  private val corrections = mutableMapOf<String, String>()
+  private val spelling = FakeSpelling()
   private var time = 10_000L
   private lateinit var typist: Typist
 
@@ -308,7 +308,7 @@ class TypistTest {
   @Test
   fun `a typo is corrected at the end of the word`() {
     settings = settings.copy(autoCorrect = true)
-    corrections["teh"] = "the"
+    spelling.corrections["teh"] = "the"
     open(PLAIN)
 
     write("teh cat, teh.")
@@ -319,7 +319,7 @@ class TypistTest {
   @Test
   fun `backspace right after a correction brings the own word back for good`() {
     settings = settings.copy(autoCorrect = true)
-    corrections["flaminga"] = "flamingo"
+    spelling.corrections["flaminga"] = "flamingo"
     open(PLAIN)
 
     write("flaminga ")
@@ -335,7 +335,7 @@ class TypistTest {
 
   @Test
   fun `nothing is corrected when it is switched off, in addresses or in passwords`() {
-    corrections["teh"] = "the"
+    spelling.corrections["teh"] = "the"
     open(PLAIN)
     write("teh ")
     assertEquals("teh ", text)
@@ -359,13 +359,18 @@ class TypistTest {
   // --- The word being typed, for the suggestions ---
 
   @Test
-  fun `the word being typed is known, but not in the middle of a word`() {
+  fun `the word at the cursor is known, but not in the middle of a word`() {
     open(PLAIN)
     write("I don't kno")
     assertEquals("kno", typist.word)
+    assertFalse(typist.isWordFinished)
 
     write(" ")
-    assertEquals("", typist.word)
+    assertEquals("kno", typist.word)
+    assertTrue(typist.isWordFinished)
+
+    write(" ")
+    assertEquals("two spaces", "", typist.word)
 
     moveCursor(4)
     assertEquals("half a word", "", typist.word)
@@ -383,6 +388,16 @@ class TypistTest {
 
     write(", you")
     assertEquals("say hello, you", text)
+  }
+
+  @Test
+  fun `a suggestion can still replace a word that is finished`() {
+    open(PLAIN)
+    write("say helo ")
+
+    typist.useSuggestion("hello")
+
+    assertEquals("say hello ", text)
   }
 
   @Test
@@ -695,7 +710,8 @@ class TypistTest {
   @Test
   fun `a field that has gone away does not crash the keyboard`() {
     val info = EditorInfo().apply { inputType = SENTENCES }
-    typist = Typist(DeadConnection, info, { KeyboardSettings(autoCorrect = true, doubleSpacePeriod = true) }, { "x" }, { time })
+    spelling.corrections["A"] = "x"
+    typist = Typist(DeadConnection, info, { KeyboardSettings(autoCorrect = true, doubleSpacePeriod = true) }, spelling, { time })
 
     typist.type("a")
     typist.space()
@@ -750,7 +766,7 @@ class TypistTest {
           return true
         }
       }
-    typist = Typist(recorded, info, { settings }, { corrections[it] }, { time })
+    typist = Typist(recorded, info, { settings }, spelling, { time })
     settle()
   }
 
@@ -816,5 +832,15 @@ class TypistTest {
     const val TEXT = InputType.TYPE_CLASS_TEXT
     const val PLAIN = InputType.TYPE_CLASS_TEXT
     const val SENTENCES = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+  }
+
+  private class FakeSpelling : Spelling {
+    val corrections = mutableMapOf<String, String>()
+
+    override fun correctionFor(word: String) = corrections[word]
+
+    override fun keep(word: String) {
+      corrections -= word
+    }
   }
 }

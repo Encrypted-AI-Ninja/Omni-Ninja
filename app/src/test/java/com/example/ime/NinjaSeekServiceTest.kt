@@ -102,6 +102,7 @@ class NinjaSeekServiceTest {
 
   /** What Android does when Ninja Seek becomes the phone's keyboard. */
   private fun startKeyboard() {
+    PhoneSpellChecker.addTo(context)
     controller.create()
     android = service.onCreateInputMethodInterface()
     // The test phone cannot do this the usual way.

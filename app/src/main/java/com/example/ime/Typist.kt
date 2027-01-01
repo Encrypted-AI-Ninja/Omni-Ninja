@@ -19,13 +19,13 @@ enum class Shift { Off, Once, Locked }
  * Types into one text field. Every change the keyboard makes to a text goes through here. The next
  * field gets a typist of its own, so that nothing is carried over from one app to another.
  *
- * @param correctionFor the right spelling of a word that is surely misspelled, or null
+ * @param spelling knows the right spelling of a typo. Null where nothing may be corrected.
  */
 class Typist(
     private val connection: InputConnection,
     info: EditorInfo,
     private val settings: () -> KeyboardSettings,
-    private val correctionFor: (String) -> String? = { null },
+    private val spelling: Spelling? = null,
     private val now: () -> Long = SystemClock::uptimeMillis,
 ) {
     val field = Field(info)
@@ -33,8 +33,12 @@ class Typist(
     var shift by mutableStateOf(Shift.Off)
         private set
 
-    /** The word being typed. Empty between words, in the middle of a word and in passwords. */
+    /** The word at the cursor, with or without a space after it. Empty in the middle of a word and in passwords. */
     var word by mutableStateOf("")
+        private set
+
+    /** True if a space follows the word at the cursor. */
+    var isWordFinished by mutableStateOf(false)
         private set
 
     private val history = EditHistory()
@@ -53,7 +57,6 @@ class Typist(
     private var isShiftByHand = false
     private var spacedAt = NEVER
     private var correction: Correction? = null
-    private val keptWords = mutableSetOf<String>()
     private var hasSpareSpace = false
     private var heard: Heard? = null
 
@@ -126,7 +129,7 @@ class Typist(
             hasSelection -> change(selectedText(), "")
             before.isEmpty() || field.isBareKeys -> press(KeyEvent.KEYCODE_DEL)
             corrected != null && before.endsWith(corrected.after) -> {
-                keptWords += corrected.word
+                spelling?.keep(corrected.word)
                 change(corrected.after, corrected.before)
             }
             else -> delete(before, TextRules.lengthOfLastSign(before), isSmall = true)
@@ -147,8 +150,11 @@ class Typist(
         forget()
     }
 
+    /** Puts a better spelling in the place of the word at the cursor. */
     fun useSuggestion(suggestion: String) {
-        change(TextRules.lastWord(textBefore()), "$suggestion ")
+        val before = textBefore()
+        val space = if (before.endsWith(" ")) " " else ""
+        change(TextRules.lastWord(before.removeSuffix(space)) + space, "$suggestion ")
         forget()
         hasSpareSpace = true
     }
@@ -313,8 +319,8 @@ class Typist(
     private fun correctLastWord() {
         if (!settings().autoCorrect || !field.hasWords || hasSelection) return
         val word = TextRules.lastWord(textBefore())
-        if (word.isEmpty() || word in keptWords) return
-        val better = correctionFor(word)?.takeIf { it != word } ?: return
+        if (word.isEmpty()) return
+        val better = spelling?.correctionFor(word) ?: return
         change(word, better)
         correction = Correction(word, better)
     }
@@ -335,7 +341,8 @@ class Typist(
     private fun lookAround() {
         val before = connection.getTextBeforeCursor(LOOK_BACK, 0) ?: return
         val isInsideWord = connection.getTextAfterCursor(1, 0)?.firstOrNull()?.let(TextRules::continuesWord) ?: false
-        word = if (field.hasWords && !isInsideWord && !hasSelection) TextRules.lastWord(before) else ""
+        isWordFinished = before.endsWith(" ")
+        word = if (field.hasWords && !isInsideWord && !hasSelection) TextRules.lastWord(before.removeSuffix(" ")) else ""
         if (shift != Shift.Locked && !isShiftByHand) {
             shift = if (isCapitalDue(before)) Shift.Once else Shift.Off
         }
