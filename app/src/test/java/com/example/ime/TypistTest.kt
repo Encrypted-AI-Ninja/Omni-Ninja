@@ -10,10 +10,12 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnectionWrapper
 import android.widget.EditText
 import androidx.test.core.app.ApplicationProvider
+import com.example.QuietMainThread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TypistTest {
+
+  @get:Rule val quietMainThread = QuietMainThread()
 
   private val field = EditText(ApplicationProvider.getApplicationContext<Application>())
   private var settings = KeyboardSettings()

@@ -15,7 +15,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.PhoneKeyStore
+import com.example.QuietMainThread
 import com.example.ime.OpenKeyboard.FakePhone
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -30,9 +32,13 @@ import org.robolectric.annotation.Config
 class KeyboardHeightTest {
 
   @get:Rule val keyStore = PhoneKeyStore()
+  @get:Rule val quietMainThread = QuietMainThread()
 
-  private val activity = buildActivity(ComponentActivity::class.java).setup().get()
+  private val screen = buildActivity(ComponentActivity::class.java).setup()
+  private val activity = screen.get()
   private val window = KeyboardWindow(activity)
+
+  @After fun closeScreen() = screen.close()
 
   @Test
   fun `the window grows when Android reports the navigation bar too late`() {
