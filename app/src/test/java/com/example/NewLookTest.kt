@@ -39,8 +39,6 @@ import com.example.ime.KeyboardTheme
 import com.example.ui.CompanionApp
 import com.example.ui.KeyboardPage
 import com.example.ui.theme.MyApplicationTheme
-import kotlin.math.max
-import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -260,23 +258,22 @@ class NewLookTest {
 
     return labels.mapNotNull { label ->
       val control = generateSequence(label.parent) { it.parent }.first { isControl.matches(it) }
+      val button = Rect(control.positionInRoot, control.size.toSize()).inflate(1f)
       val layout = label.textLayout()
       val problem =
         when {
           layout.lineCount > 1 -> "wraps"
           layout.multiParagraph.maxIntrinsicWidth > layout.size.width || layout.didOverflowHeight -> "is cut off"
-          control.place().union(label.place()) != control.place() -> "sticks out"
+          label.place().let { !button.contains(it.topLeft) || !button.contains(it.bottomRight) } -> "sticks out"
           else -> return@mapNotNull null
         }
       "$screen: ${layout.layoutInput.text} $problem"
     }
   }
 
-  /** Also where the edge of the screen cuts something off: one only has to scroll for that. */
-  private fun SemanticsNode.place() = Rect(positionInRoot, size.toSize())
-
-  private fun Rect.union(other: Rect) =
-    Rect(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))
+  /** As large as it is drawn, for labels that were made to fit, and also where the edge of the screen cuts something off: one only has to scroll for that. */
+  private fun SemanticsNode.place() =
+    layoutInfo.coordinates.let { Rect(it.localToRoot(Offset.Zero), it.localToRoot(Offset(it.size.width.toFloat(), it.size.height.toFloat()))) }
 
   private fun SemanticsNode.textLayout(): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()

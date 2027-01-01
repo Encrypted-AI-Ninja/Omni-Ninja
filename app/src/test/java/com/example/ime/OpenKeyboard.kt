@@ -153,7 +153,7 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
       isDone()
     }
 
-  fun waitFor(text: String) = waitUntil { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+  fun waitFor(key: String) = waitUntil { rule.onAllNodes(hasText(key) or hasContentDescription(key)).fetchSemanticsNodes().isNotEmpty() }
 
   fun waitForPart(text: String) = waitUntil { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 

@@ -148,11 +148,18 @@
         <activity
             android:name=".paper.PaperActivity"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/paper_name"
             android:taskAffinity=""
             android:theme="@style/Theme.MyApplication"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Its place in the share menu of other apps. -->
+        <activity-alias
+            android:name=".paper.SharedPaper"
+            android:exported="true"
+            android:label="@string/paper_name"
+            android:targetActivity=".paper.PaperActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -164,7 +171,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- Sorts many files at once. -->
         <activity

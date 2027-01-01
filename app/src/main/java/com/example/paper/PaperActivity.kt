@@ -1,6 +1,7 @@
 package com.example.paper
 
 import android.annotation.SuppressLint
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -72,7 +73,9 @@ import kotlinx.coroutines.withContext
 class PaperActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val sheet = Sheet.of(intent) ?: return finish()
+        // Other apps can only come through the entry in the share menu, which has a name of its own.
+        val isOurs = intent.component?.className == PaperActivity::class.java.name
+        val sheet = Sheet.of(intent, without = if (isOurs) null else packageName) ?: return finish()
         setDarkContent { PaperPage(sheet, ::finish) }
     }
 
@@ -93,13 +96,17 @@ sealed interface Sheet {
     data class Pictures(override val title: String, val pictures: List<Uri>) : Sheet
 
     companion object {
-        /** From what another app shares. Null if there is nothing in it. */
-        fun of(intent: Intent): Sheet? {
+        /**
+         * From what an app shares. Null if there is nothing in it.
+         *
+         * @param without the app whose own files must not be in it
+         */
+        fun of(intent: Intent, without: String? = null): Sheet? {
             val title = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE)
             val pictures = when (intent.action) {
                 Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
                 else -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-            }
+            }.filter { it.scheme == ContentResolver.SCHEME_CONTENT && (without == null || it.authority?.startsWith(without) != true) }
             if (pictures.isNotEmpty()) return Pictures(title ?: "Pictures", pictures)
             val words = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
             if (words.isEmpty()) return null

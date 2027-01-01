@@ -1,6 +1,8 @@
 package com.example.paper
 
 import android.content.Intent
+import android.net.Uri
+import com.example.BuildConfig
 import java.util.GregorianCalendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -66,5 +68,16 @@ class PaperTest {
 
     assertTrue("$sheet", sheet is Sheet.Words)
     assertTrue(share("javascript:alert(1)") is Sheet.Words)
+  }
+
+  @Test
+  fun `another app can't have the app's own files put on paper`() {
+    fun pictures(vararg addresses: String) =
+      Sheet.of(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(addresses.map(Uri::parse))), without = BuildConfig.APPLICATION_ID)
+    val real = "content://media/external/images/media/12"
+
+    assertEquals(Sheet.Pictures("Pictures", listOf(Uri.parse(real))), pictures("file:///data/data/com.example/files/vault", real))
+    assertNull(pictures("file:///data/data/com.example/files/vault"))
+    assertNull(pictures("content://${BuildConfig.APPLICATION_ID}.debugdrop/drop/1_settings.txt"))
   }
 }

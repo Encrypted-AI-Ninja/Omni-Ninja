@@ -139,7 +139,7 @@ class KeyboardToolsTest {
     phone.tap("Attach one file")
     assertEquals(0, started().size)
     phone.waitFor(Keyboard.LOCKED)
-    phone.tap("More tools")
+    phone.tap("Close the message", "More tools")
     tool(Tool.Messages)
     phone.find("Secret").assertDoesNotExist()
   }
@@ -203,8 +203,9 @@ class KeyboardToolsTest {
     phone.find("Undo").assertIsNotEnabled()
 
     phone.open(PLAIN, app = "com.example.other")
-    phone.waitFor("INCOGNITO")
-    phone.tap("INCOGNITO")
+    val pill = "The incognito shield is up. Tap to take it down."
+    phone.waitFor(pill)
+    phone.tap(pill)
     phone.waitUntil { !phone.keyboard.isIncognito }
     phone.tap("a")
     phone.find("Undo").assertIsEnabled()
@@ -283,9 +284,9 @@ class KeyboardToolsTest {
     Unread.show(listOf(Waiting("1", Kind.Texts, "Uncle Bob", "Call me back", 1, 3, null, null), Waiting("2", Kind.Gmail, "The clinic", "Your results", 2, 1, null, null)))
     phone.open()
 
-    phone.waitFor("TEXTS 3")
+    phone.waitFor("3 unread texts. Tap to read.")
     phone.find("1 unread mail in Gmail. Tap to read.").assertExists()
-    phone.tap("TEXTS 3")
+    phone.tap("3 unread texts. Tap to read.")
     phone.find("Call me back").assertExists()
     phone.find("Your results").assertExists()
     rule.onNode(hasText("REPLY")).assertDoesNotExist()
