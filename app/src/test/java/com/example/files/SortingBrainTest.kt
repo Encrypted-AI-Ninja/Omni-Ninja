@@ -58,6 +58,7 @@ class SortingBrainTest {
 
     val sent = gemini.asked.single().run { "$text $context $instruction" }
     assertTrue(sent.contains("furry caddy.png | A swing in the morning"))
+    for (project in Projects.BUILT_IN.filter { it.isSensitive }) for (word in project.words + project.name) assertFalse("$word left the phone", Regex("\\b${Regex.escape(word)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(gemini.asked.single().instruction))
     for (name in all.drop(1).map { it.item.name }) assertFalse(name, sent.contains(name))
     for (words in listOf("statement", "jane@", "6789")) assertFalse(words, sent.contains(words))
     assertEquals("Crew Golf", items[0].project)

@@ -106,6 +106,7 @@ class Quarantine(context: Context, private val storage: Storage = PhoneStorage(c
             return@withContext CANT
         }
         when {
+            now == null && !storage.isGone(locked.from) -> Sorter.UNSEEN
             now != null && now != locked.hash -> "The open file has changed since then, so I left it alone. Sort it again."
             now != null && (!storage.mayDelete(locked.from) || !storage.delete(locked.from)) -> CANT
             else -> {

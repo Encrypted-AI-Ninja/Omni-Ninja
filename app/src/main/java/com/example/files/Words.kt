@@ -115,16 +115,15 @@ private class PhonePdf(private val storage: Storage, private val eyes: TextReade
         storage.descriptor(address).use { file ->
             PdfRenderer(file).use { pdf ->
                 val words = StringBuilder()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                    for (i in 0 until minOf(pdf.pageCount, PAGES_WITH_WORDS)) {
-                        currentCoroutineContext().ensureActive()
-                        pdf.openPage(i).use { page -> page.textContents.forEach { words.append(it.text).append('\n') } }
-                    }
-                }
-                if (words.isBlank()) {
-                    for (i in 0 until minOf(pdf.pageCount, PAGES_TO_LOOK_AT)) {
-                        currentCoroutineContext().ensureActive()
-                        words.append(pdf.openPage(i).use { page -> eyes.read(draw(page)) }.orEmpty()).append('\n')
+                val hasWords = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+                var looks = PAGES_TO_LOOK_AT
+                for (i in 0 until minOf(pdf.pageCount, if (hasWords) PAGES_WITH_WORDS else PAGES_TO_LOOK_AT)) {
+                    currentCoroutineContext().ensureActive()
+                    pdf.openPage(i).use { page ->
+                        val own = if (hasWords) page.textContents.joinToString("\n") { it.text } else ""
+                        words.append(own).append('\n')
+                        // Scanners often put one line of real text on each page, such as their own name.
+                        if (own.count(Char::isLetterOrDigit) < FEW && looks-- > 0) words.append(eyes.read(draw(page)).orEmpty()).append('\n')
                     }
                 }
                 words.toString()
@@ -149,6 +148,8 @@ private class PhonePdf(private val storage: Storage, private val eyes: TextReade
 
     private companion object {
         const val PAGES_WITH_WORDS = 60
+        /** Letters. With fewer, a page is rather a picture. */
+        const val FEW = 50
         const val PAGES_TO_LOOK_AT = 4
         const val WIDE = 1_400
     }

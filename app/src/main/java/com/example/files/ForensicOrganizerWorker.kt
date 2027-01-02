@@ -133,7 +133,7 @@ class ForensicOrganizerWorker : Service() {
     private fun tellTheEnd(end: Stage.Done) = notify(
         NotificationCompat.Builder(this, CHANNEL_END)
             .setSmallIcon(R.drawable.ic_steel_star)
-            .setContentTitle(if (end.chore == Chore.Undo) "Your files are back" else "Your files are sorted")
+            .setContentTitle(if (end.chore == Chore.Undo) (if (end.problem == null) "Your files are back" else "Not everything is back") else "Your files are sorted")
             .setContentText(summary(end))
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary(end)))
             .setContentIntent(page(this))

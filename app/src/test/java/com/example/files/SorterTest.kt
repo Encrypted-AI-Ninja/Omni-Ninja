@@ -91,6 +91,60 @@ class SorterTest {
     assertTrue(end.run.errands.single().isOriginalGone)
   }
 
+  /** An unclear file goes into the inbox, and from there into the inbox again. */
+  @Test
+  fun `a file that already lies in the folder it is sorted into is never taken away`() {
+    val inbox = File(target, "Inbox-to-check_Documents").apply { mkdirs() }
+    val a = File(inbox, "a.pdf").apply { writeText("the only one") }
+    val again = errand(a, inbox.name)
+
+    val moved = sort(run(again, isMove = true))
+    assertEquals("the only one", a.readText())
+    assertTrue(moved.run.errands.single().problem!!, "already" in moved.run.errands.single().problem!!)
+
+    val copied = sort(run(again))
+    sort(copied.run.copy(isMove = true))
+    assertEquals("the only one", a.readText())
+    undo(copied.run)
+    assertEquals("the only one", a.readText())
+  }
+
+  @Test
+  fun `a real duplicate still goes when its twin is somewhere else`() {
+    val a = file("a.png")
+    File(target, "2027-01-02_Dinosaur_Photos").mkdirs()
+    a.copyTo(File(target, "2027-01-02_Dinosaur_Photos/a.png"))
+
+    sort(run(errand(a), isMove = true))
+
+    assertFalse(a.exists())
+    assertEquals(setOf("2027-01-02_Dinosaur_Photos/a.png"), tree().keys)
+  }
+
+  /** A download or a large transfer that is still on its way. */
+  @Test
+  fun `an original that grows while it is copied stays`() {
+    val a = file("a.mp4", "first half")
+    storage.onRead = { address -> if (address.endsWith("Photos/a.mp4")) a.appendText(", second half") }
+
+    val end = sort(run(errand(a), isMove = true))
+
+    assertEquals("first half, second half", a.readText().take(23))
+    assertTrue(end.run.errands.single().problem!!, "has changed" in end.run.errands.single().problem!!)
+  }
+
+  @Test
+  fun `an original that the app can't see any more does not count as gone`() {
+    val a = file("a.png")
+    val end = sort(run(errand(a)))
+    storage.hides = a.path
+
+    val later = sort(end.run.copy(isMove = true))
+
+    assertFalse(later.run.errands.single().isOriginalGone)
+    assertEquals(Sorter.UNSEEN, later.run.errands.single().problem)
+  }
+
   /** The worst that can happen. */
   @Test
   fun `a copy that is not the same never costs the original`() {
@@ -299,6 +353,46 @@ class SorterTest {
   }
 
   @Test
+  fun `undoing keeps the last copy if another file has the old name by now`() {
+    val a = file("statement.pdf", "June")
+    val end = sort(run(errand(a, "2027-01-02_Aflac_Documents")))
+    a.writeText("July, and much longer")
+
+    undo(end.run)
+
+    assertEquals("July, and much longer", a.readText())
+    assertTrue("June is lost", disk.root.walk().any { it.isFile && it.readText() == "June" })
+  }
+
+  @Test
+  fun `undoing says so if it can't get into the folder, and keeps the way back`() {
+    val a = file("a.png")
+    val end = sort(run(errand(a), isMove = true))
+    storage.isClosed = true
+    val refused = undo(end.run)
+    assertTrue(refused.problem!!, "pick that folder again" in refused.problem!!)
+    assertNotNull(runBlocking { journal.last() })
+
+    storage.isClosed = false
+    assertNull(undo(end.run).problem)
+    assertEquals("content of a.png", a.readText())
+  }
+
+  /** After a dead battery, the journal can be behind: the copy is whole, and the original has gone already. */
+  @Test
+  fun `a copy without its original is never taken for half a one`() {
+    val whole = File(target, "2027-01-02_Dinosaur_Photos").apply { mkdirs() }.resolve("a.png").apply { writeText("all of it") }
+    val behind = Errand(File(downloads, "a.png").path, "a.png", 9, "2027-01-02_Dinosaur_Photos", "a.png", null).copy(step = Step.Copying, to = whole.path)
+
+    for (end in listOf(sort(run(behind, isMove = true)), undo(run(behind, isMove = true)))) {
+      assertEquals("all of it", whole.readText())
+      assertTrue(end.run.errands.single().problem!!, "What I have of it" in end.run.errands.single().problem!!)
+    }
+    sorter.dropHalves(run(behind))
+    assertTrue(whole.exists())
+  }
+
+  @Test
   fun `if the old place is closed, the files come back into a folder of their own`() {
     val end = sort(run(errand(file("a.png")), isMove = true))
     storage.takesNothingBack = true
@@ -471,9 +565,17 @@ class SorterTest {
     var takesNothingBack = false
     var crashesAt: String? = null
     var onWrite: (String) -> Unit = {}
+    var onRead: (String) -> Unit = {}
+    var hides: String? = null
     var largestPiece = 0
 
     override fun room(target: String) = free
+
+    override fun about(address: String) = if (address == hides) null else real.about(address)
+
+    override fun isGone(address: String) = address != hides && real.isGone(address)
+
+    override fun read(address: String) = real.read(address).also { onRead(address) }
 
     override fun mayDelete(address: String) = !isProtected && real.mayDelete(address)
 

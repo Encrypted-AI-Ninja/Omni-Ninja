@@ -31,6 +31,8 @@ class Signature(val format: Format?, val made: Long? = null, private val isEmpty
             claimed == null -> if (format.isLoose) name else "$name.${format.extensions[0]}"
             isCut && claimed.isZip && format == Format.Zip -> name
             claimed.isText && format.isText -> name
+            // With a password, the newer office programs also write into the old container.
+            format == Format.OldOffice && claimed in setOf(Format.Docx, Format.Xlsx, Format.Pptx) -> name
             else -> name.dropLast(extension.length) + format.extensions[0]
         }
     }

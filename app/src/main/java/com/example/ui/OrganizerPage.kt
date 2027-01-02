@@ -394,7 +394,7 @@ private fun DoneCard(desk: Desk, stage: Stage.Done, last: Run?, start: Starter) 
     val run = stage.run
     val troubles = run.errands.filter { it.problem != null }
     ForgedCard(edge = if (stage.problem != null || troubles.isNotEmpty()) WarningOrange else SuccessGreen) {
-        Heading(if (stage.chore == Chore.Undo) "YOUR FILES ARE BACK" else if (run.isDone) "DONE" else "NOT FINISHED", color = if (stage.problem == null) SuccessGreen else WarningOrange)
+        Heading(if (stage.chore == Chore.Undo) (if (stage.problem == null) "YOUR FILES ARE BACK" else "NOT EVERYTHING IS BACK") else if (run.isDone) "DONE" else "NOT FINISHED", color = if (stage.problem == null) SuccessGreen else WarningOrange)
         Gap(8.dp)
         Body(summary(stage), Modifier.testTag("organizer_summary").semantics { liveRegion = LiveRegionMode.Polite })
         if (troubles.isNotEmpty()) {

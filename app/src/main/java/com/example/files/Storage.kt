@@ -36,6 +36,12 @@ interface Storage {
     /** Null if it is gone, or if this app may not see it any more. */
     fun about(address: String): About?
 
+    /** True only if it is really not there, and not just hidden from this app. */
+    fun isGone(address: String): Boolean
+
+    /** Where it lies on the phone, whatever way led to it. Null if nobody knows. */
+    fun place(address: String): String?
+
     fun read(address: String): InputStream
 
     /** For readers that have to jump around in the file. */
@@ -85,6 +91,22 @@ class PhoneStorage(private val context: Context) : Storage {
         } catch (_: IOException) {
             null
         }
+    }
+
+    override fun isGone(address: String): Boolean {
+        val file = path(address) ?: return about(address) == null && context.checkCallingOrSelfUriPermission(Uri.parse(address), Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        if (file.exists()) return false
+        @Suppress("DEPRECATION") val isShared = file.startsWith(Environment.getExternalStorageDirectory()) || file.startsWith("/storage")
+        return !isShared || maySeeAllFiles() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R && file.parentFile?.canRead() == true
+    }
+
+    override fun place(address: String): String? = try {
+        path(address)?.canonicalPath ?: Uri.parse(address).takeIf { isDocument(it) && it.authority == PHONE_FOLDERS }?.let { uri ->
+            val (disk, path) = DocumentsContract.getDocumentId(uri).split(':', limit = 2).takeIf { it.size == 2 } ?: return null
+            @Suppress("DEPRECATION") File(if (disk == "primary") Environment.getExternalStorageDirectory() else File("/storage", disk), path).canonicalPath
+        }
+    } catch (_: IOException) {
+        null
     }
 
     private fun about(file: File) = About(file.path, file.name, if (file.isDirectory) -1 else file.length(), file.lastModified().takeIf { it > 0 }, file.isDirectory)

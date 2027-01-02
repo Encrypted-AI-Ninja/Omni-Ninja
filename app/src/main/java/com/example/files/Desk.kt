@@ -12,6 +12,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
@@ -92,7 +93,7 @@ class Desk(
         try {
             _news.value = null
             _stage.value = Stage.Reading(0, some.size)
-            grants.keepOnly(known + some + journal.last()?.errands.orEmpty().map { it.from })
+            grants.keepOnly(known + some + journal.last()?.errands.orEmpty().map { it.from } + quarantine.all.first().filter { it.isOriginalThere }.map { it.from })
             val all = projects.now()
             val rules = Rules(all)
             val found = some.mapIndexedNotNull { i, address ->
@@ -151,6 +152,7 @@ class Desk(
     suspend fun sort(isMove: Boolean) {
         val plan = (stage.value as? Stage.Ready)?.plan ?: return
         val target = target.address ?: return
+        dropHalves()
         work(Chore.Sort) { sorter.sort(Run(target, isMove, now(), plan.errands()), it) }
     }
 
@@ -171,8 +173,11 @@ class Desk(
         work(Chore.Undo) { sorter.undo(run, it) }
     }
 
+    private suspend fun dropHalves() = withContext(Dispatchers.IO) { journal.last()?.let(sorter::dropHalves) }
+
     /** The user is happy with the last sorting as it is. */
     suspend fun forgetLast() {
+        dropHalves()
         journal.forget()
         _last.value = null
     }

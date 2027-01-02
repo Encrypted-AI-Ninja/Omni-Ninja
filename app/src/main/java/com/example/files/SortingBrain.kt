@@ -20,12 +20,15 @@ class SortingBrain(private val brains: Brains) {
 
     suspend fun sort(all: List<Inspector.Found>, projects: List<Project>): Answer {
         val open = all.filter(::mayAsk)
+        // Not even the names of private projects leave the phone.
+        val offered = projects.filterNot { it.isSensitive }
+        if (offered.isEmpty()) return Answer(all.map { it.item })
         val places = mutableMapOf<String, Pair<Project, String>>()
         var problem: String? = null
         for (some in open.chunked(AT_ONCE)) {
             val list = some.withIndex().joinToString("\n") { (i, found) -> "${i + 1}. ${one(found.item.name)}" + found.excerpt?.ifBlank { null }?.let { " | ${one(it).take(EXCERPT)}" }.orEmpty() }
             // Quick work that does not need to know the user.
-            when (val reply = brains.ask(Work.Cleanup, Question(list, instruction(projects)))) {
+            when (val reply = brains.ask(Work.Cleanup, Question(list, instruction(offered)))) {
                 is BrainReply.Problem -> {
                     problem = reply.message
                     break
@@ -33,7 +36,7 @@ class SortingBrain(private val brains: Brains) {
                 is BrainReply.Answer -> for ((_, number, name) in LINE.findAll(reply.text).map { it.groupValues }) {
                     val found = some.getOrNull(number.toIntOrNull()?.minus(1) ?: continue) ?: continue
                     // Only a project that is on the list counts. Everything else stays in the inbox.
-                    val project = projects.find { it.name.equals(name.trim().trim('.', '"', '*'), ignoreCase = true) } ?: continue
+                    val project = offered.find { it.name.equals(name.trim().trim('.', '"', '*'), ignoreCase = true) } ?: continue
                     places[found.item.from] = project to "A brain thinks that it belongs to ${project.name}. Please check."
                 }
             }

@@ -74,9 +74,12 @@ class Sorter(private val storage: Storage, private val journal: Journal, private
     }
 
     private suspend fun copy(target: String, errand: Errand, names: Names, count: Counter, note: (Errand) -> Unit) {
-        // Half a copy from before a crash.
-        if (errand.step == Step.Copying) errand.to?.let(storage::delete)
         val original = storage.about(errand.from)
+        // Half a copy from before a crash. Without its original, it may be all that is left.
+        if (errand.step == Step.Copying && errand.to != null) {
+            if (original == null) return note(errand.copy(step = Step.Failed, problem = leftIn(errand)))
+            storage.delete(errand.to)
+        }
         val fresh = errand.copy(step = Step.Waiting, to = null, hash = null, time = original?.changed, problem = null)
         if (original == null) return note(fresh.copy(step = Step.Failed, problem = GONE))
         var to: String? = null
@@ -146,10 +149,13 @@ class Sorter(private val storage: Storage, private val journal: Journal, private
     /** @param isCompared true if the copy was compared with the original just now */
     private suspend fun takeAway(errand: Errand, isCompared: Boolean, count: Counter): Errand = try {
         when {
-            storage.about(errand.from) == null -> errand.copy(isOriginalGone = true, problem = null)
+            storage.about(errand.from) == null -> if (storage.isGone(errand.from)) errand.copy(isOriginalGone = true, problem = null) else errand.copy(problem = UNSEEN)
+            errand.step == Step.There && place(errand.from) == null -> errand.copy(problem = "It may be the very same file that lies there already, so I left it alone.")
+            errand.step == Step.There && place(errand.from).equals(place(errand.to!!), ignoreCase = true) -> errand.copy(problem = "It lay in that folder already, so it stays where it is.")
+            isCompared && hasChanged(errand) -> errand.copy(problem = CHANGED)
             !storage.mayDelete(errand.from) -> errand.copy(problem = STAYS)
             !isCompared && hashOf(storage, errand.to!!, count::read) != errand.hash -> errand.copy(problem = "The copy has changed since then, so I left the original alone.")
-            !isCompared && hashOf(storage, errand.from, count::read) != errand.hash -> errand.copy(problem = "The original has changed since then, so I left it alone.")
+            !isCompared && hashOf(storage, errand.from, count::read) != errand.hash -> errand.copy(problem = CHANGED)
             storage.delete(errand.from) -> errand.copy(isOriginalGone = true, problem = null)
             else -> errand.copy(problem = STAYS)
         }
@@ -157,11 +163,30 @@ class Sorter(private val storage: Storage, private val journal: Journal, private
         errand.copy(problem = STAYS)
     }
 
+    private fun place(address: String) = storage.place(address)
+
+    /** Another app may have gone on writing while it was copied. */
+    private fun hasChanged(errand: Errand): Boolean {
+        val now = storage.about(errand.from) ?: return true
+        val copy = errand.to?.let(storage::about)?.size ?: -1
+        return now.changed != errand.time || now.size >= 0 && copy >= 0 && now.size != copy
+    }
+
+    /** Takes away what was cut off in the middle, for a sorting that nobody goes on with. */
+    fun dropHalves(run: Run) {
+        for (errand in run.errands) if (errand.step == Step.Copying && errand.to != null && storage.about(errand.from) != null) storage.delete(errand.to)
+    }
+
     /**
      * Takes back what the last sorting did: copies go, and originals that were taken away come back first. What the user has changed
      * in the meantime stays. What is in quarantine stays there, too.
      */
     suspend fun undo(run: Run, tell: (Progress) -> Unit = {}): Ending = withContext(Dispatchers.IO) {
+        try {
+            storage.list(run.target)
+        } catch (_: IOException) {
+            return@withContext Ending(run, "I can't get into the folder with the sorted files any more. Please pick that folder again, then tap UNDO IT. Your files are still in it.")
+        }
         val pen = journal.open(run) ?: return@withContext Ending(run, "This phone can't keep a journal right now, so I touched nothing. Please try again.")
         val errands = run.errands.toMutableList()
         val count = Counter(errands, tell)
@@ -189,14 +214,15 @@ class Sorter(private val storage: Storage, private val journal: Journal, private
         val to = errand.to
         val done = errand.copy(step = Step.Undone, to = null, problem = null)
         when {
-            errand.step == Step.Copying && to != null -> {
+            errand.step == Step.Copying && to != null -> if (storage.about(errand.from) == null) errand.copy(problem = leftIn(errand)) else {
                 storage.delete(to)
                 done
             }
             !errand.isSafe || to == null -> errand
             storage.about(to) == null -> if (storage.about(errand.from) != null) done else errand.copy(problem = "The copy is not there any more.")
             hashOf(storage, to, count::read) != errand.hash -> errand.copy(problem = "You have changed this file since then, so I left it in ${errand.folder}.")
-            storage.about(errand.from) != null && !errand.isOriginalGone -> if (errand.step == Step.There || storage.delete(to)) done else errand.copy(problem = "Android did not let me take the copy away.")
+            // Another file may have the old name by now. Then this copy is the last one.
+            storage.about(errand.from) != null && !errand.isOriginalGone && (errand.step == Step.There || hashOf(storage, errand.from, count::read) == errand.hash) -> if (errand.step == Step.There || storage.delete(to)) done else errand.copy(problem = "Android did not let me take the copy away.")
             else -> {
                 val back = storage.again(errand.from, errand.name) ?: storage.folder(target, BACK, isMade = true)!!.let { folder -> storage.create(folder, freeName(errand.name, storage.list(folder).map { it.name })) }
                 val isSame = try {
@@ -268,6 +294,9 @@ class Sorter(private val storage: Storage, private val journal: Journal, private
 
         /** Where files go whose old place is closed for this app. */
         const val BACK = "Back-from-sorting"
+        private const val CHANGED = "The original has changed since then, so I left it alone."
+        internal const val UNSEEN = "I can't see the original any more. Please look yourself whether it still lies there."
+        private fun leftIn(errand: Errand) = "I can't find the original any more. What I have of it is in ${errand.folder}."
         private const val GONE = "It is not there any more, or the other app does not hand it over again."
         const val STAYS = "The copy is safe, but Android does not let me take the original away."
     }

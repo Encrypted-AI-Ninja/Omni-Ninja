@@ -67,7 +67,10 @@ class VaultFiles(context: Context) {
         }
 
         /** Puts everything so far on the disk, for what has to survive a crash. Costs a few bytes each time. */
-        fun flush() = seal()
+        fun flush() {
+            seal()
+            disk.fd.sync()
+        }
 
         private fun seal() {
             if (filled == 0) return
