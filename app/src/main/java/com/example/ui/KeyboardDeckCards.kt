@@ -116,7 +116,7 @@ internal fun StealthCard(settings: KeyboardSettings, change: ((KeyboardSettings)
         Setting("Detonator", "Hold the space bar for two and a half seconds to blow up the whole text in the field, the last copy, also in CLIPS, and everything that was just caught. Nothing brings it back. Let go early and nothing happens.", settings.detonator) {
             change { it.copy(detonator = !it.detonator) }
         }
-        Setting("Live bar", "A narrow row above the keys with your unread messages, the VPN and whatever else is going on. It is only there while there is something to say.", settings.liveBar) {
+        Setting("Live bar", "A narrow row above the keys with the buttons for texts, calls and mail, the VPN and whatever else is going on.", settings.liveBar) {
             change { it.copy(liveBar = !it.liveBar) }
         }
     }
@@ -130,7 +130,7 @@ internal fun MessagesCard() {
     ForgedCard {
         Heading("MESSAGES ABOVE THE KEYS")
         Gap(8.dp)
-        Body("Counts your unread texts, Gmail, Proton Mail and missed calls, and lets you answer a text without leaving the app you are in. Your messaging app sends the answer, so this app needs no right to send texts.")
+        Body("Counts your unread texts, Messenger, Gmail, Proton Mail and missed calls, and lets you answer a text without leaving the app you are in. Your messaging app sends the answer, so this app needs no right to send texts.")
         Gap(12.dp)
         Label(if (isAllowed) "SWITCHED ON" else "SWITCHED OFF", color = if (isAllowed) SuccessGreen else SteelQuiet)
         Gap(6.dp)

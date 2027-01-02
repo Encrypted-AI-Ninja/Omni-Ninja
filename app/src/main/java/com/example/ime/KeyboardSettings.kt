@@ -27,7 +27,7 @@ data class KeyboardSettings(
     /** In percent. The app behind the keyboard shows through the rest. */
     val solidity: Int = 100,
     /** In dp, without the bar at the bottom of the phone. */
-    val height: Int = 320,
+    val height: Int = 350,
     /** How far the keys are raised above the bar at the bottom of the phone, in dp. Never below zero: the last row would sink. */
     val bottomOffsetDp: Int = 0,
     val font: KeyFont = KeyFont.OfTheme,
@@ -45,6 +45,8 @@ data class KeyboardSettings(
     val keySounds: Boolean = true,
     val steelSounds: Boolean = true,
     val cueSounds: Boolean = true,
+    /** "Cypher online": the lines that the user has recorded. */
+    val voiceLines: Boolean = true,
     /** In percent. */
     val volume: Int = 50,
     val keepsClips: Boolean = true,
@@ -55,7 +57,16 @@ data class KeyboardSettings(
     val detonator: Boolean = true,
     /** The row with the VPN, the unread messages and everything else that is going on. */
     val liveBar: Boolean = true,
+    /** The buttons for texts, calls and mail that stand in that row. */
+    val comms: Set<Comm> = Comm.entries.toSet(),
+    /** Whoever is not in here has the color of the theme. */
+    val commColors: Map<Comm, LetterColor> = emptyMap(),
+    /** In percent, for all three. Their red numbers are never see-through. */
+    val commSolidity: Int = 100,
 ) {
+    /** The color of a button, or the theme's own where nobody could make out the chosen one. */
+    fun colorOf(comm: Comm) = commColors[comm]?.color?.takeIf { it.isReadableOn(theme.bottom) } ?: icons
+
     fun heightIn(app: String) = if (tallIn.any { it.app == app }) maxOf(height, TALL) else height
 
     /** What fits on a screen this high. Most of a phone that is held sideways would be keyboard otherwise. */
@@ -85,6 +96,7 @@ data class KeyboardSettings(
         val KEY_TEXT_SIZES = 70..150
         val PANEL_TEXT_SIZES = 80..180
         val VOLUMES = 10..100
+        val COMM_SOLIDITIES = 20..100
         private const val TALL = 450
 
         /** In percent of the screen. */
@@ -175,12 +187,16 @@ class SavedKeyboardSettings(context: Context) {
             putBoolean("keySounds", new.keySounds)
             putBoolean("steelSounds", new.steelSounds)
             putBoolean("cueSounds", new.cueSounds)
+            putBoolean("voiceLines", new.voiceLines)
             putInt("volume", new.volume)
             putBoolean("keepsClips", new.keepsClips)
             putString("strip", new.strip.joinToString(",") { it.name })
             putStringSet("hidden", new.hidden.map { it.name }.toSet())
             putBoolean("detonator", new.detonator)
             putBoolean("liveBar", new.liveBar)
+            putStringSet("comms", new.comms.map { it.name }.toSet())
+            putStringSet("commColors", new.commColors.map { (comm, color) -> "${comm.name}=${color.name}" }.toSet())
+            putInt("commSolidity", new.commSolidity)
         }
     }
 
@@ -205,13 +221,22 @@ class SavedKeyboardSettings(context: Context) {
             keySounds = saved.getBoolean("keySounds", normal.keySounds),
             steelSounds = saved.getBoolean("steelSounds", normal.steelSounds),
             cueSounds = saved.getBoolean("cueSounds", normal.cueSounds),
+            voiceLines = saved.getBoolean("voiceLines", normal.voiceLines),
             volume = saved.getInt("volume", normal.volume).coerceIn(KeyboardSettings.VOLUMES),
             keepsClips = saved.getBoolean("keepsClips", normal.keepsClips),
             strip = saved.getString("strip", null)?.split(",")?.mapNotNull { named<Tool>(it) }?.distinct()?.takeIf { it != Tool.OLD_FIRST } ?: normal.strip,
             hidden = saved.getStringSet("hidden", null)?.mapNotNull { named<Tool>(it) }?.filter { it.mayBeHidden }?.toSet() ?: normal.hidden,
             detonator = saved.getBoolean("detonator", normal.detonator),
             liveBar = saved.getBoolean("liveBar", normal.liveBar),
+            comms = saved.getStringSet("comms", null)?.mapNotNull { named<Comm>(it) }?.toSet() ?: normal.comms,
+            commColors = saved.getStringSet("commColors", null)?.mapNotNull(::readColor)?.toMap() ?: normal.commColors,
+            commSolidity = saved.getInt("commSolidity", normal.commSolidity).coerceIn(KeyboardSettings.COMM_SOLIDITIES),
         )
+    }
+
+    private fun readColor(saved: String): Pair<Comm, LetterColor>? {
+        val (comm, color) = saved.split("=").takeIf { it.size == 2 } ?: return null
+        return (named<Comm>(comm) ?: return null) to (named<LetterColor>(color) ?: return null)
     }
 
     private inline fun <reified T : Enum<T>> named(name: String?): T? = enumValues<T>().find { it.name == name }

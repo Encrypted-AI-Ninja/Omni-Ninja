@@ -150,10 +150,11 @@ class KeyboardToolsTest {
     Unread.show(listOf(Waiting("1", Kind.Texts, "Uncle Bob", "Secret", 1, 1, null, null)))
     phone.open()
 
-    phone.tap("Attach one file")
+    phone.tap("More tools")
+    tool(Tool.Attach)
     assertEquals(0, started().size)
     phone.waitFor(Keyboard.LOCKED)
-    phone.tap("Close the message", "More tools")
+    phone.tap("Close the message")
     tool(Tool.Messages)
     phone.find("Secret").assertDoesNotExist()
   }
@@ -275,8 +276,8 @@ class KeyboardToolsTest {
       Voices.use(Voices(phone.context, Speaker(phone.context) { FakePlayer(it) }, own))
       Voices.source(phone.context).value = VoiceSource.Gemini
       phone.open()
-      phone.waitFor("1 unread text. Tap to read.")
-      phone.tap("1 unread text. Tap to read.", "READ")
+      phone.waitFor("Texts: 1 unread text")
+      phone.tap("Texts: 1 unread text", "READ")
 
       phone.waitFor("Reading aloud. Tap to stop.")
       phone.waitUntil { own.read.isNotEmpty() }
@@ -411,14 +412,14 @@ class KeyboardToolsTest {
   // --- Messages ---
 
   @Test
-  fun `unread messages are counted above the keys, and the pill leads to them`() {
+  fun `the drawer leads to all messages at once`() {
     Settings.allowEars(phone.context)
     Unread.show(listOf(Waiting("1", Kind.Texts, "Uncle Bob", "Call me back", 1, 3, null, null), Waiting("2", Kind.Gmail, "The clinic", "Your results", 2, 1, null, null)))
     phone.open()
 
-    phone.waitFor("3 unread texts. Tap to read.")
-    phone.find("1 unread mail in Gmail. Tap to read.").assertExists()
-    phone.tap("3 unread texts. Tap to read.")
+    phone.waitFor("Texts: 3 unread texts")
+    phone.tap("Texts: 3 unread texts", "More tools")
+    tool(Tool.Messages)
     phone.find("Call me back").assertExists()
     phone.find("Your results").assertExists()
     rule.onNode(hasText("REPLY")).assertDoesNotExist()

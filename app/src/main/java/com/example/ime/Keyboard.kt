@@ -1,9 +1,11 @@
 package com.example.ime
 
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -19,6 +21,8 @@ import com.example.data.SavedSwitch
 import com.example.debug.DebugDrop
 import com.example.debug.RoninDebugChopperWorker
 import com.example.dictionary.VoiceCoach
+import com.example.ears.Unread
+import com.example.ears.Waiting
 import com.example.files.OrganizerActivity
 import com.example.grab.CaptureActivity
 import com.example.grab.Catch
@@ -26,6 +30,7 @@ import com.example.grab.Catches
 import com.example.grab.SnipActivity
 import com.example.grab.TextReader
 import com.example.paper.PaperActivity
+import com.example.voice.CypherLine
 import com.example.voice.MemoRecorder
 import com.example.voice.Talker
 import com.example.voice.Voices
@@ -55,6 +60,9 @@ class Keyboard(
     interface Phone {
         /** What can be heard and felt when the user touches something. */
         fun feel(touch: Touch, settings: KeyboardSettings)
+
+        /** One of the lines that the user has recorded. Returns how long it takes in milliseconds, or zero if nothing is said. */
+        fun say(line: CypherLine): Long = 0
 
         fun openSettings()
 
@@ -86,6 +94,14 @@ class Keyboard(
 
     private var macros by mutableStateOf(emptyList<Macro>())
 
+    /** What the user says when there is no time to type. */
+    var quickAnswers by mutableStateOf(QuickAnswers.FIRST)
+        private set
+
+    /** Which of the three buttons has opened the messages. Null means that all of them are shown. */
+    var comm by mutableStateOf<Comm?>(null)
+        private set
+
     /** What the user copied lately, newest first. */
     var clips by mutableStateOf(emptyList<String>())
         private set
@@ -106,7 +122,7 @@ class Keyboard(
 
     val ai = AiCore(context, scope, brains, local) { settings }
     val review = Review(scope, brains, local)
-    val replies = Replies(context) { settings }
+    val replies = Replies(context, onSent = { say(CypherLine.Active) }) { settings }
     val recorder = MemoRecorder(context, scope, onShut = { notice = VAULT_SHUT })
     val live = Live(context, scope, recorder)
     val catches = Catches(context)
@@ -220,6 +236,7 @@ class Keyboard(
     init {
         scope.launch { savedSettings.changes.collect { settings = it } }
         scope.launch { Macros(context).all.collect { macros = it } }
+        scope.launch { QuickAnswers(context).all.collect { quickAnswers = it } }
         scope.launch { savedClips.all.collect { clips = it } }
         scope.launch { clipboard.copies().collect { keepCopy(it) } }
         scope.launch { catches.all.collect { caught = it } }
@@ -266,7 +283,20 @@ class Keyboard(
         notice = if (hasCutMemo) MEMO_ENDED else null
         hasCutMemo = false
         live.look()
+        if (!isSameField && !isBack) sayOnline(NOT_AGAIN)
     }
+
+    /** When he last said that he is here. */
+    private var lastOnline: Long? = null
+
+    /** Not in front of every single text field. @param pause in milliseconds since the last time */
+    private fun sayOnline(pause: Long) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastOnline?.let { now - it < pause } == true) return
+        if (say(CypherLine.Online) > 0) lastOnline = now
+    }
+
+    private fun say(line: CypherLine) = if (isDiscreet) 0 else phone.say(line)
 
     /** The app says where its cursor is. */
     fun cursorMoved(start: Int, end: Int) {
@@ -290,6 +320,7 @@ class Keyboard(
             review.stop()
         }
         // A keyboard that is gone hears nothing.
+        starting?.cancel()
         if (recorder.isOn) hasCutMemo = true
         recorder.stop()
         if (!isXRayLocked) isXRay = false
@@ -416,11 +447,20 @@ class Keyboard(
             Tool.Clipboard -> show(Panel.Clips)
             Tool.Voice -> startDictation()
             // Several paragraphs are easier to work on one by one.
-            Tool.Ai -> show(if (panel == Panel.Review) Panel.Review else if (panel != Panel.AiCore && hasParagraphs()) Panel.Review else Panel.AiCore)
+            Tool.Ai -> {
+                if (panel != Panel.AiCore && panel != Panel.Review) sayOnline(pause = 10_000)
+                show(if (panel == Panel.Review) Panel.Review else if (panel != Panel.AiCore && hasParagraphs()) Panel.Review else Panel.AiCore)
+            }
             Tool.Review -> show(Panel.Review)
-            Tool.Messages -> show(Panel.Messages)
+            Tool.Messages -> {
+                comm = null
+                show(Panel.Messages)
+            }
             Tool.Diagnostics -> show(Panel.Diagnostics)
-            Tool.XRay -> lockXRay(!isXRayLocked)
+            Tool.XRay -> {
+                lockXRay(!isXRayLocked)
+                if (isXRayLocked) say(CypherLine.Active)
+            }
             Tool.ReadAloud -> readAloud()
             Tool.Recorder -> record()
             Tool.Incognito -> incognito.isOn = !isIncognito.also { if (!it) forgetNow() }
@@ -440,6 +480,41 @@ class Keyboard(
     /** Another screen, such as one of Android's own pages. */
     fun openScreen(screen: Intent) = go(screen)
 
+    /** One of the buttons for texts, calls and mail. The button of what is open leads back to the keys. */
+    fun open(next: Comm) {
+        notice = null
+        val isThere = panel == Panel.Messages
+        // An answer that is half typed would be gone. BACK is for that.
+        if (isThere && replies.to != null) return
+        if (!isThere || comm == next) show(Panel.Messages)
+        replies.reset()
+        comm = next
+        if (panel == Panel.Messages) say(CypherLine.Active)
+    }
+
+    /** Takes their notifications away. Returns false if Android did not let it. */
+    fun clear(messages: List<Waiting>): Boolean = Unread.clear(messages).also { if (!it) notice = NOT_CLEARED }
+
+    /** For an hour. Then Android shows them again. */
+    fun snooze(messages: List<Waiting>) {
+        notice = if (Unread.snooze(messages, HOUR)) SNOOZED else NOT_CLEARED
+    }
+
+    /** Writes the first saved answer to the newest text that can be answered. Sending it is another tap, so that no pocket does it. */
+    fun quickAnswer() {
+        val message = live.waiting.firstOrNull { it.kind in Comm.Texts.kinds && it.canAnswer }
+        when {
+            isLocked -> notice = LOCKED
+            message == null -> notice = NO_TEXT
+            else -> {
+                if (panel != Panel.Messages) show(Panel.Messages)
+                comm = Comm.Texts
+                replies.answer(message)
+                replies.say(quickAnswers.first())
+            }
+        }
+    }
+
     /** Five files with everything about the last minutes, for the AIs to look at. Their notification leads to them. */
     fun makeDebugDrop() {
         notice = MAKING_DROP
@@ -458,7 +533,11 @@ class Keyboard(
             return
         }
         if (panel == Panel.Drawer) show(Panel.None)
-        phone.start(screen)
+        try {
+            phone.start(screen)
+        } catch (_: ActivityNotFoundException) {
+            notice = NO_APP
+        }
     }
 
     fun openApp(id: String) {
@@ -531,18 +610,35 @@ class Keyboard(
         now.invokeOnCompletion { if (reading === now && scope.isActive) live.isReading = false }
     }
 
+    /** Waits until the line is over that says so. The memo should not begin with it. */
+    private var starting: Job? = null
+
     /** The red button. */
     fun record() {
         when {
+            starting?.isActive == true -> starting?.cancel()
             recorder.isOn -> recorder.stop()
             isLocked -> notice = LOCKED
             !recorder.mayListen() -> phone.askForMicrophone()
             else -> {
                 dictation.stop()
                 voices.stop()
-                if (!recorder.start()) notice = BUSY_MICROPHONE
+                val line = say(CypherLine.Recording)
+                if (line == 0L) startRecorder() else starting = scope.launch {
+                    notice = ABOUT_TO_RECORD
+                    try {
+                        delay(line)
+                    } finally {
+                        if (notice == ABOUT_TO_RECORD) notice = null
+                    }
+                    startRecorder()
+                }
             }
         }
+    }
+
+    private fun startRecorder() {
+        if (!recorder.start()) notice = BUSY_MICROPHONE
     }
 
     // --- Pictures, files and paper ---
@@ -734,11 +830,19 @@ class Keyboard(
         /** In pixels: the shorter side of a picture whose words are to be read. */
         private const val READABLE = 1_100
 
+        /** In milliseconds: how long he stays silent when the keyboard comes and goes. */
+        const val NOT_AGAIN = 5 * 60_000L
+        const val ABOUT_TO_RECORD = "Recording starts right after this. Tap again to call it off."
         const val RECORDING = "The red recorder has the microphone. Stop it first."
         const val ON_CALL = "You are on a call, and the others would hear it. I read it to you afterwards."
         const val VAULT_SHUT = "The vault did not open, so nothing was recorded. Try it once more."
         const val MEMO_ENDED = "The keyboard was closed, so the memo ended there. What was said until then is in your vault."
         const val LOCKED = "Unlock the phone first."
+        private const val HOUR = 3_600_000L
+        const val SNOOZED = "Snoozed. They come back in an hour."
+        const val NOT_CLEARED = "Android did not let me do that. Open the app that sent it."
+        const val NO_APP = "No app on this phone does that."
+        const val NO_TEXT = "No text is waiting that can be answered from here."
         private const val MAKING_DROP = "Packing the debug drop..."
         private const val DROP_READY = "The debug drop is ready. Its notification leads to it."
         const val PRIVATE = "This is a private field. It is not read aloud, printed or sent."

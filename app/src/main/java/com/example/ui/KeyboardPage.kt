@@ -165,6 +165,8 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                         StripCard(settings, saved::change)
                         StealthCard(settings, saved::change)
                         MessagesCard()
+                        CommsCard(settings, saved::change)
+                        QuickAnswersCard()
                         QuickAppsCard()
                         LettersCard(settings, saved::change)
                         FeelCard(settings, saved::change)
@@ -404,7 +406,7 @@ private fun ThemeTile(settings: KeyboardSettings, isChosen: Boolean, onChoose: (
 
 /** A letter color to choose. The theme's own one carries a letter, because another one may look just like it. */
 @Composable
-private fun Swatch(color: LetterColor, theme: KeyboardTheme, isChosen: Boolean, onChoose: () -> Unit) {
+internal fun Swatch(color: LetterColor, theme: KeyboardTheme, isChosen: Boolean, name: String = "${color.label} letters", onChoose: () -> Unit) {
     Box(
         Modifier
             .size(48.dp)
@@ -414,7 +416,7 @@ private fun Swatch(color: LetterColor, theme: KeyboardTheme, isChosen: Boolean, 
                 if (isChosen) drawCircle(Gold, 20.dp.toPx(), style = Stroke(2.4.dp.toPx()))
             }
             .selectable(isChosen, role = Role.RadioButton, onClick = onChoose)
-            .semantics { contentDescription = "${color.label} letters" },
+            .semantics { contentDescription = name },
         Alignment.Center,
     ) {
         if (color.color == null) {

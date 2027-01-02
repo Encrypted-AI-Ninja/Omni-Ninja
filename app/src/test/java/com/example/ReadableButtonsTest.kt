@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The screen is extra tall so that every button is on it without scrolling. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h14000dp-xhdpi", sdk = [36])
+@Config(qualifiers = "w411dp-h16000dp-xhdpi", sdk = [36])
 class ReadableButtonsTest {
 
   @get:Rule val composeTestRule = createComposeRule()

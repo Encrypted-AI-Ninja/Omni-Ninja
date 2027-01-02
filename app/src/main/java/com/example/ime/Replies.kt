@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 import com.example.ears.Waiting
 
 /** A short answer to a message that waits, typed right above the keys. The app of the message sends it, not this one. */
-class Replies(private val context: Context, private val settings: () -> KeyboardSettings) {
+class Replies(private val context: Context, private val onSent: () -> Unit = {}, private val settings: () -> KeyboardSettings) {
     private val line = PromptLine(context) { send() }
 
     /** Who is being answered. */
@@ -30,10 +30,17 @@ class Replies(private val context: Context, private val settings: () -> Keyboard
         news = null
     }
 
+    /** Puts one of the saved answers into the line. It can still be changed. */
+    fun say(answer: String) {
+        if (to != null && answer.isNotBlank()) typist.add(answer)
+    }
+
     fun send() {
         val message = to ?: return
         if (words.isBlank()) return
-        news = if (message.answer(context, words.trim())) "Sent to ${message.from}." else GONE
+        val isSent = message.answer(context, words.trim())
+        news = if (isSent) "Sent to ${message.from}." else GONE
+        if (isSent) onSent()
         clear()
     }
 

@@ -8,6 +8,7 @@ import com.example.data.NINJA_INSTRUCTION
 import com.example.data.Question
 import com.example.data.Turn
 import com.example.data.Work
+import com.example.voice.CypherLine
 import com.example.voice.Talker
 import com.example.voice.Voices
 import kotlin.random.Random
@@ -35,6 +36,7 @@ class Summon(private val brains: Brains, private val voices: Voices, private val
         talk.clear()
         act {
             _show.value = Show(who, words = OPENERS.getValue(who).random(random), mood = Mood.Happy)
+            if (who == Talker.Cypher) voices.say(CypherLine.Online)
             voices.say(_show.value.words, who)
         }
     }

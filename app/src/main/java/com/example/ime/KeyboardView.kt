@@ -108,6 +108,12 @@ import kotlin.math.ceil
 
 internal val STRIP = 48.dp
 
+/** The row with the buttons for texts, calls and mail. */
+internal val COMMS = 38.dp
+
+/** Lower than this, five rows of keys could not be hit any more. Then the buttons make room for them, as on a phone that is held sideways. */
+private val LEAST_FOR_KEYS = 185.dp
+
 /** The whole keyboard: the strip with the tools, and the keys. It is as tall as the user wants it. */
 @Composable
 fun KeyboardView(keyboard: Keyboard) {
@@ -116,7 +122,10 @@ fun KeyboardView(keyboard: Keyboard) {
     val isHidden = keyboard.isStealth || keyboard.isXRay
     val look = remember(settings, isHidden) { KeyLook(settings, isHidden) }
     val screen = LocalConfiguration.current.screenHeightDp
-    val height = settings.heightOn(screen, field.app).dp - look.top - STRIP
+    val belowStrip = settings.heightOn(screen, field.app).dp - look.top - STRIP
+    // They are part of the height that the user has chosen.
+    val hasComms = settings.liveBar && settings.comms.isNotEmpty() && belowStrip - COMMS >= LEAST_FOR_KEYS
+    val height = if (hasComms) belowStrip - COMMS else belowStrip
     val lift = settings.liftOn(screen, field.app).dp
     val bar = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     val below = bar + with(LocalDensity.current) { lift.roundToPx() }
@@ -132,7 +141,7 @@ fun KeyboardView(keyboard: Keyboard) {
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
         Column(Modifier.fillMaxWidth().then(look.frame(below)).navigationBarsPadding().padding(top = look.top, bottom = lift)) {
             CaughtCard(keyboard, look)
-            LiveBar(keyboard, look)
+            LiveBar(keyboard, look, hasComms)
             Strip(keyboard, look)
             val room = Modifier.fillMaxWidth().height(height).padding(start = look.side, end = look.side, bottom = look.bottom)
             when {

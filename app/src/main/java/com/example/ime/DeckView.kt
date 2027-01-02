@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.max
 import androidx.core.graphics.drawable.toBitmap
 import com.example.R
 import com.example.data.QuickApps
-import com.example.ears.Kind
 import com.example.ui.shrinkToFit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,7 +145,7 @@ private fun Count(tool: Tool, keyboard: Keyboard, look: KeyLook, modifier: Modif
     val count = if (tool == Tool.Messages) keyboard.live.waiting.sumOf { it.count } else 0
     if (count == 0) return
     Box(modifier.padding(2.dp).clip(RoundedCornerShape(50)).drawBehind { drawRect(Bad) }.padding(horizontal = 4.dp).clearAndSetSemantics {}) {
-        KeyText(if (count > 99) "99+" else "$count", 10.dp, Color.White, look)
+        KeyText(number(count), 10.dp, Color.White, look)
     }
 }
 
@@ -283,29 +282,23 @@ private fun pills(keyboard: Keyboard): List<Pill> = buildList {
     live.recording?.let { add(Pill("● ${clock(it)}", "Recording for ${clock(it)}. Tap to stop and keep it.", Bad, isRecording = true, onClick = keyboard::record)) }
     if (keyboard.isIncognito) add(Pill("INCOGNITO", "The incognito shield is up. Tap to take it down.", Warm) { keyboard.use(Tool.Incognito) })
     if (live.isReading) add(Pill("■ READING", "Reading aloud. Tap to stop.", Good, onClick = keyboard::readAloud))
-    if (!keyboard.isLocked) for ((kind, count) in live.counts()) add(Pill("${kind.label} $count", "$count ${nameOf(kind, count)}. Tap to read.", Warm) { if (keyboard.panel != Panel.Messages) keyboard.show(Panel.Messages) })
     if (live.hasProtonVpn) add(Pill(if (live.isVpnOn) "VPN ON" else "VPN OFF", if (live.isVpnOn) "The VPN is on. Tap to open Proton VPN." else "The VPN is off. Tap to open Proton VPN.", if (live.isVpnOn) Good else Bad, onClick = live::openVpn))
     live.pile?.let { add(Pill("$it DOWNLOADS", "$it unsorted files lie in Downloads. Tap to sort them.", Warm, onClick = keyboard::sortDownloads)) }
 }
 
-private fun nameOf(kind: Kind, count: Int) = when (kind) {
-    Kind.Texts -> if (count == 1) "unread text" else "unread texts"
-    Kind.Gmail -> if (count == 1) "unread mail in Gmail" else "unread mails in Gmail"
-    Kind.Proton -> if (count == 1) "unread mail in Proton" else "unread mails in Proton"
-    Kind.Missed -> if (count == 1) "missed call" else "missed calls"
-}
-
 internal fun clock(millis: Long) = "%d:%02d".format(millis / 60_000, millis / 1_000 % 60)
 
-/** A narrow row above the strip. It is only there while there is something to say. */
+/** A narrow row above the strip: the buttons for texts, calls and mail, and everything that is going on. */
 @Composable
-internal fun LiveBar(keyboard: Keyboard, look: KeyLook) {
+internal fun LiveBar(keyboard: Keyboard, look: KeyLook, hasComms: Boolean) {
     // A running recording is always shown, whatever the settings say, and also while the keyboard hides.
     val isQuiet = !keyboard.settings.liveBar || keyboard.isStealth || keyboard.isXRay
     val pills = pills(keyboard).filter { !isQuiet || it.isRecording }
-    if (pills.isEmpty()) return
-    Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = look.side + 2.dp).horizontalScroll(rememberScrollState()).testTag("live_bar"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        for (pill in pills) {
+    if (pills.isEmpty() && !hasComms) return
+    Row(Modifier.fillMaxWidth().height(if (hasComms) COMMS else 32.dp).padding(horizontal = look.side + 2.dp, vertical = 2.dp).testTag("live_bar"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        // Their place stays when the keyboard hides, so that no key moves away under a finger.
+        if (hasComms && !isQuiet) CommButtons(keyboard, look)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { for (pill in pills) {
             Box(
                 Modifier
                     .height(26.dp)
@@ -320,7 +313,7 @@ internal fun LiveBar(keyboard: Keyboard, look: KeyLook) {
                     .padding(horizontal = 10.dp),
                 Alignment.Center,
             ) { KeyText(pill.text, 12.5.dp, pill.color, look, Modifier.clearAndSetSemantics {}) }
-        }
+        } }
     }
 }
 

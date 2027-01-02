@@ -46,11 +46,11 @@ class DeckCardsTest {
   fun `a tool goes from the strip to the drawer, into hiding, and back`() {
     rule.setContent { MyApplicationTheme { StripCard(settings) { settings = it(settings) } } }
 
-    tap("Drawer_Attach")
-    assertFalse(Tool.Attach in settings.strip)
-    tap("Hidden_Attach")
-    assertTrue(Tool.Attach in settings.hidden)
-    tap("Drawer_Attach")
+    tap("Drawer_Redo")
+    assertFalse(Tool.Redo in settings.strip)
+    tap("Hidden_Redo")
+    assertTrue(Tool.Redo in settings.hidden)
+    tap("Drawer_Redo")
     tap("Strip_Camera")
     assertEquals(emptySet<Tool>(), settings.hidden)
     assertEquals(Tool.Camera, settings.strip.last())

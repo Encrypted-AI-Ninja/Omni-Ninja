@@ -22,6 +22,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.data.Blackout
 import com.example.shieldWith
+import com.example.voice.CypherLine
+import com.example.voice.CypherLines
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -102,6 +104,7 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         lifecycle.currentState = Lifecycle.State.RESUMED
         currentInputConnection?.let { keyboard.open(it, info, isSameField = restarting) }
         feel.getReady(keyboard.settings)
+        CypherLines.of(this).getReady()
     }
 
     override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
@@ -136,6 +139,8 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
     // --- What the keyboard asks the phone for ---
 
     override fun feel(touch: Touch, settings: KeyboardSettings) = feel.feel(touch, settings)
+
+    override fun say(line: CypherLine) = CypherLines.of(this).say(line)
 
     override fun openSettings() = openPage(isForAi = false)
 

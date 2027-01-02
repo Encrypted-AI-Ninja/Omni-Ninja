@@ -31,6 +31,7 @@ import com.example.data.Quiet
 import com.example.ime.KeyboardRim
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
+import com.example.voice.CypherLine
 import com.example.voice.FakePhoneVoice
 import com.example.voice.FakePlayer
 import com.example.voice.Sound
@@ -324,10 +325,13 @@ class FloatingNinjaTest {
 
     Kennel(application).isCaged = true
     idle()
+    val before = players.size
     touch(window().x + 20f, window().y + 20f)
     passTime(1_000)
 
     assertFalse(Kennel(application).isCaged)
+    waitUntil { players.size > before }
+    assertEquals("Standard activation", CypherLine.Active.length.toDouble(), players[before].sound.length.toDouble(), 60.0)
   }
 
   @Test

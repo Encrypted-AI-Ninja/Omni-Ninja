@@ -54,6 +54,7 @@ import com.example.data.Quiet
 import com.example.data.Saved
 import com.example.data.ninjaRoams
 import com.example.ime.KeyboardRim
+import com.example.voice.CypherLine
 import com.example.voice.Speaker
 import com.example.voice.Talker
 import com.example.voice.Voices
@@ -143,6 +144,7 @@ class NinjaOverlayService : Service() {
             }
         }
         scope.launch { quiet.changes.collect { isQuiet -> if (isQuiet) voices.stop() } }
+        say(CypherLine.Online)
         startAudioLoops()
     }
 
@@ -255,6 +257,10 @@ class NinjaOverlayService : Service() {
         message?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         // He talks all day. With Google's voice, every joke would be a request, and maybe cost something.
         scope.launch { voices.say(words, Talker.Ninja, staysHere = true) }
+    }
+
+    private fun say(line: CypherLine) {
+        if (mayMakeNoise()) scope.launch { voices.say(line) }
     }
 
     private fun say(quip: Quip) {
@@ -425,6 +431,7 @@ class NinjaOverlayService : Service() {
         /** In his cage, in the Dojo, or free. */
         fun settle(caged: Boolean, isHidden: Boolean) {
             if (caged && !isCaged) voices.stop()
+            if (!caged && isCaged) say(CypherLine.Active)
             isCaged = caged
             this.isHidden = isHidden
             lock.visibility = View.GONE

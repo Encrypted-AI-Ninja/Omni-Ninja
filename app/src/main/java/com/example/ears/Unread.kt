@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** What the keyboard counts. */
-enum class Kind(val label: String) { Texts("TEXTS"), Gmail("GMAIL"), Proton("PROTON"), Missed("MISSED") }
+enum class Kind(val label: String) { Texts("TEXTS"), Messenger("MESSENGER"), Gmail("GMAIL"), Proton("PROTON"), Missed("MISSED") }
 
 /**
  * Something that waits to be read.
@@ -66,6 +66,34 @@ object Unread {
         _all.value = waiting.sortedByDescending { it.time }
     }
 
+    /** Android's own way to take notifications away. It is only there while Android lets this app see them. */
+    interface Ears {
+        fun clear(keys: List<String>)
+
+        /** @param pause in milliseconds, until they come back */
+        fun snooze(keys: List<String>, pause: Long)
+    }
+
+    internal var ears: Ears? = null
+
+    val canSnooze get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    /** Takes their notifications away. The messages themselves stay in their apps. Returns false if Android did not let it. */
+    fun clear(waiting: List<Waiting>) = tell { clear(waiting.map { it.key }) }
+
+    /** Puts them away for a while. */
+    fun snooze(waiting: List<Waiting>, pause: Long) = canSnooze && tell { snooze(waiting.map { it.key }, pause) }
+
+    private fun tell(what: Ears.() -> Unit): Boolean {
+        val ears = ears ?: return false
+        return try {
+            ears.what()
+            true
+        } catch (_: RuntimeException) {
+            false // Not connected any more.
+        }
+    }
+
     /** True if the user lets this app see notifications. */
     fun isAllowed(context: Context) = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
@@ -78,10 +106,24 @@ object Unread {
 }
 
 /** Android tells this service about notifications, once the user has allowed it. */
-class NinjaEars : NotificationListenerService() {
-    override fun onListenerConnected() = look()
+class NinjaEars : NotificationListenerService(), Unread.Ears {
+    override fun onListenerConnected() {
+        Unread.ears = this
+        look()
+    }
 
-    override fun onListenerDisconnected() = Unread.show(emptyList())
+    override fun onListenerDisconnected() = leave()
+
+    override fun clear(keys: List<String>) = keys.forEach(::cancelNotification)
+
+    override fun snooze(keys: List<String>, pause: Long) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) for (key in keys) snoozeNotification(key, pause)
+    }
+
+    private fun leave() {
+        if (Unread.ears === this) Unread.ears = null
+        Unread.show(emptyList())
+    }
 
     override fun onNotificationPosted(posted: StatusBarNotification?) {
         Payments.hear(this, posted)
@@ -92,7 +134,7 @@ class NinjaEars : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        Unread.show(emptyList())
+        leave()
     }
 
     private fun look() {
@@ -106,11 +148,13 @@ class NinjaEars : NotificationListenerService() {
 
     companion object {
         private val GMAIL = setOf("com.google.android.gm")
+        private val MESSENGER = setOf("com.facebook.orca", "com.facebook.mlite")
         private val PROTON = setOf("ch.protonmail.android")
         private val TEXTS = setOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.messaging", "com.android.mms")
 
         internal fun kindOf(context: Context, posted: StatusBarNotification): Kind? = when {
             posted.notification.category == MISSED_CALL -> Kind.Missed
+            posted.packageName in MESSENGER -> Kind.Messenger
             posted.packageName in GMAIL -> Kind.Gmail
             posted.packageName in PROTON -> Kind.Proton
             posted.packageName in TEXTS || posted.packageName == Telephony.Sms.getDefaultSmsPackage(context) -> Kind.Texts

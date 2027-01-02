@@ -49,10 +49,11 @@ class UnreadTest {
         posted(gmail, 2) { setContentTitle("The clinic") },
         posted(proton, 3) { setContentTitle("Proton") },
         posted("com.google.android.dialer", 4) { setContentTitle("Missed call").setCategory("missed_call") },
+        posted("com.facebook.orca", 6) { setContentTitle("Aunt May") },
         posted("com.example.game", 5) { setContentTitle("Play again!") },
       )
 
-    assertEquals(listOf(Kind.Texts, Kind.Gmail, Kind.Proton, Kind.Missed), all.map { it.kind })
+    assertEquals(listOf(Kind.Texts, Kind.Gmail, Kind.Proton, Kind.Missed, Kind.Messenger), all.map { it.kind })
   }
 
   @Test
@@ -131,6 +132,24 @@ class UnreadTest {
     Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "${context.packageName}/${NinjaEars::class.java.name}")
     assertTrue(Unread.isAllowed(context))
     assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, Unread.permissionPage(context).action)
+  }
+
+  @Test
+  fun `while Android listens, a message can be taken away, and afterwards it can't`() {
+    val ears = org.robolectric.Robolectric.buildService(NinjaEars::class.java).create()
+    val shadow = shadowOf(ears.get())
+    shadow.addActiveNotification(posted(messages, 1) { setContentTitle("Uncle Bob") })
+    shadow.addActiveNotification(posted(messages, 2) { setContentTitle("Aunt May") })
+    assertFalse("before Android is there", Unread.clear(Unread.all.value))
+    ears.get().onListenerConnected()
+    assertEquals(2, Unread.all.value.size)
+
+    assertTrue(Unread.clear(Unread.all.value.filter { it.from == "Uncle Bob" }))
+    assertEquals(listOf("Aunt May"), ears.get().activeNotifications.map { it.notification.extras.getString(Notification.EXTRA_TITLE) })
+
+    ears.destroy()
+    assertFalse(Unread.clear(emptyList()))
+    assertFalse(Unread.snooze(emptyList(), 1))
   }
 
   @Test

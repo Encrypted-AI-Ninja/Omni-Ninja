@@ -26,7 +26,7 @@ class DeckTest {
 
   @Test
   fun `tools change places, but not beyond the ends`() {
-    assertEquals(listOf(Tool.Clipboard, Tool.Undo), settings.move(Tool.Undo, 1).strip.take(2))
+    assertEquals(listOf(Tool.Redo, Tool.Undo), settings.move(Tool.Undo, 1).strip.take(2))
     assertEquals(settings.strip, settings.move(Tool.Undo, -1).strip)
     assertEquals(Tool.Undo, settings.move(Tool.Undo, 99).strip.last())
     assertEquals("not in the strip", settings.strip, settings.move(Tool.Camera, 1).strip)

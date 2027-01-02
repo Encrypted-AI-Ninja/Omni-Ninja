@@ -8,6 +8,7 @@ import com.example.data.Pathways
 import com.example.data.Saved
 import com.example.data.SavedSwitch
 import com.example.data.Scrubber
+import com.example.ime.SavedKeyboardSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -100,6 +101,15 @@ class Voices(
         if (!isMine()) return@withWord
         _line.value = quip.words
         speaker.play(sound, lips)
+    }
+
+    /** A line that the user has recorded. The mouth follows the sound itself. */
+    suspend fun say(line: CypherLine): Unit = withWord { isMine ->
+        if (!SavedKeyboardSettings(context).now.voiceLines) return@withWord
+        val sound = speaker.load(line) ?: return@withWord
+        if (!isMine()) return@withWord
+        _line.value = line.words
+        speaker.play(sound)
     }
 
     /** Has the word until the work is done, or until somebody else takes it. */

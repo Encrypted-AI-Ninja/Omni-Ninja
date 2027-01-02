@@ -24,11 +24,14 @@ import com.example.avatar.LipSync
 import com.example.data.Brains
 import com.example.data.SavedSwitch
 import com.example.ui.theme.MyApplicationTheme
+import com.example.voice.CypherLine
 import com.example.voice.FakePhoneVoice
 import com.example.voice.FakePlayer
+import com.example.voice.Sound
 import com.example.voice.Speaker
 import com.example.voice.Talker
 import com.example.voice.Voices
+import java.time.Duration
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +57,10 @@ class SummonStageTest {
   private val phone = FakePhoneVoice()
   private val job = Job()
   private var kicks = 0
+  private val played = mutableListOf<Sound>()
+  private val voices = Voices(context, Speaker(context, LipSync(context)) { sound -> FakePlayer(sound).also { played += sound } }, phone)
   private val summon =
-    Summon(Brains(context), Voices(context, Speaker(context, LipSync(context)) { FakePlayer(it) }, phone), CoroutineScope(Dispatchers.Main.immediate + job), Random(1)) { kicks++ }
+    Summon(Brains(context), voices, CoroutineScope(Dispatchers.Main.immediate + job), Random(1)) { kicks++ }
 
   @After fun end() = job.cancel()
 
@@ -71,8 +76,13 @@ class SummonStageTest {
     val line = summon.show.value.words
     assertTrue(line.isNotEmpty())
     rule.onNodeWithTag("summon_words").assertTextContains(line)
-    rule.waitUntil(5_000) { phone.read.isNotEmpty() }
+    rule.waitUntil(5_000) {
+      // His recording has to end first, and time stands still here.
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+      phone.read.isNotEmpty()
+    }
     assertTrue(phone.read.first(), line.startsWith(phone.read.first()))
+    assertEquals("his own recording comes first", CypherLine.Online.length.toDouble(), played.first().length.toDouble(), 60.0)
 
     rule.onNodeWithTag("summon_close").performClick()
     rule.onNodeWithTag("summon_stage").assertDoesNotExist()

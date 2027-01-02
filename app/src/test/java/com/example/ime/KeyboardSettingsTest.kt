@@ -48,6 +48,10 @@ class KeyboardSettingsTest {
       cueSounds = false,
       volume = 90,
       keepsClips = false,
+      voiceLines = false,
+      comms = setOf(Comm.Mail, Comm.Texts),
+      commColors = mapOf(Comm.Mail to LetterColor.Pink),
+      commSolidity = 40,
     )
 
   @Test
@@ -75,7 +79,7 @@ class KeyboardSettingsTest {
 
     SavedKeyboardSettings(context).change { it.copy(height = 400) }
 
-    assertEquals(listOf(320, 400), heard.map { it.height })
+    assertEquals(listOf(350, 400), heard.map { it.height })
   }
 
   /** What an older or newer version of the app may have left behind. */
@@ -155,6 +159,16 @@ class KeyboardSettingsTest {
       assertTrue("icons on $theme", contrast(settings.icons, theme.bottom) >= 3f)
     }
     assertEquals(KeyboardTheme.CyberNeon.accent, KeyboardSettings(theme = KeyboardTheme.CyberNeon).icons)
+  }
+
+  @Test
+  fun `each of the three buttons has its own color, unless nobody could see it`() {
+    val settings = KeyboardSettings(commColors = mapOf(Comm.Texts to LetterColor.Red, Comm.Mail to LetterColor.White))
+
+    assertEquals(LetterColor.Red.color, settings.colorOf(Comm.Texts))
+    assertEquals(settings.icons, settings.colorOf(Comm.Phone))
+    val light = settings.copy(theme = KeyboardTheme.GhostLight)
+    assertEquals("white on white", light.icons, light.colorOf(Comm.Mail))
   }
 
   @Test

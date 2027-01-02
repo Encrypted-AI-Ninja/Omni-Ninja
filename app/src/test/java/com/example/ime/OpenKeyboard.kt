@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Looper
 import android.text.InputType
@@ -32,6 +33,7 @@ import com.example.data.Brains
 import com.example.data.Claude
 import com.example.data.Gemini
 import com.example.data.LocalModel
+import com.example.voice.CypherLine
 import org.robolectric.Shadows.shadowOf
 
 /** The keyboard on the screen, typing into a real text field. */
@@ -174,6 +176,15 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
       felt += touch
     }
 
+    /** What he has said, and how long each line takes. Zero as on a silent phone. */
+    val said = mutableListOf<CypherLine>()
+    var lineLength = 0L
+
+    override fun say(line: CypherLine): Long {
+      said += line
+      return lineLength
+    }
+
     override fun openSettings() {
       opened += "settings"
     }
@@ -190,7 +201,11 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
       opened += "microphone"
     }
 
+    /** False on a phone without an app for it. */
+    var hasApps = true
+
     override fun start(screen: Intent) {
+      if (!hasApps) throw ActivityNotFoundException()
       started += screen
     }
 

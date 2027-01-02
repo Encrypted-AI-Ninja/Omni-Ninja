@@ -18,6 +18,8 @@ import com.example.ime.KeyFeel
 import com.example.ime.KeyFont
 import com.example.ime.KeyboardSettings
 import com.example.ime.Touch
+import com.example.voice.CypherLine
+import com.example.voice.CypherLines
 
 /** Which letters stand on the keys, and how large. */
 @Composable
@@ -71,6 +73,12 @@ internal fun FeelCard(settings: KeyboardSettings, change: ((KeyboardSettings) ->
         Setting("Key ticks", "A mechanical click with every letter.", settings.keySounds) { changeAndTry(Touch.Letter) { it.copy(keySounds = !it.keySounds) } }
         Setting("Forged steel", "A thud for the space bar and a hammer blow for enter.", settings.steelSounds) { changeAndTry(Touch.Enter) { it.copy(steelSounds = !it.steelSounds) } }
         Setting("Stars and explosions", "For the quick swipe that erases, and for the detonator.", settings.cueSounds) { changeAndTry(Touch.Star) { it.copy(cueSounds = !it.cueSounds) } }
+        Setting(
+            "Cypher's voice", "Your own recordings: \"Cypher online\" when the board or the ninja comes up and when you open AI, \"Standard activation\" when you open texts, calls or mail, when X-Ray locks and when an answer is sent, and \"Recording active\" before the red recorder starts.", settings.voiceLines,
+        ) {
+            change { it.copy(voiceLines = !it.voiceLines) }
+            CypherLines.of(context).say(CypherLine.Active)
+        }
         Label("Volume: ${settings.volume}%")
         GoldSlider(
             settings.volume,
@@ -88,6 +96,6 @@ internal fun FeelCard(settings: KeyboardSettings, change: ((KeyboardSettings) ->
             }
         }
         Gap(10.dp)
-        Note("All of it stops while the ninja is muted or sits in his cage, while your phone is silent, and while a microphone is open.")
+        Note("All of it stops while the ninja is muted or sits in his cage, while your phone is silent, and while a microphone is open. Cypher's voice is also silent during calls, in incognito mode and in password fields.")
     }
 }

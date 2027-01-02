@@ -81,9 +81,9 @@ private fun ClipRow(clip: String, keyboard: Keyboard, look: KeyLook) {
 
 /** Throwing everything away takes two taps. */
 @Composable
-private fun ClearAll(look: KeyLook, onClear: () -> Unit, modifier: Modifier) {
+internal fun ClearAll(look: KeyLook, onClear: () -> Unit, modifier: Modifier, again: String = "TAP AGAIN TO CLEAR") {
     var isSure by remember { mutableStateOf(false) }
-    PanelKey(if (isSure) "TAP AGAIN TO CLEAR" else "CLEAR ALL", look, { if (isSure) onClear() else isSure = true }, modifier)
+    PanelKey(if (isSure) again else "CLEAR ALL", look, { if (isSure) onClear() else isSure = true }, modifier)
 }
 
 // --- Parts of all panels ---
