@@ -129,7 +129,7 @@ class SpotterTest {
 
   /** Puts a recording where there is none yet, and returns how often it was asked for. */
   private fun withSounds(check: (heard: (CypherLine) -> Int) -> Unit) {
-    val wav = context.resources.openRawResource(CypherLine.Online.sound!!).readBytes()
+    val wav = context.resources.openRawResource(CypherLine.Online.takes[0].sound).readBytes()
     OwnTakes.folder(context).mkdirs()
     for (line in listOf(CypherLine.Spam, CypherLine.Stranger)) File(OwnTakes.folder(context), "${line.name}_1_1000_x.wav").writeBytes(wav)
     val lines = CypherLines.of(context)

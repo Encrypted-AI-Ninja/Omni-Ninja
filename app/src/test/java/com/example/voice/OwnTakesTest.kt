@@ -7,7 +7,6 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,21 +23,19 @@ class OwnTakesTest {
 
   @After fun end() = lines.close()
 
-  private fun bytes(line: CypherLine) = app.resources.openRawResource(line.sound!!).readBytes()
+  private fun bytes(line: CypherLine) = app.resources.openRawResource(line.takes[0].sound).readBytes()
 
   private fun file(name: String, bytes: ByteArray) = Uri.fromFile(File(app.cacheDir, name).apply { writeBytes(bytes) })
 
   private fun add(line: CypherLine, name: String, bytes: ByteArray, now: Long = 1) = runBlocking { own.add(line, file(name, bytes), now) }
 
   @Test
-  fun `a moment without a sound is silent until the user gives it one`() {
-    assertEquals(0, lines.say(CypherLine.Stranger))
-    assertFalse(lines.has(CypherLine.Stranger))
+  fun `a recording of the user takes the place of the one in the app`() {
+    assertEquals(CypherLine.Stranger.takes[0].length, lines.say(CypherLine.Stranger))
 
     assertNull(add(CypherLine.Stranger, "cypher_jerrySpringer-reject_lol.wav", bytes(CypherLine.Online)))
 
-    assertTrue(lines.has(CypherLine.Stranger))
-    assertEquals(CypherLine.Online.length.toDouble(), lines.say(CypherLine.Stranger).toDouble(), 60.0)
+    assertEquals(CypherLine.Online.takes[0].length.toDouble(), lines.say(CypherLine.Stranger).toDouble(), 60.0)
     assertEquals("cypher jerrySpringer-reject lol", own.all().single().name)
     assertEquals("the draft is gone", listOf("cypher_takes"), app.filesDir.list().orEmpty().filter { it.startsWith("cypher") })
   }
@@ -64,9 +61,9 @@ class OwnTakesTest {
   @Test
   fun `taking them out brings the ready-made one back`() {
     add(CypherLine.Online, "mine.wav", bytes(CypherLine.Recording))
-    assertEquals(CypherLine.Recording.length.toDouble(), lines.say(CypherLine.Online).toDouble(), 60.0)
+    assertEquals(CypherLine.Recording.takes[0].length.toDouble(), lines.say(CypherLine.Online).toDouble(), 60.0)
 
     runBlocking { own.clear(CypherLine.Online) }
-    assertEquals(CypherLine.Online.length, lines.say(CypherLine.Online))
+    assertEquals(CypherLine.Online.takes[0].length, lines.say(CypherLine.Online))
   }
 }

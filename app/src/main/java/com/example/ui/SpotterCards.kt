@@ -79,18 +79,18 @@ internal fun CypherLinesCard() {
                 Gap(5.dp)
                 when {
                     mine.isNotEmpty() -> Note("Plays: ${mine.joinToString { it.name }}", color = Jade)
-                    line.sound != null -> Note("Plays: the one in the app")
-                    else -> Note("No sound yet, so he stays silent.", color = WarningOrange)
+                    line.takes.size > 1 -> Note("Plays: one of the ${line.takes.size} in the app, by chance")
+                    else -> Note("Plays: the one in the app")
                 }
                 news?.takeIf { it.first == line }?.let { Note(it.second, Modifier.padding(top = 5.dp).testTag("line_news"), color = WarningOrange) }
                 Gap(9.dp)
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     ForgedButton("PICK A FILE", GreenGlassForge, { asked = line; news = null; picker.launch(arrayOf("audio/*")) }, Modifier.weight(1.3f).testTag("line_pick_${line.name}"))
-                    ForgedButton("HEAR IT", SmallSteelForge, { if (CypherLines.of(context).tryOut(line) == 0L) news = line to SILENT }, Modifier.weight(1f).testTag("line_try_${line.name}"), enabled = mine.isNotEmpty() || line.sound != null)
+                    ForgedButton("HEAR IT", SmallSteelForge, { if (CypherLines.of(context).tryOut(line) == 0L) news = line to SILENT }, Modifier.weight(1f).testTag("line_try_${line.name}"))
                 }
                 if (mine.isNotEmpty()) {
                     Gap(6.dp)
-                    ForgedButton(if (line.sound == null) "TAKE IT OUT" else "AS IT WAS", RedGlassForge, { news = null; scope.launch { own.clear(line) } }, Modifier.fillMaxWidth().testTag("line_clear_${line.name}"))
+                    ForgedButton("AS IT WAS", RedGlassForge, { news = null; scope.launch { own.clear(line) } }, Modifier.fillMaxWidth().testTag("line_clear_${line.name}"))
                 }
             }
         }

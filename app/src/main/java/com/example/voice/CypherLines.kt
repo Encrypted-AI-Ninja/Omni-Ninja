@@ -19,19 +19,25 @@ import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** One of the user's recordings that come with the app. @property length in milliseconds */
+class ReadyTake(@param:RawRes val sound: Int, val length: Long)
+
 /**
  * The moments at which Cypher says something.
  *
- * @property sound the user's recording that comes with the app, or null as long as there is none
- * @property length of that recording, in milliseconds
+ * @property words what the ninja's mouth says, for people who would rather read it
+ * @property takes the user's recordings that come with the app. Of several, chance picks one
  */
-enum class CypherLine(val title: String, val moment: String, val words: String, @param:RawRes val sound: Int?, val length: Long) {
-    Online("Cypher online", "When the board or the ninja comes up, and when you open AI.", "Cypher online.", R.raw.cypher_online, 1_080),
-    Active("Standard activation", "When you open texts, calls or mail, when X-Ray locks and when an answer is sent.", "Standard activation.", R.raw.cypher_standard_activation, 1_260),
-    Recording("Recording", "Right before the red recorder starts.", "Recording active, Josh.", R.raw.cypher_recording_active, 2_100),
-    Speaker("Speakerphone", "When you switch the loudspeaker of a call. The other side can hear it.", "Speakerphone intercept.", null, 0),
-    Spam("Spam", "When a call or a text looks like spam, and when you turn such a call down.", "Spam call. Target intercept.", null, 0),
-    Stranger("Jerry Springer reject", "When somebody texts who is not in your contacts, and when you take a spam call.", "Let's see what this Jerry Springer reject has to say.", null, 0),
+enum class CypherLine(val title: String, val moment: String, val words: String, vararg val takes: ReadyTake) {
+    Online("Cypher online", "When the board or the ninja comes up, and when you open AI.", "Cypher online.", ReadyTake(R.raw.cypher_online, 1_100)),
+    Active("Standard activation", "When you open texts, calls or mail, when X-Ray locks and when an answer is sent.", "Standard activation.", ReadyTake(R.raw.cypher_standard_activation, 1_409)),
+    Recording(
+        "Recording", "Right before the red recorder starts.", "Recording.",
+        ReadyTake(R.raw.cypher_recording_active, 1_420), ReadyTake(R.raw.cypher_recording_live, 890), ReadyTake(R.raw.cypher_logging_audio, 1_040),
+    ),
+    Speaker("Speakerphone", "When you switch the loudspeaker of a call. The other side can hear it.", "Speakerphone intercept.", ReadyTake(R.raw.cypher_speakerphone, 1_420), ReadyTake(R.raw.cypher_speaker_engaged, 1_760)),
+    Spam("Spam", "When a call or a text looks like spam, and when you turn such a call down.", "Spam call. Target intercept.", ReadyTake(R.raw.cypher_spam, 2_040)),
+    Stranger("Jerry Springer reject", "When somebody texts who is not in your contacts, and when you take a spam call.", "Let's see what this Jerry Springer reject has to say.", ReadyTake(R.raw.cypher_springer, 3_073)),
 }
 
 /** A recording that the user has picked for one of the moments. */
@@ -173,13 +179,10 @@ class CypherLines(private val context: Context) {
                 }
             }
             takes = CypherLine.entries.associateWith { line ->
-                mine[line]?.map { Take(new.load(it.file.path, 1), it.length) } ?: listOfNotNull(line.sound?.let { Take(new.load(context, it, 1), line.length) })
+                mine[line]?.map { Take(new.load(it.file.path, 1), it.length) } ?: line.takes.map { Take(new.load(context, it.sound, 1), it.length) }
             }
         }
     }
-
-    /** True if there is a recording for it. */
-    fun has(line: CypherLine) = line.sound != null || own.all().any { it.line == line }
 
     /** Returns how long it takes, in milliseconds. Zero if nothing is said. Of several recordings, chance picks one. */
     fun say(line: CypherLine): Long = if (mayBeHeard(line)) play(line) else 0

@@ -331,7 +331,7 @@ class FloatingNinjaTest {
 
     assertFalse(Kennel(application).isCaged)
     waitUntil { players.size > before }
-    assertEquals("Standard activation", CypherLine.Active.length.toDouble(), players[before].sound.length.toDouble(), 60.0)
+    assertEquals("Standard activation", CypherLine.Active.takes[0].length.toDouble(), players[before].sound.length.toDouble(), 60.0)
   }
 
   @Test

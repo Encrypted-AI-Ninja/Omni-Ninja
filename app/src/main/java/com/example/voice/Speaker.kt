@@ -115,7 +115,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
     /** His mouth can only follow a WAV file. Of any other kind, the ready-made one is played. */
     suspend fun load(line: CypherLine): Sound? = withContext(Dispatchers.IO) {
         val own = OwnTakes(context).all().filter { it.line == line }.shuffled().firstNotNullOfOrNull { take -> take.file.inputStream().use(Sound::ofWav) }
-        own ?: line.sound?.let { context.resources.openRawResource(it).use(Sound::ofWav) }
+        own ?: context.resources.openRawResource(line.takes.random().sound).use(Sound::ofWav)
     }
 
     fun stop() {

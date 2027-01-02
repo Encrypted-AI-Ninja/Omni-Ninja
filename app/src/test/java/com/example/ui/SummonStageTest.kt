@@ -82,7 +82,7 @@ class SummonStageTest {
       phone.read.isNotEmpty()
     }
     assertTrue(phone.read.first(), line.startsWith(phone.read.first()))
-    assertEquals("his own recording comes first", CypherLine.Online.length.toDouble(), played.first().length.toDouble(), 60.0)
+    assertEquals("his own recording comes first", CypherLine.Online.takes[0].length.toDouble(), played.first().length.toDouble(), 60.0)
 
     rule.onNodeWithTag("summon_close").performClick()
     rule.onNodeWithTag("summon_stage").assertDoesNotExist()
