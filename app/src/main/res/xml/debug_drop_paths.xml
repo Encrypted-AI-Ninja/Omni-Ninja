@@ -8,4 +8,8 @@
     <cache-path
         name="catches"
         path="catches/" />
+    <!-- Sorted folders, when the user sends one of them to a drive: see Sisters. -->
+    <external-path
+        name="sorted"
+        path="Documents/Omni Ninja/" />
 </paths>

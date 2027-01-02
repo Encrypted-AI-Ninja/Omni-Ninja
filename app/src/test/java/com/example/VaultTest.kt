@@ -137,6 +137,14 @@ class VaultTest {
     assertTrue("sharedpref vault.xml" in excluded(R.xml.data_extraction_rules)["device-transfer"]!!)
   }
 
+  /** Encrypted, but nobody could open them there, and they would fill up the backup. */
+  @Test
+  fun `large files with secrets stay out of backups and out of the move to a new phone`() {
+    assertTrue("file vault_files/" in excluded(R.xml.backup_rules)["full-backup-content"]!!)
+    assertTrue("file vault_files/" in excluded(R.xml.data_extraction_rules)["cloud-backup"]!!)
+    assertTrue("file vault_files/" in excluded(R.xml.data_extraction_rules)["device-transfer"]!!)
+  }
+
   /** What the ninja has learned is for this phone. Google's servers don't need it. */
   @Test
   fun `the database stays out of the cloud but may move to a new phone`() {

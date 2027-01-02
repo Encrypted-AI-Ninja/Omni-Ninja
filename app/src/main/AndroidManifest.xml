@@ -24,6 +24,9 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+    <!-- The organizer copies many files and goes on while the screen is off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- To say that a debug drop is ready. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
@@ -208,13 +211,31 @@
             </intent-filter>
         </activity>
 
-        <!-- Sorts many files at once. -->
+        <!-- Sorts many files at once. "Sort with Omni Ninja" in the share menu of every app. -->
         <activity
             android:name=".files.OrganizerActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/organizer_name"
+            android:launchMode="singleTask"
             android:taskAffinity=".organizer"
-            android:theme="@style/Theme.MyApplication" />
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter android:label="@string/organizer_share">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".files.ForensicOrganizerWorker"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- Counts the files in Downloads while the radar is on. Only Android itself may start it. -->
+        <service
+            android:name=".files.RadarWatcher"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- The words that the phone always hears wrong. -->
         <activity

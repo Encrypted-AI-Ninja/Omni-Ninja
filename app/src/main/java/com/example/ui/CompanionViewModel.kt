@@ -16,6 +16,7 @@ import com.example.debug.DropFolders
 import com.example.debug.RoninDebugChopperWorker
 import com.example.dictionary.DictionarySync
 import com.example.grab.Catches
+import com.example.files.ForensicOrganizerWorker
 import com.example.ime.Clips
 import com.example.paper.forgetPages
 import com.example.voice.Voices
@@ -1121,6 +1122,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             talk.clear()
             summon.dismiss()
             Vault(getApplication()).eraseAll()
+            // First it has to stop, or it would go on writing.
+            ForensicOrganizerWorker.wipe(getApplication())
             VaultFiles(getApplication()).eraseAll()
             Catches(getApplication()).dropAll()
             forgetPages(getApplication())

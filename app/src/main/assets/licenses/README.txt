@@ -7,3 +7,4 @@ The text reader, Tesseract and Tesseract4Android, with its English data: Apache 
 The picture library inside it, Leptonica, (c) 2001 Leptonica: BSD 2-Clause License, see leptonica.txt
 Fonts: SIL Open Font License, see the files that end in OFL
 The lists of everyday words (words/everyday.txt and words/most_common.txt): SCOWL, (c) 2000-2016 Kevin Atkinson and others, free for any use as long as its notice comes along, see scowl_words.txt
+The word list by which the organizer knows a seed phrase, BIP-39 by Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe: MIT License, see bip39.txt
