@@ -57,8 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -120,7 +123,7 @@ fun KeyboardCard() {
         Gap(14.dp)
         ForgedButton(
             if (isInUse) "KEYBOARD SETTINGS" else "TURN IT ON",
-            GoldPlateForge,
+            GreenPlateForge,
             { context.startActivity(KeyboardSettingsActivity.intent(context)) },
             Modifier.fillMaxWidth(),
         )
@@ -142,9 +145,9 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
     // Starts at the top again when the user comes for something else.
     val scroll = rememberSaveable(isForAi, saver = ScrollState.Saver) { ScrollState(0) }
 
-    Column(Modifier.fillMaxSize().background(Night)) {
+    Column(Modifier.fillMaxSize().background(Night).carbon(0.8f)) {
         Wear(BAR_LOOK) { PageBar("NINJA SEEK KEYBOARD", onClose) }
-        Wear(Look.Gold) {
+        Wear(Look.Glass) {
             Box(Modifier.weight(1f)) {
                 Art(R.drawable.pattern_leaf, AbsoluteAlignment.TopRight, 210.dp, Modifier.scale(1f, -1f), alpha = 0.22f)
                 Art(R.drawable.pattern_waves_bottom, AbsoluteAlignment.CenterLeft, 190.dp, alpha = 0.20f, y = 40.dp)
@@ -152,7 +155,7 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                 // Ends above the keyboard.
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                     Column(
-                        Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = Look.Gold.pageMargin, vertical = 24.dp),
+                        Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = Look.Glass.pageMargin, vertical = 24.dp),
                         Arrangement.spacedBy(24.dp),
                     ) {
                         if (isForAi) {
@@ -239,12 +242,12 @@ private fun TurnOnCard(setup: KeyboardSetup, state: KeyboardSetup.State) {
         Step("1. Allow it", "Flip the switch next to Ninja Seek in Android's list of keyboards.", isDone = state == KeyboardSetup.State.Allowed)
         if (state == KeyboardSetup.State.Off) {
             Gap(12.dp)
-            ForgedButton("OPEN ANDROID'S LIST", GoldPlateForge, setup::openAndroidsList, Modifier.fillMaxWidth())
+            ForgedButton("OPEN ANDROID'S LIST", GreenPlateForge, setup::openAndroidsList, Modifier.fillMaxWidth())
         }
         Gap(20.dp)
         Step("2. Choose it", "Pick Ninja Seek from the keyboards on this phone.", isDone = false)
         Gap(12.dp)
-        ForgedButton("CHOOSE KEYBOARD", GoldPlateForge, setup::choose, Modifier.fillMaxWidth(), enabled = state == KeyboardSetup.State.Allowed)
+        ForgedButton("CHOOSE KEYBOARD", GreenPlateForge, setup::choose, Modifier.fillMaxWidth(), enabled = state == KeyboardSetup.State.Allowed)
         Gap(16.dp)
         Note(
             "Android warns you about every extra keyboard, because a keyboard sees what you type. Ninja Seek keeps it on " +
@@ -276,7 +279,7 @@ private fun TryBox() {
         Modifier
             .drawBehind { drawLine(SteelEdge, center.copy(x = 0f, y = 0f), center.copy(x = size.width, y = 0f), 1.dp.toPx()) }
             .fillMaxWidth()
-            .padding(horizontal = Look.Gold.pageMargin, vertical = 10.dp)
+            .padding(horizontal = Look.Glass.pageMargin, vertical = 10.dp)
             .heightIn(max = 130.dp)
             .testTag("keyboard_try_box"),
     )
@@ -319,7 +322,7 @@ private fun LookCard(settings: KeyboardSettings, change: ((KeyboardSettings) -> 
         Gap(20.dp)
 
         Label("Height: ${settings.height}")
-        GoldSlider(
+        SteelSlider(
             settings.height,
             KeyboardSettings.HEIGHTS,
             step = 10,
@@ -328,7 +331,7 @@ private fun LookCard(settings: KeyboardSettings, change: ((KeyboardSettings) -> 
         )
         Gap(10.dp)
         Label(if (settings.bottomOffsetDp == 0) "Raised: not at all" else "Raised: ${settings.bottomOffsetDp}")
-        GoldSlider(
+        SteelSlider(
             settings.bottomOffsetDp,
             KeyboardSettings.OFFSETS,
             step = 10,
@@ -338,7 +341,7 @@ private fun LookCard(settings: KeyboardSettings, change: ((KeyboardSettings) -> 
         Note("Lifts the keys to where your thumbs are. The last row always stays above Android's own bar.")
         Gap(10.dp)
         Label("Background: ${settings.solidity}% solid")
-        GoldSlider(
+        SteelSlider(
             settings.solidity,
             KeyboardSettings.SOLIDITIES,
             step = 5,
@@ -383,7 +386,7 @@ private fun ThemeTile(settings: KeyboardSettings, isChosen: Boolean, onChoose: (
             Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .border(if (isChosen) 2.dp else 1.dp, if (isChosen) Gold else SteelEdge, shape)
+                .border(if (isChosen) 2.dp else 1.dp, if (isChosen) Jade else SteelEdge, shape)
                 .clip(shape)
                 .then(look.frame(bar = 0, arm = 14.dp))
                 .padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 10.dp)
@@ -400,27 +403,35 @@ private fun ThemeTile(settings: KeyboardSettings, isChosen: Boolean, onChoose: (
             }
         }
         Gap(5.dp)
-        Note(settings.theme.label, color = if (isChosen) Gold else Mist, textAlign = TextAlign.Center)
+        Note(settings.theme.label, color = if (isChosen) Jade else Mist, textAlign = TextAlign.Center)
     }
 }
 
 /** A letter color to choose. The theme's own one carries a letter, because another one may look just like it. */
 @Composable
 internal fun Swatch(color: LetterColor, theme: KeyboardTheme, isChosen: Boolean, name: String = "${color.label} letters", onChoose: () -> Unit) {
+    val own = color.color
     Box(
         Modifier
             .size(48.dp)
             .drawBehind {
-                drawCircle(color.color ?: theme.letters, 14.dp.toPx())
-                drawCircle(SteelEdge, 14.dp.toPx(), style = Stroke(1.dp.toPx()))
-                if (isChosen) drawCircle(Gold, 20.dp.toPx(), style = Stroke(2.4.dp.toPx()))
+                // A glass button in a dark ring. The theme's own one is dark glass with a letter on it.
+                val light = own ?: Color(0xFF3A4347)
+                drawCircle(Color(0xFF0C1012), 17.dp.toPx())
+                drawCircle(Color(0xFF59646A), 17.dp.toPx(), style = Stroke(1.2.dp.toPx()))
+                drawCircle(Brush.radialGradient(0f to lerp(light, Color.White, 0.30f), 0.55f to light, 1f to lerp(light, Color.Black, 0.38f), center = center - Offset(0f, 4.dp.toPx()), radius = 17.dp.toPx()), 13.5.dp.toPx())
+                flare(center - Offset(0f, 7.dp.toPx()), 8.dp.toPx(), 4.5.dp.toPx(), Color.White.copy(alpha = 0.45f))
+                if (!isChosen) return@drawBehind
+                val ring = own ?: Jade
+                drawCircle(ring.copy(alpha = 0.25f), 21.dp.toPx(), style = Stroke(5.dp.toPx()))
+                drawCircle(ring, 20.5.dp.toPx(), style = Stroke(2.2.dp.toPx()))
             }
             .selectable(isChosen, role = Role.RadioButton, onClick = onChoose)
             .semantics { contentDescription = name },
         Alignment.Center,
     ) {
-        if (color.color == null) {
-            Text("A", Modifier.clearAndSetSemantics {}, color = theme.bottom, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        if (own == null) {
+            Text("A", Modifier.clearAndSetSemantics {}, color = if (isChosen) Jade else Snow, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         }
     }
 }
@@ -548,7 +559,7 @@ private fun LoginsCard() {
         }
         if (manager.worksWithKeyboard && canChooseProtonPass) {
             Gap(14.dp)
-            ForgedButton("USE PROTON PASS", CarbonGoldForge, manager::chooseProtonPass, Modifier.fillMaxWidth())
+            ForgedButton("USE PROTON PASS", GreenGlassForge, manager::chooseProtonPass, Modifier.fillMaxWidth())
         }
         Gap(12.dp)
         Note(
@@ -595,7 +606,7 @@ private fun AiCard() {
             Gap(14.dp)
             ForgedButton(
                 "ALLOW MICROPHONE",
-                CarbonGoldForge,
+                GreenGlassForge,
                 { context.startActivity(Intent(context, MicrophoneActivity::class.java)) },
                 Modifier.fillMaxWidth(),
             )
@@ -632,7 +643,7 @@ private fun ResetCard(onReset: () -> Unit) {
     ForgedCard {
         Body("Start over with the looks and the switches. Your macros, your copied texts and your key stay.")
         Gap(14.dp)
-        ForgedButton("RESET KEYBOARD", CarbonRedForge, onReset, Modifier.fillMaxWidth())
+        ForgedButton("RESET KEYBOARD", RedGlassForge, onReset, Modifier.fillMaxWidth())
     }
 }
 

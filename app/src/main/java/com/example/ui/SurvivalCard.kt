@@ -45,7 +45,7 @@ fun SurvivalCard(viewModel: CompanionViewModel) {
         TwoButtons {
             ForgedButton(
                 "LOG IT",
-                CarbonGoldForge,
+                GreenGlassForge,
                 {
                     viewModel.logNote(typed)
                     typed = ""
@@ -55,7 +55,7 @@ fun SurvivalCard(viewModel: CompanionViewModel) {
             )
             ForgedButton(
                 "CLEAR LOG",
-                CarbonRedForge,
+                RedGlassForge,
                 viewModel::clearSurvivalLog,
                 Modifier.weight(1f).testTag("survival_clear"),
                 enabled = !entries.isNullOrEmpty(),

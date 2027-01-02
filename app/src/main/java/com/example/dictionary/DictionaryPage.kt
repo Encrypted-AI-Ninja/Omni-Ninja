@@ -29,14 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.SavedSwitch
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
-import com.example.ui.CarbonRedForge
+import com.example.ui.GreenGlassForge
+import com.example.ui.RedGlassForge
 import com.example.ui.CardDivider
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.ForgedTextField
 import com.example.ui.Gap
-import com.example.ui.GoldPlateForge
+import com.example.ui.GreenPlateForge
 import com.example.ui.Heading
 import com.example.ui.Label
 import com.example.ui.Look
@@ -47,7 +47,7 @@ import com.example.ui.SwitchRow
 import com.example.ui.TwoButtons
 import com.example.ui.Wear
 import com.example.ui.shrinkToFit
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Mist
 import com.example.ui.theme.Night
 import com.example.ui.theme.SuccessGreen
@@ -71,7 +71,7 @@ fun DictionaryCard() {
             Label(if (it.entries.isEmpty()) "NOTHING LEARNED YET" else "$inUse OF ${it.entries.size} IN USE", Modifier.testTag("dictionary_count"), if (inUse > 0) SuccessGreen else Mist)
         }
         Gap(14.dp)
-        ForgedButton("OPEN THE DICTIONARY", CarbonGoldForge, { context.startActivity(DictionaryActivity.intent(context)) }, Modifier.fillMaxWidth().testTag("dictionary_open"))
+        ForgedButton("OPEN THE DICTIONARY", GreenGlassForge, { context.startActivity(DictionaryActivity.intent(context)) }, Modifier.fillMaxWidth().testTag("dictionary_open"))
     }
 }
 
@@ -90,10 +90,10 @@ internal fun DictionaryPage(onClose: () -> Unit) {
         scope.launch { problem = if (what()) null else LivingDictionary.NOT_SAVED }
     }
 
-    Wear(Look.Gold) {
+    Wear(Look.Glass) {
         Column(Modifier.fillMaxSize().background(Night).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Gold) }
+                IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Jade) }
                 Heading("LIVING VOICE DICTIONARY", Modifier.padding(start = 6.dp).shrinkToFit())
             }
             val book = saved ?: return@Column
@@ -114,7 +114,7 @@ internal fun DictionaryPage(onClose: () -> Unit) {
                         if (open == NEW) {
                             EntryForm(dictionary, null) { open = null }
                         } else {
-                            ForgedButton("ADD A WORD", GoldPlateForge, { open = NEW }, Modifier.fillMaxWidth().testTag("dictionary_add"))
+                            ForgedButton("ADD A WORD", GreenPlateForge, { open = NEW }, Modifier.fillMaxWidth().testTag("dictionary_add"))
                         }
                         if (book.entries.isNotEmpty()) {
                             Gap(12.dp)
@@ -184,7 +184,7 @@ private fun EntryRow(entry: Entry, onEdit: () -> Unit, onDelete: () -> Unit) {
     Gap(10.dp)
     TwoButtons {
         ForgedButton("EDIT", SmallSteelForge, onEdit, Modifier.weight(1f).testTag("edit_${entry.heard}"))
-        ForgedButton("DELETE", CarbonRedForge, onDelete, Modifier.weight(1f).testTag("delete_${entry.heard}"))
+        ForgedButton("DELETE", RedGlassForge, onDelete, Modifier.weight(1f).testTag("delete_${entry.heard}"))
     }
 }
 
@@ -227,7 +227,7 @@ private fun EntryForm(dictionary: LivingDictionary, entry: Entry?, onClose: () -
     }
     Gap(12.dp)
     TwoButtons {
-        ForgedButton("SAVE", CarbonGoldForge, {
+        ForgedButton("SAVE", GreenGlassForge, {
             scope.launch {
                 problem = dictionary.save(heard, meant, if (isAnywhere) "" else context, isAnywhere, staysHere, entry)
                 if (problem == null) onClose()
@@ -263,7 +263,7 @@ private fun NoiseCard(book: Book, dictionary: LivingDictionary, work: (suspend (
             Note(it, Modifier.testTag("noise_problem"), WarningOrange)
         }
         Gap(10.dp)
-        ForgedButton("ADD THE LINE", CarbonGoldForge, {
+        ForgedButton("ADD THE LINE", GreenGlassForge, {
             scope.launch {
                 problem = dictionary.addNoise(line)
                 if (problem == null) line = ""
@@ -280,7 +280,7 @@ private fun ClearCard(onClear: () -> Unit) {
     ForgedCard {
         Body(if (isSure) "All words are gone after the next tap. With the next sync, they also go from the file for your computer." else "Forget all words and start over. The noise list stays.")
         Gap(14.dp)
-        ForgedButton(if (isSure) "YES, FORGET ALL WORDS" else "FORGET ALL WORDS", CarbonRedForge, { if (isSure) onClear() else isSure = true }, Modifier.fillMaxWidth().testTag("dictionary_clear"), wraps = true)
+        ForgedButton(if (isSure) "YES, FORGET ALL WORDS" else "FORGET ALL WORDS", RedGlassForge, { if (isSure) onClear() else isSure = true }, Modifier.fillMaxWidth().testTag("dictionary_clear"), wraps = true)
         if (isSure) {
             Gap(10.dp)
             ForgedButton("NO, KEEP THEM", SmallSteelForge, { isSure = false }, Modifier.fillMaxWidth().testTag("dictionary_keep"))

@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.setDarkContent
 import com.example.ui.Body
-import com.example.ui.CarbonRedForge
+import com.example.ui.RedGlassForge
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.Gap
@@ -102,7 +102,7 @@ private fun Waiting(onCancel: () -> Unit) {
             Gap(8.dp)
             Body("Your text stays on this phone. The keyboard comes right back with the answer.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             Gap(18.dp)
-            ForgedButton("CANCEL", CarbonRedForge, onCancel, Modifier.fillMaxWidth())
+            ForgedButton("CANCEL", RedGlassForge, onCancel, Modifier.fillMaxWidth())
         }
     }
 }

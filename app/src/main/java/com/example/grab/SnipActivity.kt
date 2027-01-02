@@ -54,8 +54,8 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.lifecycleScope
 import com.example.setDarkContent
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
-import com.example.ui.CarbonRedForge
+import com.example.ui.GreenGlassForge
+import com.example.ui.RedGlassForge
 import com.example.ui.ForgedButton
 import com.example.ui.SmallSteelForge
 import java.text.SimpleDateFormat
@@ -170,9 +170,9 @@ internal fun SnipPage(picture: Bitmap, wantsText: Boolean, onDone: () -> Unit) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).safeDrawingPadding().padding(12.dp), Arrangement.spacedBy(9.dp)) {
             Body(if (isBusy) "One moment..." else if (frame == null) "Draw a frame around what you want, or take the whole screen." else "Got it. What do you want from it?")
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) {
-                ForgedButton("PICTURE", if (wantsText) SmallSteelForge else CarbonGoldForge, { take(asText = false) }, Modifier.weight(1f).testTag("snip_as_picture"), enabled = !isBusy)
-                ForgedButton("WORDS", if (wantsText) CarbonGoldForge else SmallSteelForge, { take(asText = true) }, Modifier.weight(1f).testTag("snip_as_text"), enabled = !isBusy)
-                ForgedButton("CANCEL", CarbonRedForge, onDone, Modifier.weight(1f), enabled = !isBusy)
+                ForgedButton("PICTURE", if (wantsText) SmallSteelForge else GreenGlassForge, { take(asText = false) }, Modifier.weight(1f).testTag("snip_as_picture"), enabled = !isBusy)
+                ForgedButton("WORDS", if (wantsText) GreenGlassForge else SmallSteelForge, { take(asText = true) }, Modifier.weight(1f).testTag("snip_as_text"), enabled = !isBusy)
+                ForgedButton("CANCEL", RedGlassForge, onDone, Modifier.weight(1f), enabled = !isBusy)
             }
         }
     }

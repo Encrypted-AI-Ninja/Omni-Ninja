@@ -80,7 +80,7 @@ internal fun ProjectsCard(desk: Desk) {
             }
         }
         Gap(14.dp)
-        ForgedButton(if (isNew) "NEVER MIND" else "ADD A PROJECT", CarbonGoldForge, { isNew = !isNew; open = null }, Modifier.fillMaxWidth().testTag("project_new"))
+        ForgedButton(if (isNew) "NEVER MIND" else "ADD A PROJECT", GreenGlassForge, { isNew = !isNew; open = null }, Modifier.fillMaxWidth().testTag("project_new"))
         if (isNew) {
             Gap(8.dp)
             ProjectBox(Project("", emptyList(), isSensitive = false), { work { desk.projects.save(it) } }, null)
@@ -96,7 +96,7 @@ internal fun ProjectsCard(desk: Desk) {
             val context = LocalContext.current
             val files = (stage as Stage.Ready).plan.items.map { it.from }
             ForgedButton(
-                "LOOK AT THEM AGAIN", CarbonGoldForge,
+                "LOOK AT THEM AGAIN", GreenGlassForge,
                 {
                     hasChanged = false
                     com.example.files.ForensicOrganizerWorker.start(context, files) { it.readAgain() }
@@ -119,7 +119,7 @@ private fun ProjectBox(project: Project, onSave: (Project) -> Unit, onDelete: ((
         Gap(10.dp)
         SwitchRow("Private", "Keeps it apart from everything else. No brain in the cloud is asked about it.", isPrivate, { isPrivate = !isPrivate }, Modifier.testTag("project_private"))
         Gap(10.dp)
-        ForgedButton("SAVE", CarbonGoldForge, { onSave(project.copy(name = name, words = words.split(',', '\n'), isSensitive = isPrivate)) }, Modifier.fillMaxWidth().testTag("project_save"))
+        ForgedButton("SAVE", GreenGlassForge, { onSave(project.copy(name = name, words = words.split(',', '\n'), isSensitive = isPrivate)) }, Modifier.fillMaxWidth().testTag("project_save"))
         if (onDelete != null) {
             Gap(9.dp)
             SureButton("DELETE THE PROJECT", "Its files stay where they are. I only forget its name and its words.", "YES, DELETE IT", onDelete, "project_delete")
@@ -168,7 +168,7 @@ internal fun SendCard(desk: Desk, folders: List<Sister>, zip: Catch?, start: Sta
                         Note("This folder is private. Send it only to a drive that nobody else can open.", Modifier.testTag("send_private"), color = WarningOrange)
                         Gap(10.dp)
                     }
-                    ForgedButton("PACK IT INTO ONE ZIP", CarbonGoldForge, { open = null; start(emptyList()) { it.pack(folder) } }, Modifier.fillMaxWidth().testTag("send_zip"), wraps = true)
+                    ForgedButton("PACK IT INTO ONE ZIP", GreenGlassForge, { open = null; start(emptyList()) { it.pack(folder) } }, Modifier.fillMaxWidth().testTag("send_zip"), wraps = true)
                     Gap(6.dp)
                     Note("The best way: it arrives as one file with the name of this folder.")
                     Gap(12.dp)
@@ -190,7 +190,7 @@ internal fun SendCard(desk: Desk, folders: List<Sister>, zip: Catch?, start: Sta
 @Composable
 private fun Drives(onSend: (String?) -> Unit) {
     for (drive in listOf(Handoff.ProtonDrive, Handoff.GoogleDrive)) {
-        ForgedButton(drive.label, CarbonGoldForge, { onSend(drive.app) }, Modifier.fillMaxWidth().testTag("send_to_${drive.name}"))
+        ForgedButton(drive.label, GreenGlassForge, { onSend(drive.app) }, Modifier.fillMaxWidth().testTag("send_to_${drive.name}"))
         Gap(9.dp)
     }
     ForgedButton("ANOTHER APP", SmallSteelForge, { onSend(null) }, Modifier.fillMaxWidth().testTag("send_to_other"))

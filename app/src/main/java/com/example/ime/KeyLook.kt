@@ -101,7 +101,7 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
      * @param bar the height of Android's navigation bar, over which the keyboard reaches
      * @param arm the length of steel corners
      */
-    fun frame(bar: Int, arm: Dp = 30.dp) = if (isNinja && !isHidden) ninja.frame(bar, arm) else Modifier.drawWithCache {
+    fun frame(bar: Int, arm: Dp = 34.dp) = if (isNinja && !isHidden) ninja.frame(bar, arm) else Modifier.drawWithCache {
         if (isHidden) return@drawWithCache onDrawBehind {}
         val corner = 16.dp.toPx()
         val line = 1.2.dp.toPx()
@@ -197,7 +197,7 @@ class KeyLook(settings: KeyboardSettings, private val isHidden: Boolean) {
     fun metal() = if (isNinja && !isHidden) ninja.metal() else Modifier
 
     /** What a button in the strip stands on. Only Ninja Glass has something there. */
-    fun pill(isOpen: Boolean) = if (isNinja && !isHidden) ninja.pill(isOpen) else Modifier
+    fun pill(isOpen: Boolean, isLit: Boolean = false) = if (isNinja && !isHidden) ninja.pill(isOpen, isLit) else Modifier
 
     /** A pane for a text in one of the panels. */
     fun pane(isButton: Boolean = false) = if (isNinja) ninja.pane(isRaised = isButton) else Modifier.drawWithCache {

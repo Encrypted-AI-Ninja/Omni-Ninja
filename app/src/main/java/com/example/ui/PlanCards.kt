@@ -32,7 +32,7 @@ import com.example.files.Plan
 import com.example.files.Project
 import com.example.files.Stage
 import com.example.files.sizeOf
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.WarningOrange
 
@@ -108,7 +108,7 @@ private fun GroupCard(desk: Desk, plan: Plan, group: Group) {
     var shown by rememberSaveable(group.folder) { mutableIntStateOf(FEW) }
     var isMoving by rememberSaveable(group.folder) { mutableStateOf(false) }
     ForgedCard(Modifier.testTag("group_${group.folder}"), edge = if (group.project == null) WarningOrange else SteelEdge) {
-        Heading(group.title, color = if (group.project == null) WarningOrange else Gold)
+        Heading(group.title, color = if (group.project == null) WarningOrange else Jade)
         Gap(4.dp)
         Note(listOfNotNull(group.date?.let(Dates::say), files(group.items.size), group.items.sumOf { it.size.coerceAtLeast(0) }.takeIf { it > 0 }?.let(::sizeOf)).joinToString(", ") + ".")
         for (item in group.items.take(shown)) {
@@ -131,7 +131,7 @@ private fun GroupCard(desk: Desk, plan: Plan, group: Group) {
                     desk.change { it.put(group.items, place) }
                 }
                 Gap(8.dp)
-                ForgedButton("LEAVE ALL OF THEM OUT", CarbonRedForge, { desk.change { it.leaveOut(group.items) } }, Modifier.fillMaxWidth().testTag("group_out"), wraps = true)
+                ForgedButton("LEAVE ALL OF THEM OUT", RedGlassForge, { desk.change { it.leaveOut(group.items) } }, Modifier.fillMaxWidth().testTag("group_out"), wraps = true)
             }
         }
     }
@@ -184,7 +184,7 @@ private fun ItemRow(desk: Desk, plan: Plan, item: Item) {
             Gap(8.dp)
             // Not while the user is still writing: with another day, the file moves to another card.
             ForgedButton(
-                "USE THIS NAME AND DAY", CarbonGoldForge, { desk.change { it.rename(item, name).date(item, Dates.read(day) ?: item.date) } },
+                "USE THIS NAME AND DAY", GreenGlassForge, { desk.change { it.rename(item, name).date(item, Dates.read(day) ?: item.date) } },
                 Modifier.fillMaxWidth().testTag("item_save"), enabled = name.isNotBlank() && Dates.read(day) != null, wraps = true,
             )
         }
@@ -193,7 +193,7 @@ private fun ItemRow(desk: Desk, plan: Plan, item: Item) {
             ForgedButton(if (item.kind == FileKind.Photos) "IT IS A SCREENSHOT" else "IT IS A PHOTO", SmallSteelForge, { desk.change { it.switchPicture(item) } }, Modifier.fillMaxWidth().testTag("item_picture"), wraps = true)
         }
         Gap(10.dp)
-        ForgedButton("LEAVE IT OUT", CarbonRedForge, { desk.change { it.leaveOut(listOf(item)) } }, Modifier.fillMaxWidth().testTag("item_out"))
+        ForgedButton("LEAVE IT OUT", RedGlassForge, { desk.change { it.leaveOut(listOf(item)) } }, Modifier.fillMaxWidth().testTag("item_out"))
     }
 }
 

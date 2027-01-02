@@ -100,7 +100,7 @@ private val TABS = listOf(
     Tab("Tactical", R.drawable.ic_nav_tactical),
 )
 
-/** The bars above and below every tab. Look.Gold gives them the gold look of the Dojo. */
+/** The bars above and below every tab. */
 internal val BAR_LOOK = Look.Star
 
 @Composable
@@ -216,7 +216,7 @@ fun CompanionApp(
                                     painter = painterResource(R.drawable.star_six),
                                     contentDescription = "Scavenger Star",
                                     modifier = Modifier
-                                        .drawBehind { flare(center, 24.dp.toPx(), 24.dp.toPx(), Gold.copy(alpha = 0.9f)) }
+                                        .drawBehind { flare(center, 24.dp.toPx(), 24.dp.toPx(), Jade.copy(alpha = 0.9f)) }
                                         .size(36.dp)
                                 )
                             }
@@ -334,7 +334,7 @@ fun CompanionApp(
             ForgedDialog(
                 title = "TEACH NINJA SLANG",
                 onDismiss = { showAddSlangDialog = false },
-                look = Look.Gold
+                look = Look.Glass
             ) {
                 ForgedTextField(term, { term = it }, "Custom Slang Phrase", Modifier.fillMaxWidth().testTag("input_slang_term"))
                 Gap(12.dp)
@@ -342,7 +342,7 @@ fun CompanionApp(
                 Gap(18.dp)
                 ForgedButton(
                     "SYNC SLANG",
-                    CarbonGoldForge,
+                    GreenGlassForge,
                     onClick = {
                         if (term.isNotBlank() && definition.isNotBlank()) {
                             viewModel.addCustomSlang(term, definition)
@@ -367,7 +367,7 @@ private fun TopBar(
     onScanEnvironment: () -> Unit,
     onEmergency: () -> Unit
 ) {
-    val isGold = LocalLook.current == Look.Gold
+    val isGold = LocalLook.current == Look.Glass
     val sides = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
 
     Column(Modifier.fillMaxWidth()) {
@@ -394,18 +394,18 @@ private fun TopBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            painter = painterResource(if (isGold) R.drawable.ic_title_cash else R.drawable.ic_title_seal),
+                            painter = painterResource(R.drawable.ic_title_ninja),
                             contentDescription = null,
-                            tint = if (isGold) Color(0xFFD9393F) else Coral,
-                            modifier = Modifier.size(25.dp)
+                            tint = Color(0xFFF4544F),
+                            modifier = Modifier.size(29.dp)
                         )
                         Text(
                             "OMNI NINJA",
                             Modifier.shrinkToFit(),
-                            color = if (isGold) Color.White else Coral,
-                            fontFamily = if (isGold) Rajdhani else RobotoCondensed,
+                            color = Color.White,
+                            fontFamily = Rajdhani,
                             fontWeight = FontWeight.Bold,
-                            fontSize = if (isGold) 28.sp else 23.5.sp,
+                            fontSize = 27.sp,
                             style = LocalTextStyle.current.copy(shadow = textGlow(LampRed.copy(alpha = if (isGold) 0.7f else 0.35f), 9.dp))
                         )
                     }
@@ -444,7 +444,7 @@ fun StatusHeader(
     onScanEnvironment: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isGold = LocalLook.current == Look.Gold
+    val isGold = LocalLook.current == Look.Glass
     val modeColor = if (isFocusActive) Color(0xFFFF6B70) else SuccessGreen
     val font = if (isGold) Inconsolata else RobotoCondensed
 
@@ -513,12 +513,12 @@ fun StatusHeader(
             Text(
                 text = buildAnnotatedString {
                     append("Scavenge: ")
-                    withStyle(SpanStyle(color = Gold, fontWeight = FontWeight.Bold)) { append("$scavengerPoints") }
+                    withStyle(SpanStyle(color = Jade, fontWeight = FontWeight.Bold)) { append("$scavengerPoints") }
                 },
                 fontFamily = font,
                 fontWeight = FontWeight.Medium,
                 fontSize = if (isGold) 17.7.sp else 15.8.sp,
-                color = if (isGold) Gold else Snow
+                color = if (isGold) Jade else Snow
             )
             IconButton(
                 onClick = onScanEnvironment,
@@ -527,7 +527,7 @@ fun StatusHeader(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = "Scan",
-                    tint = if (isGold) Gold else Color(0xFFC9CED2),
+                    tint = if (isGold) Jade else Color(0xFFC9CED2),
                     modifier = Modifier
                         .size(if (isGold) 36.dp else 34.dp)
                         .background(Color(0xFF1B2125), CircleShape)
@@ -541,7 +541,7 @@ fun StatusHeader(
 
 @Composable
 private fun TabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
-    val isGold = LocalLook.current == Look.Gold
+    val isGold = LocalLook.current == Look.Glass
 
     Column(
         Modifier
@@ -559,7 +559,7 @@ private fun TabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
         ) {
             TABS.forEachIndexed { index, tab ->
                 val isOpen = selectedTab == index
-                val color = if (!isOpen) SteelQuiet else if (isGold) Gold else Color(0xFF5FE996)
+                val color = if (!isOpen) SteelQuiet else if (isGold) Jade else Color(0xFF5FE996)
                 Box(
                     Modifier
                         .weight(1f)
@@ -568,12 +568,11 @@ private fun TabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
                             if (!isOpen) return@drawBehind
                             val line = 2.2.dp.toPx()
                             if (isGold) {
-                                clipRect { flare(Offset(center.x, 0f), size.width * 0.75f, size.height * 0.95f, Gold.copy(alpha = 0.28f)) }
-                                drawRect(Gold, size = Size(size.width, line))
+                                clipRect { flare(Offset(center.x, 0f), size.width * 0.75f, size.height * 0.95f, Jade.copy(alpha = 0.28f)) }
+                                drawRect(Jade, size = Size(size.width, line))
                             } else {
-                                drawRect(Brush.verticalGradient(listOf(Color(0xFF24503A), Color(0xFF252B2C), Color(0xFF5A2428))))
+                                drawRect(Brush.verticalGradient(listOf(Color(0xFF1F5A3C), Color(0xFF1B3A2C), Color(0xFF192A24))))
                                 drawRect(Color(0xFF4FDB88), size = Size(size.width, line))
-                                drawRect(Color(0xFFEF5350), Offset(0f, size.height - line), Size(size.width, line))
                             }
                         }
                         .selectable(isOpen, role = Role.Tab) { onSelect(index) },
@@ -605,13 +604,6 @@ private fun TabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
                                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
                             )
                         )
-                    }
-                    if (isOpen && !isGold) {
-                        // Matching the tab keeps the star out of the bar's height, which would otherwise grow to the
-                        // picture's own size on a screen with few pixels.
-                        Box(Modifier.matchParentSize()) {
-                            Art(R.drawable.star_small, AbsoluteAlignment.TopRight, 27.dp, x = (-2).dp, y = (-8).dp)
-                        }
                     }
                 }
             }
@@ -777,7 +769,7 @@ fun NinjaOverlayButton() {
 
     ForgedButton(
         if (isOnScreen) "STOP NINJA OVERLAY" else "ACTIVATE NINJA OVERLAY",
-        GoldPlateForge,
+        GreenPlateForge,
         onClick = {
             if (isOnScreen) {
                 NinjaOverlayService.stopService(context)
@@ -811,11 +803,11 @@ fun NinjaOverlayButton() {
     )
 }
 
-/** The page every tab lies on: its look, and in the gold look the Japanese patterns behind the cards. */
+/** The page every tab lies on: carbon, its look, and in the glass look the Japanese patterns behind the cards. */
 @Composable
 private fun TabPage(look: Look, art: @Composable BoxScope.() -> Unit = {}, content: @Composable () -> Unit) {
     Wear(look) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().carbon(0.8f)) {
             art()
             content()
         }
@@ -826,7 +818,7 @@ private fun TabPage(look: Look, art: @Composable BoxScope.() -> Unit = {}, conte
 @Composable
 private fun CardPage(look: Look, art: @Composable BoxScope.() -> Unit = {}, cards: @Composable ColumnScope.() -> Unit) {
     TabPage(look, art) {
-        val isGold = look == Look.Gold
+        val isGold = look == Look.Glass
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -852,7 +844,7 @@ fun DojoTab(
     val isSashEquipped by viewModel.isSashEquipped.collectAsState()
 
     TabPage(
-        look = Look.Gold,
+        look = Look.Glass,
         art = {
             Art(R.drawable.pattern_leaf, AbsoluteAlignment.TopLeft, 210.dp, Modifier.scale(-1f, -1f), alpha = 0.22f, x = (-60).dp)
             Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.22f, x = 60.dp)
@@ -861,12 +853,13 @@ fun DojoTab(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = Look.Gold.pageMargin, vertical = 24.dp),
+            contentPadding = PaddingValues(horizontal = Look.Glass.pageMargin, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             item {
                 // Dojo Avatar and adaptive gear
                 ForgedCard(
+                    plates = AllCorners,
                     padding = PaddingValues(vertical = 20.dp),
                     art = { Art(R.drawable.pattern_waves_top, AbsoluteAlignment.TopRight, 210.dp, alpha = 0.10f, x = 78.dp, y = (-35).dp) }
                 ) {
@@ -903,7 +896,7 @@ fun DojoTab(
                                 Gap(4.dp)
                                 Body("Ninja is currently meditating in deep space. Click below to recall.")
                                 Gap(12.dp)
-                                ForgedButton("RECALL COMPANION", CarbonGoldForge, { viewModel.clearBoundaryRetreat() }, Modifier.align(Alignment.CenterHorizontally))
+                                ForgedButton("RECALL COMPANION", GreenGlassForge, { viewModel.clearBoundaryRetreat() }, Modifier.align(Alignment.CenterHorizontally))
                             }
                             Gap(18.dp)
                         }
@@ -914,7 +907,7 @@ fun DojoTab(
                         ) {
                             ForgedButton(
                                 if (isSick) "SOLVE SICK DIAG" else "TEST CODE RED DIAG",
-                                if (isSick) CarbonGoldForge else HazardForge,
+                                if (isSick) GreenGlassForge else HazardForge,
                                 onToggleSick,
                                 Modifier.weight(1f)
                             )
@@ -966,7 +959,7 @@ fun DojoTab(
                         horizontalArrangement = Arrangement.spacedBy(13.dp)
                     ) {
                         MaskLightButton(Modifier.weight(1f))
-                        ForgedButton(if (isSashEquipped) "REMOVE RED SASH" else "EQUIP RED SASH", CarbonRedForge, { viewModel.toggleSash() }, Modifier.weight(1f))
+                        ForgedButton(if (isSashEquipped) "REMOVE RED SASH" else "EQUIP RED SASH", RedGlassForge, { viewModel.toggleSash() }, Modifier.weight(1f))
                     }
                 }
             }
@@ -983,7 +976,7 @@ fun DojoTab(
                     Heading("SLANG LEXICON (${slangList.size})", Modifier.weight(1f))
                     ForgedButton(
                         "Teach Slang",
-                        CarbonGoldForge,
+                        GreenGlassForge,
                         onAddSlang,
                         Modifier.atMostHalf().testTag("btn_add_slang"),
                         icon = rememberVectorPainter(Icons.Filled.Add),
@@ -995,7 +988,7 @@ fun DojoTab(
             // List slang terms
             items(slangList) { slang ->
                 ForgedCard {
-                    Label(slang.term, color = Gold)
+                    Label(slang.term, color = Jade)
                     Gap(4.dp)
                     Body(slang.definition)
                 }
@@ -1059,7 +1052,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     description = "Output Mode",
                     onClick = { viewModel.toggleAudioOutputMode() },
                     // The lock has its own colours.
-                    tint = if (audioMode == "Audio") Gold else Color.Unspecified
+                    tint = if (audioMode == "Audio") Jade else Color.Unspecified
                 )
             }
 
@@ -1322,11 +1315,11 @@ internal fun IconTile(icon: Painter, description: String, onClick: () -> Unit, m
 /** What the other AI says about the summary. */
 @Composable
 private fun SecondOpinionBox(opinion: SecondOpinion) {
-    SunkenBox(edge = Gold.copy(alpha = 0.6f)) {
-        Label("OPINION FROM ${opinion.from.agent.uppercase()}:", color = Gold)
+    SunkenBox(edge = Jade.copy(alpha = 0.6f)) {
+        Label("OPINION FROM ${opinion.from.agent.uppercase()}:", color = Jade)
         Gap(6.dp)
         when (val reply = opinion.reply) {
-            null -> CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Gold)
+            null -> CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Jade)
             is BrainReply.Answer -> Body(reply.text)
             is BrainReply.Problem -> Body(reply.message, color = WarningOrange)
         }
@@ -1381,7 +1374,7 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
                     if (wearableStatus in listOf("CONNECTING", "SYNCING", "ERROR")) wearableStatus else "PRACTICE",
                     color = when (wearableStatus) {
                         "CONNECTING" -> Color(0xFFFFB300)
-                        "SYNCING" -> Gold
+                        "SYNCING" -> WarningOrange
                         "ERROR" -> Color(0xFFFF6B70)
                         else -> WarningOrange
                     }
@@ -1414,7 +1407,7 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
                 Vitals(
                     icon = rememberVectorPainter(Icons.Filled.Bedtime),
                     description = "Sleep",
-                    tint = Gold,
+                    tint = Jade,
                     value = "$sleepScore/100",
                     label = "Rest Index",
                     secondValue = "${sleepDurationMinutes / 60}h ${sleepDurationMinutes % 60}m",
@@ -1429,7 +1422,7 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
             val light = (sleepDurationMinutes - deep - rem).coerceAtLeast(0)
             val stages = listOf(
                 Triple("Deep", deep, SuccessGreen),
-                Triple("REM", rem, Gold),
+                Triple("REM", rem, WarningOrange),
                 Triple("Light", light, Color(0xFFF7544F))
             )
 
@@ -1612,7 +1605,7 @@ private fun RowScope.Vitals(
         Text(value, Modifier.shrinkToFit(), color = Snow, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 25.5.sp)
         Note(label)
         Gap(9.dp)
-        Text(secondValue, Modifier.shrinkToFit(), color = Gold, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Text(secondValue, Modifier.shrinkToFit(), color = Jade, fontFamily = Inconsolata, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         Note(secondLabel)
     }
 }
@@ -1769,7 +1762,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
     val clipboardManager = LocalClipboardManager.current
 
     CardPage(
-        look = Look.Gold,
+        look = Look.Glass,
         art = {
             Art(R.drawable.pattern_leaf, AbsoluteAlignment.TopRight, 210.dp, Modifier.scale(1f, -1f), alpha = 0.22f)
             Art(R.drawable.pattern_waves_bottom, AbsoluteAlignment.CenterLeft, 190.dp, alpha = 0.20f, y = 40.dp)
@@ -1779,7 +1772,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         // Security Armor Audit
         ForgedCard(edge = if (armorHealth < 80) WarningOrange else SteelEdge) {
             val isDented = armorHealth < 80
-            TitlePlate("PATCHWORK ARMOR (GAME SCORE)", color = if (isDented) Coral else Gold)
+            TitlePlate("PATCHWORK ARMOR (GAME SCORE)", color = if (isDented) Coral else Jade)
             Gap(12.dp)
             Body("A game score from the quiz. It checks nothing on your phone.")
             Gap(28.dp)
@@ -1790,7 +1783,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    val color = if (armorHealth < 60) Color(0xFFFF6B70) else if (armorHealth < 80) WarningOrange else Gold
+                    val color = if (armorHealth < 60) Color(0xFFFF6B70) else if (armorHealth < 80) WarningOrange else Jade
                     Text(
                         text = buildAnnotatedString {
                             append("Armor Integrity: ")
@@ -1799,14 +1792,14 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                         color = Snow,
                         fontFamily = Inconsolata,
                         fontWeight = FontWeight.Bold,
-                        fontSize = Look.Gold.label
+                        fontSize = Look.Glass.label
                     )
                     Gap(8.dp)
                     ArmorBar(armorHealth / 100f, color)
                     Gap(8.dp)
                     Note(if (isDented) "Dented. Answer the quiz, or repair it." else "Pristine.")
                 }
-                ForgedButton("REPAIR ARMOR", CarbonRedForge, { viewModel.repairArmor() }, Modifier.atMostHalf().testTag("btn_repair_armor"))
+                ForgedButton("REPAIR ARMOR", RedGlassForge, { viewModel.repairArmor() }, Modifier.atMostHalf().testTag("btn_repair_armor"))
             }
         }
 
@@ -1835,14 +1828,14 @@ fun TacticalTab(viewModel: CompanionViewModel) {
 
             // Tactical silence (Focus Mode)
             Utility("Tactical Silence (Focus Mode)", "Only practice. It changes the sign at the top and mutes nothing.") {
-                GoldSwitch(isFocus, { viewModel.toggleTacticalSilence() }, Modifier.testTag("switch_focus"))
+                SteelSwitch(isFocus, { viewModel.toggleTacticalSilence() }, Modifier.testTag("switch_focus"))
             }
 
             // Decoy Vault Spoof File Gen
             Utility("Decoy Vault Generator", "Only practice. No files are made.") {
                 ForgedButton(
                     if (isDecoyActive) "GENERATING..." else "GEN SPOOF",
-                    CarbonGoldForge,
+                    GreenGlassForge,
                     { viewModel.generateDecoyVaults() },
                     Modifier.atMostHalf().testTag("btn_decoy_vault"),
                     enabled = !isDecoyActive
@@ -1867,7 +1860,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                     Gap(3.dp)
                     Note(if (offlineSlm) "Nothing is sent to any cloud" else "Connected to high-stakes brains")
                 }
-                GoldSwitch(offlineSlm, { viewModel.toggleOfflineSlm() }, Modifier.testTag("switch_offline_slm"))
+                SteelSwitch(offlineSlm, { viewModel.toggleOfflineSlm() }, Modifier.testTag("switch_offline_slm"))
             }
         }
     }

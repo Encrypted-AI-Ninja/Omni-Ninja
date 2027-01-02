@@ -92,6 +92,17 @@ enum class Tool(val label: String, val about: String) {
     }
 }
 
+/** A whole strip for one kind of work. */
+enum class StripPreset(val label: String, val tools: List<Tool>) {
+    Tactical("TACTICAL", listOf(Tool.Undo, Tool.Redo, Tool.Clipboard, Tool.Voice, Tool.ReadAloud, Tool.Ai, Tool.XRay)),
+    Chat("CHAT", listOf(Tool.Undo, Tool.Voice, Tool.ReadAloud, Tool.Ai, Tool.Messages, Tool.Photos, Tool.Review)),
+    Pictures("PICTURES", listOf(Tool.Camera, Tool.Snip, Tool.GrabText, Tool.Ai, Tool.Photos, Tool.Attach, Tool.Pdf)),
+    Private("PRIVATE", listOf(Tool.Undo, Tool.Clipboard, Tool.Ai, Tool.Incognito, Tool.XRay, Tool.Vpn, Tool.Recorder)),
+}
+
+/** What is already hidden stays hidden, unless the preset needs it. */
+fun KeyboardSettings.wear(tools: List<Tool>) = copy(strip = tools, hidden = hidden - tools.toSet())
+
 /** Where a tool is. */
 enum class Spot(val label: String) { Strip("STRIP"), Drawer("DRAWER"), Hidden("HIDDEN") }
 

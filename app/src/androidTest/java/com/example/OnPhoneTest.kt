@@ -51,7 +51,9 @@ class OnPhoneTest {
   @Test
   fun theAppIsCalledOmniNinja() {
     assertEquals("Omni Ninja", app.applicationInfo.loadLabel(app.packageManager).toString())
-    ActivityScenario.launch(MainActivity::class.java).use { popups.waitUntil("the header says OMNI NINJA", 120) { phone.hasObject(By.textContains("OMNI NINJA")) } }
+    // Not with a scenario: that one waits until nothing moves any more, and the ninja never stands still.
+    app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    popups.waitUntil("the header says OMNI NINJA", 180) { phone.hasObject(By.textContains("OMNI NINJA")) }
   }
 
   @Test
@@ -128,7 +130,7 @@ class OnPhoneTest {
   fun bothNinjasAreDrawnOnARealScreen() {
     for (style in NinjaStyle.entries) {
       val art = runBlocking { NinjaArt.load(app, style, Shot.Bust) }
-      ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+      ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
         lateinit var frame: NinjaFrame
         scenario.onActivity { activity ->
           frame = NinjaFrame(activity).apply { figure.art = art; setBackgroundColor(Color.WHITE) }
@@ -163,7 +165,7 @@ class OnPhoneTest {
     phone.executeShellCommand("ime enable $own")
     phone.executeShellCommand("ime set $own")
     try {
-      ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+      ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
         lateinit var field: EditText
         scenario.onActivity { activity ->
           field = EditText(activity)
@@ -206,7 +208,7 @@ class OnPhoneTest {
       }
     instrumentation.addMonitor(picker)
     try {
-      ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+      ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
         val picked = AtomicReference<Uri?>()
         scenario.onActivity { activity ->
           (activity as ComponentActivity).activityResultRegistry

@@ -53,6 +53,8 @@ data class KeyboardSettings(
     /** What stands above the keys, from left to right. */
     val strip: List<Tool> = Tool.FIRST,
     val hidden: Set<Tool> = emptySet(),
+    /** The strip that the user has put away under MINE. Empty as long as there is none. */
+    val ownStrip: List<Tool> = emptyList(),
     /** Two and a half seconds on the space bar blow up what was typed. */
     val detonator: Boolean = true,
     /** The row with the VPN, the unread messages and everything else that is going on. */
@@ -191,6 +193,7 @@ class SavedKeyboardSettings(context: Context) {
             putInt("volume", new.volume)
             putBoolean("keepsClips", new.keepsClips)
             putString("strip", new.strip.joinToString(",") { it.name })
+            putString("ownStrip", new.ownStrip.joinToString(",") { it.name })
             putStringSet("hidden", new.hidden.map { it.name }.toSet())
             putBoolean("detonator", new.detonator)
             putBoolean("liveBar", new.liveBar)
@@ -225,6 +228,7 @@ class SavedKeyboardSettings(context: Context) {
             volume = saved.getInt("volume", normal.volume).coerceIn(KeyboardSettings.VOLUMES),
             keepsClips = saved.getBoolean("keepsClips", normal.keepsClips),
             strip = saved.getString("strip", null)?.split(",")?.mapNotNull { named<Tool>(it) }?.distinct()?.takeIf { it != Tool.OLD_FIRST } ?: normal.strip,
+            ownStrip = saved.getString("ownStrip", null)?.split(",")?.mapNotNull { named<Tool>(it) }?.distinct() ?: normal.ownStrip,
             hidden = saved.getStringSet("hidden", null)?.mapNotNull { named<Tool>(it) }?.filter { it.mayBeHidden }?.toSet() ?: normal.hidden,
             detonator = saved.getBoolean("detonator", normal.detonator),
             liveBar = saved.getBoolean("liveBar", normal.liveBar),

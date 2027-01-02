@@ -51,7 +51,7 @@ import com.example.data.Brains
 import com.example.data.Kennel
 import com.example.ime.KeyboardSetup
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
+import com.example.ui.GreenGlassForge
 import com.example.ui.CompanionViewModel
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
@@ -417,7 +417,7 @@ class GhostTipTest {
       ForgedCard {
         Body("A card with steps")
         ForgedTextField(typed, { typed = it }, "Name", Modifier.fillMaxWidth().testTag("${name}_field"))
-        ForgedButton("GO ON", CarbonGoldForge, { taps++ }, Modifier.fillMaxWidth().testTag("${name}_button"))
+        ForgedButton("GO ON", GreenGlassForge, { taps++ }, Modifier.fillMaxWidth().testTag("${name}_button"))
         Body("The hint comes here.")
         Body("And here.")
       }

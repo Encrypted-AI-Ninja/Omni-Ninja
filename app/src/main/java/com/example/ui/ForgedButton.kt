@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -146,140 +147,55 @@ fun QuizButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-// --- The gold look ---
+// --- The glass look ---
 
-/** Grey steel with worn red hazard stripes. */
-val HazardForge = Forge(Snow, 10.dp, 51.dp, 15.6.sp, side = 13.dp) {
-    steelFrame(10.dp)
-    val panel = plate(5.4.dp, 10.dp)
-    drawPath(panel, Brush.verticalGradient(listOf(Color(0xFF282D32), Color(0xFF1A1F23))))
-    clipPath(panel) {
-        for (top in listOf(5.4.dp.toPx(), size.height - 12.dp.toPx())) hazardStripes(top, 6.6.dp.toPx(), Color(0xFF7E3036))
+/** Dark glass in a line of light. [stripes] makes it a warning. */
+private fun glassForge(
+    light: Color,
+    ink: Color = Color.White,
+    cut: Dp = 10.dp,
+    height: Dp = 51.dp,
+    textSize: TextUnit = 15.6.sp,
+    side: Dp = 13.dp,
+    tint: Color = Color.Transparent,
+    stripes: Color? = null,
+) = Forge(ink, cut, height, textSize, side = side) { lit ->
+    val line = plate(0.9.dp, cut)
+    if (lit) glow(line, light, 11.dp, 0.75f)
+    drawPath(line, Color(0xFF0C1012))
+    val pane = plate(4.4.dp, cut)
+    drawPath(pane, Brush.verticalGradient(listOf(Color(0xFF30373B), Color(0xFF1D2327), Color(0xFF171C1F))))
+    drawPath(pane, tint)
+    clipPath(pane) {
+        for (x in listOf(4.dp.toPx(), size.width - 30.dp.toPx())) hatch(x, 24.dp.toPx(), Color.White.copy(alpha = 0.035f))
+        if (stripes != null) for (top in listOf(4.4.dp.toPx(), size.height - 11.dp.toPx())) hazardStripes(top, 6.6.dp.toPx(), stripes)
+        // The light from above lies on the upper half of the glass.
+        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f)), 0f, size.height * 0.46f), size = Size(size.width, size.height * 0.46f))
+        flare(Offset(size.width / 2, size.height), size.width * 0.45f, 13.dp.toPx(), light.copy(alpha = if (lit) 0.24f else 0.06f))
     }
-    drawPath(panel, HAIRLINE, style = Stroke(1.dp.toPx()))
+    drawPath(pane, HAIRLINE, style = Stroke(1.dp.toPx()))
+    drawPath(line, light.copy(alpha = if (lit) 1f else 0.5f), style = Stroke(1.6.dp.toPx()))
 }
 
-/** Glowing red glass in a double red line. */
-val NeonForge = Forge(Color.White, 12.dp, 51.dp, 15.6.sp, side = 13.dp) { lit ->
-    val outer = rounded(0.8.dp, 13.dp)
-    if (lit) glow(outer, LampRed, 13.dp)
-    drawPath(outer, Color(0xFF5B141A))
-    drawPath(outer, Color(0xFFCB434B), style = Stroke(1.5.dp.toPx()))
-    val glass = rounded(4.6.dp, 10.dp)
-    drawPath(
-        glass,
-        Brush.verticalGradient(
-            0f to Color(0xFFC92832), 0.25f to Color(0xFF9A1E27), 0.55f to Color(0xFF8A1B23), 0.8f to Color(0xFFA5202A), 1f to Color(0xFFCF2A34),
-        ),
-    )
-    clipPath(glass) {
-        glow(glass, LampRed, 9.dp, if (lit) 0.9f else 0.2f)
-        for (y in listOf(4.6.dp.toPx(), size.height - 4.6.dp.toPx())) {
-            flare(Offset(size.width / 2, y), size.width * 0.4f, 11.dp.toPx(), LampRed.copy(alpha = 0.7f))
-        }
-    }
-    drawPath(glass, Color(0xFFEF555C), style = Stroke(1.3.dp.toPx()))
-    for (y in listOf(4.6.dp.toPx(), size.height - 4.6.dp.toPx())) streak(y, 0.28f, Color(0xFFFF8A8C), lit)
-}
+private val RED_LINE = Color(0xFFF4605C)
+private val GREEN_LINE = Color(0xFF57D88B)
 
-/** The big gold plate with corner brackets. */
-val GoldPlateForge = Forge(Gold, 10.dp, 63.dp, 19.5.sp) { lit ->
-    val line = plate(1.4.dp, 10.dp, topStep = Step(0.375f, 7.dp))
-    if (lit) glow(line, Color(0xFFE8A63C), 14.dp, 0.8f)
-    drawPath(line, Color(0xFF17150F))
-    val panel = plate(6.dp, 10.dp, topStep = Step(0.375f, 2.4.dp), sideStep = Step(0.40f, 2.4.dp))
-    drawPath(panel, Brush.verticalGradient(listOf(Color(0xFF4A3C22), Color(0xFF383020), Color(0xFF383020), Color(0xFF4A3C22))))
-    clipPath(panel) {
-        hatch(0f, 58.dp.toPx(), Gold.copy(alpha = 0.13f))
-        hatch(size.width - 58.dp.toPx(), 58.dp.toPx(), Gold.copy(alpha = 0.13f))
-    }
-    clipPath(line) {
-        for (y in listOf(8.4.dp.toPx(), size.height - 8.4.dp.toPx())) {
-            flare(Offset(size.width / 2, y), size.width * 0.3f, 12.dp.toPx(), Color(0xFFE8A63C).copy(alpha = if (lit) 0.55f else 0.15f))
-        }
-    }
-    drawPath(panel, Color(0xFF9A7B45).copy(alpha = 0.8f), style = Stroke(1.dp.toPx()))
-    drawPath(line, Color(0xFFBF9653), style = Stroke(1.2.dp.toPx()))
-    for (y in listOf(8.4.dp.toPx(), size.height - 8.4.dp.toPx())) streak(y, 0.17f, Color(0xFFFFD58A), lit)
+/** With worn red hazard stripes. */
+val HazardForge = glassForge(RED_LINE, stripes = Color(0xFF7E3036))
 
-    // Heavy brackets around the four corners, and thin ones inside them.
-    eachCorner { x, y ->
-        val near = 1.6.dp.toPx()
-        val bracket = Path().apply {
-            moveTo(x(26.dp.toPx()), y(near))
-            lineTo(x(10.dp.toPx()), y(near))
-            lineTo(x(near), y(10.dp.toPx()))
-            lineTo(x(near), y(21.dp.toPx()))
-        }
-        drawPath(bracket, Color(0xFFDDAE60), style = Stroke(3.2.dp.toPx()))
-        val far = 13.5.dp.toPx()
-        val mark = Path().apply {
-            moveTo(x(21.dp.toPx()), y(far))
-            lineTo(x(far), y(far))
-            lineTo(x(far), y(20.dp.toPx()))
-        }
-        drawPath(mark, Color(0xFFC9A05A), style = Stroke(1.2.dp.toPx()))
-    }
-    eachSide(reach = 0.17f, from = 0.dp, thick = 4.8.dp) { lamp(it, Color(0xFFEDBB6B), Color(0xFFD5A556), lit) }
-}
+/** What plays or moves. */
+val NeonForge = glassForge(RED_LINE)
 
-/** A steel plate in a glowing red line. */
-val RedPlateForge = Forge(Color(0xFFF35F5E), 10.dp, 64.dp, 19.5.sp) { lit ->
-    val line = plate(0.8.dp, 10.dp)
-    if (lit) glow(line, LampRed, 13.dp, 0.8f)
-    drawPath(line, Color(0xFF150E11))
-    val panel = plate(5.6.dp, 10.dp, topStep = Step(0.36f, 3.4.dp), sideStep = Step(0.33f, 2.6.dp))
-    brushed(panel, Color(0xFF2D3339), Color(0xFF21272C))
-    clipPath(line) {
-        for (y in listOf(8.4.dp.toPx(), size.height - 8.4.dp.toPx())) {
-            flare(Offset(size.width / 2, y), size.width * 0.2f, 8.dp.toPx(), LampRed.copy(alpha = if (lit) 0.75f else 0.2f))
-        }
-    }
-    drawPath(panel, Color(0xFF656C71), style = Stroke(1.dp.toPx()))
-    for (y in listOf(9.dp.toPx(), size.height - 9.dp.toPx())) streak(y, 0.15f, Color(0xFFFF6A6C), lit)
-    drawPath(line, Color(0xFFDD484F), style = Stroke(1.5.dp.toPx()))
-    eachSide(reach = 0.17f, from = 4.4.dp, thick = 2.8.dp) { lamp(it, LampRed, LampRed, lit) }
-}
+/** The one thing to do on a card. */
+val GreenPlateForge = glassForge(GREEN_LINE, height = 63.dp, textSize = 19.5.sp, side = 14.dp, tint = GREEN_LINE.copy(alpha = 0.10f))
 
-/** Dark carbon in a steel frame, with a lamp at each side. [edges] draws the pieces in the top and bottom edge. */
-private fun carbonForge(ink: Color, light: Color, sideInset: Dp, edges: DrawScope.(lit: Boolean) -> Unit) =
-    Forge(ink, 9.dp, 50.dp, 15.4.sp, side = 16.dp) { lit ->
-        steelFrame(9.dp)
-        val panel = plate(5.4.dp, 9.dp, topStep = Step(0.46f, 1.6.dp), sideStep = Step(0.44f, 1.8.dp))
-        drawPath(panel, Color(0xFF1C2125))
-        clipPath(panel) {
-            carbonWeave()
-            for (y in listOf(0f, size.height)) {
-                flare(Offset(size.width / 2, y), size.width * 0.42f, 17.dp.toPx(), light.copy(alpha = if (lit) 0.26f else 0f))
-            }
-        }
-        drawPath(panel, HAIRLINE, style = Stroke(1.dp.toPx()))
-        edges(lit)
-        eachSide(reach = 0.17f, from = sideInset, thick = 3.4.dp) { lamp(it, light, light, lit) }
-    }
+/** The same for what can't be taken back. */
+val RedPlateForge = glassForge(RED_LINE, height = 64.dp, textSize = 19.5.sp, side = 14.dp, tint = RED_LINE.copy(alpha = 0.08f))
 
-val CarbonRedForge = carbonForge(Color(0xFFEE8079), LampRed, sideInset = 4.2.dp) { lit ->
-    // Steel, with a thin light along its inner side.
-    eachEdge(0.46f) { drawPath(it, Brush.horizontalGradient(listOf(Color(0xFF3C4247), Color(0xFF6B4145), Color(0xFF3C4247)))) }
-    for (y in listOf(4.dp.toPx(), size.height - 4.dp.toPx())) {
-        flare(Offset(size.width / 2, y), size.width * 0.3f, 9.dp.toPx(), LampRed.copy(alpha = if (lit) 0.5f else 0f))
-        streak(y, 0.19f, Color(0xFFFF6A6C), lit)
-    }
-}
-val CarbonGoldForge = carbonForge(Color(0xFFF1CB88), Color(0xFFDFAB55), sideInset = 0.dp) { lit ->
-    // Two hatched corners, as if taped off.
-    for (x in listOf(0f, size.width)) {
-        val reach = if (x == 0f) 34.dp.toPx() else -34.dp.toPx()
-        val corner = Path().apply {
-            moveTo(x, if (x == 0f) 0f else size.height)
-            lineTo(x + reach, if (x == 0f) 0f else size.height)
-            lineTo(x, if (x == 0f) 34.dp.toPx() else size.height - 34.dp.toPx())
-            close()
-        }
-        clipPath(plate(6.dp, 9.dp)) { clipPath(corner) { hatch(minOf(x, x + reach), 34.dp.toPx(), Gold.copy(alpha = 0.28f)) } }
-    }
-    eachEdge(0.46f) { lamp(it, Color(0xFFDFAB55), Color(0xFF9C7336), lit, across = true) }
-}
+val GreenGlassForge = glassForge(GREEN_LINE, cut = 9.dp, height = 50.dp, textSize = 15.4.sp, side = 16.dp)
+
+/** For what stops, removes or forgets something. Its words are red, too. */
+val RedGlassForge = glassForge(RED_LINE, Color(0xFFFF9C95), cut = 9.dp, height = 50.dp, textSize = 15.4.sp, side = 16.dp)
 
 /** Brushed steel, with room for a knife at each end. */
 val SteelForge = Forge(Snow, 9.dp, 53.dp, 17.6.sp, side = 44.dp) { steelSlab() }
@@ -393,13 +309,6 @@ private fun DrawScope.rounded(inset: Dp, radius: Dp): Path {
     }
 }
 
-/** Calls [draw] for each corner, with functions that count inward from that corner. */
-private fun DrawScope.eachCorner(draw: (x: (Float) -> Float, y: (Float) -> Float) -> Unit) {
-    for (right in listOf(false, true)) for (bottom in listOf(false, true)) {
-        draw({ if (right) size.width - it else it }, { if (bottom) size.height - it else it })
-    }
-}
-
 /** Calls [draw] with a plate in the middle of the top edge, and then of the bottom edge. */
 private fun DrawScope.eachEdge(share: Float, draw: (Path) -> Unit) {
     val half = size.width * share / 2
@@ -418,23 +327,6 @@ private fun DrawScope.eachEdge(share: Float, draw: (Path) -> Unit) {
     }
 }
 
-/** Calls [draw] with a plate in the middle of the left side, and then of the right side. */
-private fun DrawScope.eachSide(reach: Float, from: Dp, thick: Dp, draw: (Path) -> Unit) {
-    val half = size.height * reach
-    for (right in listOf(false, true)) {
-        fun x(inward: Float) = if (right) size.width - inward else inward
-        draw(
-            Path().apply {
-                moveTo(x(from.toPx()), size.height / 2 - half - thick.toPx() * 0.7f)
-                lineTo(x((from + thick).toPx()), size.height / 2 - half)
-                lineTo(x((from + thick).toPx()), size.height / 2 + half)
-                lineTo(x(from.toPx()), size.height / 2 + half + thick.toPx() * 0.7f)
-                close()
-            },
-        )
-    }
-}
-
 /** Fills a plate with light that is brightest in its middle. */
 private fun DrawScope.lamp(plate: Path, light: Color, ends: Color, lit: Boolean, across: Boolean = false) {
     val area = plate.getBounds()
@@ -444,11 +336,6 @@ private fun DrawScope.lamp(plate: Path, light: Color, ends: Color, lit: Boolean,
         plate,
         if (across) Brush.horizontalGradient(colors, area.left, area.right) else Brush.verticalGradient(colors, area.top, area.bottom),
     )
-}
-
-/** A thin line of light across the middle, [share] of the width to each side. */
-private fun DrawScope.streak(y: Float, share: Float, light: Color, lit: Boolean) {
-    flare(Offset(size.width / 2, y), size.width * share, 1.3.dp.toPx(), light.copy(alpha = if (lit) 1f else 0.3f))
 }
 
 private val HAIRLINE = Color(0xFF585F64)
@@ -488,15 +375,6 @@ private fun DrawScope.brushed(plate: Path, top: Color, bottom: Color) {
             val color = if (scratches.nextBoolean()) Color.White else Color.Black
             drawLine(color.copy(alpha = 0.035f), start, end, 0.6.dp.toPx())
         }
-    }
-}
-
-private fun DrawScope.carbonWeave() {
-    val step = 5.5.dp.toPx()
-    var x = -size.height
-    while (x < size.width) {
-        drawLine(Color.White.copy(alpha = 0.045f), Offset(x, size.height), Offset(x + size.height * 0.8f, 0f), step * 0.45f)
-        x += step
     }
 }
 

@@ -47,8 +47,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -76,7 +79,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,7 +91,7 @@ import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** The design has two looks: gold for Dojo and Tactical, coral with throwing stars for the rest. */
+/** The design has two looks: green glass for Dojo and Tactical, coral with throwing stars for the rest. */
 enum class Look(
     val accent: Color,
     val headingFont: FontFamily,
@@ -99,11 +104,11 @@ enum class Look(
     val cardRadius: Dp,
     val cardPadding: PaddingValues,
 ) {
-    Gold(com.example.ui.theme.Gold, Rajdhani, 21.sp, 20.sp, 17.5.sp, 22.5.sp, 16.3.sp, 18.dp, 14.dp, PaddingValues(18.dp, 23.dp)),
+    Glass(Jade, Rajdhani, 21.sp, 20.sp, 17.5.sp, 22.5.sp, 16.3.sp, 18.dp, 14.dp, PaddingValues(18.dp, 23.dp)),
     Star(Coral, RobotoCondensed, 17.5.sp, 17.8.sp, 15.3.sp, 18.5.sp, 14.6.sp, 16.dp, 8.dp, PaddingValues(16.dp)),
 }
 
-val LocalLook = staticCompositionLocalOf { Look.Gold }
+val LocalLook = staticCompositionLocalOf { Look.Glass }
 
 /** Puts everything inside it in one of the two looks. */
 @Composable
@@ -139,7 +144,7 @@ fun Heading(
         fontFamily = look.headingFont,
         fontWeight = FontWeight.Bold,
         fontSize = size,
-        style = LocalTextStyle.current.copy(shadow = if (look == Look.Gold) textGlow(color.copy(alpha = 0.45f)) else null),
+        style = LocalTextStyle.current.copy(shadow = if (look == Look.Glass) textGlow(color.copy(alpha = 0.45f)) else null),
     )
 }
 
@@ -239,12 +244,58 @@ fun ForgedCard(
             Modifier
                 .matchParentSize()
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(SteelTop, SteelBottom)))
+                .background(CARD_GLASS)
+                .carbon(0.5f)
                 .border(1.2.dp, edge, shape),
             content = art,
         )
+        if (plates.isEmpty() && edge == SteelEdge) Box(Modifier.matchParentSize().steelTips())
         Column(Modifier.fillMaxWidth().padding(padding), content = content)
         plates.forEach { CornerPlate(it) }
+    }
+}
+
+/** Green light falls in from the upper left, and red light from the lower right. */
+internal val CARD_GLASS = Brush.linearGradient(0f to Color(0xFF1B2926), 0.35f to Color(0xFF1A2023), 0.7f to Color(0xFF181C20), 1f to Color(0xFF241B1F))
+
+/** The weave of carbon, so faint that it is more felt than seen. It is a small tile, so even a long card costs nothing. */
+internal fun Modifier.carbon(strength: Float = 1f) = drawWithCache {
+    val brush = carbonBrush()
+    onDrawBehind { drawRect(brush, alpha = strength) }
+}
+
+internal fun Density.carbonBrush(): ShaderBrush {
+    val half = 3.dp.roundToPx().coerceAtLeast(2)
+    val tile = ImageBitmap(half * 2, half * 2)
+    CanvasDrawScope().draw(this, LayoutDirection.Ltr, Canvas(tile), Size(half * 2f, half * 2f)) {
+        val cell = Size(half.toFloat(), half.toFloat())
+        for ((x, y) in listOf(0 to 0, 1 to 1)) {
+            val corner = Offset(x * half.toFloat(), y * half.toFloat())
+            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.10f)), corner.y, corner.y + half), corner, cell)
+        }
+        for ((x, y) in listOf(1 to 0, 0 to 1)) {
+            val corner = Offset(x * half.toFloat(), y * half.toFloat())
+            drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.16f), Color.White.copy(alpha = 0.02f)), corner.x, corner.x + half), corner, cell)
+        }
+    }
+    return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+}
+
+/** A thin piece of steel around each corner of a card. */
+private fun Modifier.steelTips() = drawBehind {
+    val arm = 17.dp.toPx()
+    val round = 13.dp.toPx()
+    for (right in listOf(false, true)) for (bottom in listOf(false, true)) {
+        fun x(inward: Float) = if (right) size.width - inward else inward
+        fun y(inward: Float) = if (bottom) size.height - inward else inward
+        val near = 0.8.dp.toPx()
+        val tip = Path().apply {
+            moveTo(x(arm + round * 0.4f), y(near))
+            lineTo(x(round), y(near))
+            quadraticTo(x(near), y(near), x(near), y(round))
+            lineTo(x(near), y(arm + round * 0.4f))
+        }
+        drawPath(tip, if (bottom) Color(0xFF747E82) else Color(0xFFB4BFC1), style = Stroke(2.4.dp.toPx()))
     }
 }
 
@@ -345,13 +396,13 @@ val WideLattice = lattice(
 )
 val SmallLattice = lattice("8,0 5,0 5,1 4,1 4,0 2,0 2,3 1,3 1,0 0,0 0,1 3,1 3,2 0,2 0,4 1,4 1,5 0,5 0,8")
 
-/** A gold heading in a frame of corner brackets, with an arrow on each side if there is room to fill. */
+/** A white heading in a frame of lit corner brackets, with an arrow on each side if there is room to fill. */
 @Composable
 fun TitlePlate(text: String, arrows: Boolean = false, color: Color = LocalLook.current.accent) {
     val side = if (arrows) 14.dp else 12.dp
     val plate = Modifier.drawOnce(room = 10.dp) {
-        drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0.17f), color.copy(alpha = 0.08f), color.copy(alpha = 0.17f))))
-        drawRect(color.copy(alpha = 0.4f), style = Stroke(1.dp.toPx()))
+        drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0.10f), color.copy(alpha = 0.03f), color.copy(alpha = 0.10f))))
+        drawRect(SteelEdge, style = Stroke(1.dp.toPx()))
         for (x in listOf(0f, size.width)) for (y in listOf(0f, size.height)) {
             fun bracket(inset: Dp, arm: Dp) = Path().apply {
                 val near = inset.toPx()
@@ -367,7 +418,7 @@ fun TitlePlate(text: String, arrows: Boolean = false, color: Color = LocalLook.c
     }.padding(horizontal = side, vertical = 5.dp)
 
     @Composable
-    fun Title() = Box(plate) { Heading(text, Modifier.shrinkToFit(), color, size = if (arrows) 22.5.sp else 20.5.sp) }
+    fun Title() = Box(plate) { Heading(text, Modifier.shrinkToFit(), if (color == LocalLook.current.accent) Snow else color, size = if (arrows) 22.5.sp else 20.5.sp) }
 
     if (!arrows) {
         // Reaches into the margin by its own padding, so that the words line up with the text below.
@@ -381,9 +432,9 @@ fun TitlePlate(text: String, arrows: Boolean = false, color: Color = LocalLook.c
         return
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TitleArrow(pointsRight = false, color, Modifier.weight(1f))
+        TitleArrow(pointsRight = false, SteelQuiet, Modifier.weight(1f))
         Title()
-        TitleArrow(pointsRight = true, color, Modifier.weight(1f))
+        TitleArrow(pointsRight = true, SteelQuiet, Modifier.weight(1f))
     }
 }
 
@@ -456,12 +507,12 @@ fun ArmorBar(share: Float, color: Color) {
 // --- Controls ---
 
 /**
- * The on/off switch: a brushed gold knob in a steel track, which lights up when it is on.
+ * The on/off switch: a brushed steel knob in a dark track, which lights up red when it is on.
  *
  * @param onToggle null if the row around the switch takes the taps
  */
 @Composable
-fun GoldSwitch(checked: Boolean, onToggle: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun SteelSwitch(checked: Boolean, onToggle: (() -> Unit)?, modifier: Modifier = Modifier) {
     val slide by animateFloatAsState(if (checked) 1f else 0f, label = "switch")
     Box(
         modifier
@@ -471,26 +522,28 @@ fun GoldSwitch(checked: Boolean, onToggle: (() -> Unit)?, modifier: Modifier = M
                 val corner = Offset((size.width - track.width) / 2, (size.height - track.height) / 2)
                 val round = CornerRadius(track.height / 2)
                 drawRoundRect(SteelPit, corner, track, round)
-                drawRoundRect(Gold.copy(alpha = 0.30f * slide), corner, track, round)
-                drawRoundRect(lerp(Color(0xFF6B7176), Gold, slide), corner, track, round, Stroke(2.dp.toPx()))
+                drawRoundRect(LampRed.copy(alpha = 0.20f * slide), corner, track, round)
+                drawRoundRect(lerp(Color(0xFF6B7176), Color(0xFFF4605C), slide), corner, track, round, Stroke(2.dp.toPx()))
                 val knob = Offset(corner.x + track.height / 2 + (track.width - track.height) * slide, size.height / 2)
-                goldKnob(knob, 0.35f + 0.2f * slide)
+                steelKnob(knob, 0.28f * slide, LampRed)
             }
             .size(58.dp, 30.dp)
             .then(if (onToggle != null) Modifier.toggleable(checked, role = Role.Switch) { onToggle() } else Modifier),
     )
 }
 
-private fun DrawScope.goldKnob(middle: Offset, light: Float) {
-    flare(middle, 24.dp.toPx(), 24.dp.toPx(), Gold.copy(alpha = light))
+/** [light] is how strongly it shines in the [color] of what it does. */
+private fun DrawScope.steelKnob(middle: Offset, light: Float, color: Color) {
+    flare(middle, 24.dp.toPx(), 24.dp.toPx(), color.copy(alpha = light))
     val radius = 11.5.dp.toPx()
-    drawCircle(Brush.sweepGradient(BRUSHED_GOLD, middle), radius, middle)
-    drawCircle(Color(0xFF7A5623), radius, middle, style = Stroke(1.dp.toPx()))
+    drawCircle(Brush.sweepGradient(BRUSHED_STEEL, middle), radius, middle)
+    drawCircle(Color(0xFF3A4145), radius, middle, style = Stroke(1.dp.toPx()))
+    drawCircle(Color.White.copy(alpha = 0.35f), radius - 1.5.dp.toPx(), middle, style = Stroke(0.7.dp.toPx()))
 }
 
-private val BRUSHED_GOLD = listOf(
-    Color(0xFFCB9A4E), Color(0xFFEBC47D), Color(0xFFC08E42), Color(0xFFD9A85A), Color(0xFFF2D191),
-    Color(0xFFC69547), Color(0xFFDDAE62), Color(0xFFBC8A40), Color(0xFFCB9A4E),
+private val BRUSHED_STEEL = listOf(
+    Color(0xFF9AA3A7), Color(0xFFE6ECEE), Color(0xFF7F888C), Color(0xFFBAC2C5), Color(0xFFF2F6F7),
+    Color(0xFF8B9498), Color(0xFFCBD3D5), Color(0xFF788185), Color(0xFF9AA3A7),
 )
 
 /** A setting that is on or off. A tap anywhere in the row switches it. */
@@ -506,14 +559,14 @@ fun SwitchRow(name: String, about: String, isOn: Boolean, onToggle: () -> Unit, 
             Gap(3.dp)
             Note(about)
         }
-        GoldSwitch(isOn, onToggle = null, Modifier.alpha(if (isEnabled) 1f else 0.4f))
+        SteelSwitch(isOn, onToggle = null, Modifier.alpha(if (isEnabled) 1f else 0.4f))
     }
 }
 
-/** A gold knob on a steel rail. It stops at every [step]. */
+/** A steel knob on a rail that fills up with green light. It stops at every [step]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoldSlider(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SteelSlider(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     val length = range.last - range.first
     Slider(
         value.toFloat(),
@@ -521,13 +574,14 @@ fun GoldSlider(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit, 
         modifier,
         valueRange = range.first.toFloat()..range.last.toFloat(),
         steps = length / step - 1,
-        thumb = { Box(Modifier.size(26.dp).drawBehind { goldKnob(center, 0.5f) }) },
+        thumb = { Box(Modifier.size(26.dp).drawBehind { steelKnob(center, 0.5f, Jade) }) },
         track = { slider ->
             Box(
                 Modifier.fillMaxWidth().height(10.dp).drawBehind {
                     val round = CornerRadius(size.height / 2)
                     drawRoundRect(SteelPit, cornerRadius = round)
-                    drawRoundRect(Gold.copy(alpha = 0.55f), size = Size(size.width * (slider.value - range.first) / length, size.height), cornerRadius = round)
+                    val full = Size(size.width * (slider.value - range.first) / length, size.height)
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF2E8F57), Color(0xFF7DF5A8), Color(0xFF2E8F57))), size = full, cornerRadius = round)
                     drawRoundRect(SteelEdge, cornerRadius = round, style = Stroke(1.2.dp.toPx()))
                 },
             )

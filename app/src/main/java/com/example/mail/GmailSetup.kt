@@ -17,12 +17,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.example.data.Saved
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
+import com.example.ui.GreenGlassForge
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.Gap
 import com.example.ui.GhostTip
-import com.example.ui.GoldPlateForge
+import com.example.ui.GreenPlateForge
 import com.example.ui.Heading
 import com.example.ui.Label
 import com.example.ui.Note
@@ -90,18 +90,18 @@ internal fun GmailSetup(box: Mailbox) {
             }
             step.page?.let { page ->
                 // The address stands below, for phones without a browser.
-                ForgedButton("OPEN GOOGLE'S PAGE", GoldPlateForge, { runCatching { browser.openUri("https://$page") } }, Modifier.fillMaxWidth().testTag("gmail_open_page"))
+                ForgedButton("OPEN GOOGLE'S PAGE", GreenPlateForge, { runCatching { browser.openUri("https://$page") } }, Modifier.fillMaxWidth().testTag("gmail_open_page"))
                 Gap(6.dp)
                 Note(page)
                 Gap(12.dp)
             }
             if (step == SetupStep.Connect) {
-                ForgedButton(if (box.isBusy) "ONE MOMENT..." else "CONNECT", GoldPlateForge, box::connect, Modifier.fillMaxWidth().testTag("gmail_connect"), enabled = !box.isBusy)
+                ForgedButton(if (box.isBusy) "ONE MOMENT..." else "CONNECT", GreenPlateForge, box::connect, Modifier.fillMaxWidth().testTag("gmail_connect"), enabled = !box.isBusy)
                 Gap(12.dp)
             }
             TwoButtons {
                 ForgedButton("BACK", SmallSteelForge, { saved.value = step.ordinal - 1 }, Modifier.weight(1f).testTag("gmail_step_back"), enabled = step.ordinal > 0)
-                if (step != SetupStep.Connect) ForgedButton("NEXT", CarbonGoldForge, { saved.value = step.ordinal + 1 }, Modifier.weight(1f).testTag("gmail_step_next"))
+                if (step != SetupStep.Connect) ForgedButton("NEXT", GreenGlassForge, { saved.value = step.ordinal + 1 }, Modifier.weight(1f).testTag("gmail_step_next"))
             }
             Gap(14.dp)
             ForgedButton(if (knowsMore) "SHOW LESS" else "GOOD TO KNOW", SmallSteelForge, { knowsMore = !knowsMore }, Modifier.fillMaxWidth().testTag("gmail_more"))
@@ -141,7 +141,7 @@ private fun ToCopy(name: String, text: String?, tag: String) {
         Gap(8.dp)
         ForgedButton(
             if (isCopied) "COPIED" else "COPY",
-            CarbonGoldForge,
+            GreenGlassForge,
             {
                 clipboard.setText(AnnotatedString(text.orEmpty()))
                 isCopied = true

@@ -77,7 +77,7 @@ fun MemosCard() {
                 Gap(8.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val isPlaying = playing == memo.id
-                    ForgedButton(if (isPlaying) "STOP" else "PLAY", CarbonGoldForge, {
+                    ForgedButton(if (isPlaying) "STOP" else "PLAY", GreenGlassForge, {
                         job?.cancel()
                         playing = null
                         if (!isPlaying) {
@@ -86,7 +86,7 @@ fun MemosCard() {
                         }
                     }, Modifier.testTag("memo_play"))
                     ForgedButton("SHARE", SmallSteelForge, { trying { share(context, memos, memo) } }, Modifier.testTag("memo_share"))
-                    ForgedButton(if (sure == memo.id) "TAP AGAIN TO DELETE" else "DELETE", CarbonRedForge, {
+                    ForgedButton(if (sure == memo.id) "TAP AGAIN TO DELETE" else "DELETE", RedGlassForge, {
                         if (sure == memo.id) {
                             if (isPlaying) job?.cancel()
                             scope.launch { memos.delete(memo) }

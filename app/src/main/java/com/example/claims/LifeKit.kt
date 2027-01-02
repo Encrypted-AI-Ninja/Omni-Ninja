@@ -57,7 +57,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.Body
-import com.example.ui.CarbonRedForge
+import com.example.ui.RedGlassForge
 import com.example.ui.Choice
 import com.example.ui.ChromeForge
 import com.example.ui.Forge
@@ -75,7 +75,7 @@ import com.example.ui.SunkenBox
 import com.example.ui.Wear
 import com.example.ui.ignoresCoveredTaps
 import com.example.ui.theme.Coral
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Night
 import com.example.ui.theme.Snow
 import com.example.ui.theme.SteelEdge
@@ -142,13 +142,13 @@ internal fun WideButton(label: String, tag: String, forge: Forge = ChromeForge, 
 internal fun DeleteButton(label: String, question: String, tag: String, onDelete: () -> Unit) {
     var isAsking by remember { mutableStateOf(false) }
     if (!isAsking) {
-        WideButton(label, tag, CarbonRedForge) { isAsking = true }
+        WideButton(label, tag, RedGlassForge) { isAsking = true }
         return
     }
     SunkenBox(edge = Coral) {
         Body(question)
         Gap(12.dp)
-        WideButton("YES, DELETE", "${tag}_yes", CarbonRedForge) {
+        WideButton("YES, DELETE", "${tag}_yes", RedGlassForge) {
             isAsking = false
             onDelete()
         }
@@ -175,9 +175,9 @@ internal fun LongChoice(text: String, isChosen: Boolean, tag: String, onChoose: 
     val shape = RoundedCornerShape(7.dp)
     Body(
         text,
-        Modifier.fillMaxWidth().clip(shape).background(if (isChosen) Gold.copy(alpha = 0.16f) else SteelPit).border(if (isChosen) 2.dp else 1.dp, if (isChosen) Gold else SteelEdge, shape)
+        Modifier.fillMaxWidth().clip(shape).background(if (isChosen) Jade.copy(alpha = 0.16f) else SteelPit).border(if (isChosen) 2.dp else 1.dp, if (isChosen) Jade else SteelEdge, shape)
             .selectable(isChosen, role = Role.RadioButton, onClick = onChoose).finger().padding(12.dp).testTag(tag),
-        color = if (isChosen) Gold else Snow,
+        color = if (isChosen) Jade else Snow,
     )
 }
 

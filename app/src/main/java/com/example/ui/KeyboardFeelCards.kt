@@ -36,7 +36,7 @@ internal fun LettersCard(settings: KeyboardSettings, change: ((KeyboardSettings)
         Note("\"Easy to read\" is Atkinson Hyperlegible, made by the Braille Institute. No two of its letters look alike.")
         Gap(16.dp)
         Label("Letters on the keys: ${settings.keyTextSize}%")
-        GoldSlider(
+        SteelSlider(
             settings.keyTextSize,
             KeyboardSettings.KEY_TEXT_SIZES,
             step = 10,
@@ -45,7 +45,7 @@ internal fun LettersCard(settings: KeyboardSettings, change: ((KeyboardSettings)
         )
         Gap(10.dp)
         Label("Texts above the keys: ${settings.panelTextSize}%")
-        GoldSlider(
+        SteelSlider(
             settings.panelTextSize,
             KeyboardSettings.PANEL_TEXT_SIZES,
             step = 10,
@@ -80,7 +80,7 @@ internal fun FeelCard(settings: KeyboardSettings, change: ((KeyboardSettings) ->
             CypherLines.of(context).say(CypherLine.Active)
         }
         Label("Volume: ${settings.volume}%")
-        GoldSlider(
+        SteelSlider(
             settings.volume,
             KeyboardSettings.VOLUMES,
             step = 10,

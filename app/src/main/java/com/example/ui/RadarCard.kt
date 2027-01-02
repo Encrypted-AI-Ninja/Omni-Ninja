@@ -66,7 +66,7 @@ fun RadarCard() {
         Gap(8.dp)
         Body("Sorts 50, 60 or more files at once into folders, by what they really are and by your projects. You see a plan first.")
         Gap(14.dp)
-        ForgedButton("OPEN THE ORGANIZER", CarbonGoldForge, { context.open { OrganizerActivity.intent(context, picksNow = false).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) } }, Modifier.fillMaxWidth().testTag("organizer_open"))
+        ForgedButton("OPEN THE ORGANIZER", GreenGlassForge, { context.open { OrganizerActivity.intent(context, picksNow = false).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) } }, Modifier.fillMaxWidth().testTag("organizer_open"))
         Gap(18.dp)
         CardDivider()
         Gap(18.dp)
@@ -97,14 +97,14 @@ fun RadarCard() {
         if (isOn) {
             Gap(12.dp)
             Label("Tell me from $limit files on")
-            GoldSlider(limit, Radar.LIMITS, step = 5, { radar.limit.value = it; RadarWatcher.follow(context) }, Modifier.semantics { contentDescription = "From how many files on" }.testTag("radar_limit"))
+            SteelSlider(limit, Radar.LIMITS, step = 5, { radar.limit.value = it; RadarWatcher.follow(context) }, Modifier.semantics { contentDescription = "From how many files on" }.testTag("radar_limit"))
         }
         val waiting = count ?: return@ForgedCard
         Gap(10.dp)
         Note(if (waiting == 0) "Downloads is tidy." else if (waiting == 1) "1 file waits." else "$waiting files wait.", Modifier.testTag("radar_count"), color = if (waiting >= limit) WarningOrange else SuccessGreen)
         if (waiting > 0) {
             Gap(10.dp)
-            ForgedButton(if (waiting == 1) "SORT IT" else "SORT THEM", CarbonGoldForge, { context.open { OrganizerActivity.forDownloads(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) } }, Modifier.fillMaxWidth().testTag("radar_sort"))
+            ForgedButton(if (waiting == 1) "SORT IT" else "SORT THEM", GreenGlassForge, { context.open { OrganizerActivity.forDownloads(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) } }, Modifier.fillMaxWidth().testTag("radar_sort"))
         }
     }
 }

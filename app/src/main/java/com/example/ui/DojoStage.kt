@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -57,7 +59,7 @@ import com.example.data.KennelPlace
 import com.example.data.Saved
 import com.example.read.Reader
 import com.example.ui.theme.Coral
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Mist
 import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.WarningOrange
@@ -82,8 +84,9 @@ fun DojoStage(isSick: Boolean, isAway: Boolean, hasSash: Boolean) {
             .fillMaxWidth()
             .height(360.dp)
             .clip(frame)
-            .background(Brush.radialGradient(listOf(Color(0xFF2B343B), Color(0xFF161B1F))))
+            .background(Brush.radialGradient(listOf(Color(0xFF2B343B), Color(0xFF13181B))))
             .border(if (isSick) 4.dp else 1.2.dp, if (isSick) WarningOrange else SteelEdge, frame)
+            .then(if (isSick) Modifier else Modifier.redLight())
             .barred(isCaged)
             .testTag("dojo_stage"),
         Alignment.Center,
@@ -116,7 +119,7 @@ fun StyleChoice() {
             ) {
                 Image(painterResource(each.portrait), null, Modifier.fillMaxWidth().widthIn(max = 150.dp).aspectRatio(1f).alpha(if (isChosen) 1f else 0.45f))
                 Gap(8.dp)
-                Label(each.label, Modifier.shrinkToFit(), color = if (isChosen) Gold else Mist)
+                Label(each.label, Modifier.shrinkToFit(), color = if (isChosen) Jade else Mist)
             }
         }
     }
@@ -147,14 +150,25 @@ fun ClipsCard() {
             CardDivider()
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("clip_${clip.name}"), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Body(clip.name, Modifier.weight(1f))
-                ForgedButton(if (sure == clip.file.name) "REALLY?" else "REMOVE", CarbonRedForge, { if (sure == clip.file.name) scope.launch { clips.remove(clip) } else sure = clip.file.name }, Modifier.testTag("clip_remove"))
+                ForgedButton(if (sure == clip.file.name) "REALLY?" else "REMOVE", RedGlassForge, { if (sure == clip.file.name) scope.launch { clips.remove(clip) } else sure = clip.file.name }, Modifier.testTag("clip_remove"))
             }
         }
         Gap(14.dp)
-        ForgedButton("ADD A CLIP", CarbonGoldForge, { problem = null; picker.launch(arrayOf("video/*", "image/webp", "image/gif")) }, Modifier.fillMaxWidth().testTag("clip_add"))
+        ForgedButton("ADD A CLIP", GreenGlassForge, { problem = null; picker.launch(arrayOf("video/*", "image/webp", "image/gif")) }, Modifier.fillMaxWidth().testTag("clip_add"))
         Gap(8.dp)
         Note("Clips stay on this phone and play without sound.")
     }
+}
+
+/** A thin red light along the top and down both sides of the picture. */
+private fun Modifier.redLight() = drawWithContent {
+    drawContent()
+    val line = 3.dp.toPx()
+    val red = Color(0xFFF4544F)
+    drawRect(Brush.horizontalGradient(listOf(red.copy(alpha = 0f), red, red.copy(alpha = 0f))), size = Size(size.width, line))
+    val down = Brush.verticalGradient(0f to red.copy(alpha = 0f), 0.25f to red, 1f to red.copy(alpha = 0f))
+    drawRect(down, size = Size(line, size.height))
+    drawRect(down, Offset(size.width - line, 0f), Size(line, size.height))
 }
 
 /** Puts the glowing bars in front. */
@@ -185,13 +199,13 @@ fun SummonButtons(summon: Summon) {
     Gap(8.dp)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         for (who in listOf(Talker.Cypher, Talker.Sugartaint, Talker.Vector)) {
-            ForgedButton(who.title.uppercase(), if (who == Talker.Sugartaint) CarbonRedForge else CarbonGoldForge, { summon.call(who) }, Modifier.weight(1f).testTag("summon_${who.name}"), enabled = !isCaged)
+            ForgedButton(who.title.uppercase(), NeonForge, { summon.call(who) }, Modifier.weight(1f).testTag("summon_${who.name}"), enabled = !isCaged)
         }
     }
     Gap(14.dp)
     ForgedButton(
         if (isCaged) "LET HIM OUT OF CAGE 13" else "PUT HIM IN HIS CAGE",
-        if (isCaged) GoldPlateForge else HazardForge,
+        if (isCaged) GreenPlateForge else HazardForge,
         {
             if (isCaged) {
                 kennel.isCaged = false
@@ -244,7 +258,7 @@ fun VoiceCard() {
         Gap(14.dp)
         SavedSwitchRow(remember { Reader.byItself(context) }, "Read by itself", "Highlight words in any app and pick Omni Ninja in the little menu: with this on, he starts to read right away.", "switch_read_by_itself")
         Gap(14.dp)
-        ForgedButton("HEAR HIM", CarbonGoldForge, { scope.launch { Voices.of(context).run { if (now == VoiceSource.Phone) say(Quip.entries.random()) else say("Omni Ninja, reporting for paperwork.") } } }, Modifier.fillMaxWidth().testTag("voice_try"))
+        ForgedButton("HEAR HIM", GreenGlassForge, { scope.launch { Voices.of(context).run { if (now == VoiceSource.Phone) say(Quip.entries.random()) else say("Omni Ninja, reporting for paperwork.") } } }, Modifier.fillMaxWidth().testTag("voice_try"))
         Gap(18.dp)
         CardDivider()
         Gap(14.dp)

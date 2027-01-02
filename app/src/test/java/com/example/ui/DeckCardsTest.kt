@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.QuickApps
 import com.example.data.SavedSwitch
 import com.example.ime.KeyboardSettings
+import com.example.ime.StripPreset
 import com.example.ime.Tool
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
@@ -59,6 +60,20 @@ class DeckCardsTest {
     assertEquals(Tool.Camera, settings.strip[settings.strip.lastIndex - 1])
     tap("strip_reset")
     assertEquals(Tool.FIRST, settings.strip)
+  }
+
+  @Test
+  fun `a preset changes the whole strip, and the user's own one can be put away and taken out again`() {
+    settings = KeyboardSettings(strip = listOf(Tool.Camera, Tool.Undo), hidden = setOf(Tool.Incognito, Tool.Batch))
+    rule.setContent { MyApplicationTheme { StripCard(settings) { settings = it(settings) } } }
+    rule.onNodeWithTag("preset_mine").assertIsNotEnabled()
+
+    tap("preset_save")
+    tap("preset_Private")
+    assertEquals(StripPreset.Private.tools, settings.strip)
+    assertEquals("only what it needs comes back", setOf(Tool.Batch), settings.hidden)
+    tap("preset_mine")
+    assertEquals(listOf(Tool.Camera, Tool.Undo), settings.strip)
   }
 
   @Test

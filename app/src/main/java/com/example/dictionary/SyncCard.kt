@@ -17,12 +17,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
+import com.example.ui.GreenGlassForge
 import com.example.ui.CardDivider
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.Gap
-import com.example.ui.GoldPlateForge
+import com.example.ui.GreenPlateForge
 import com.example.ui.Heading
 import com.example.ui.Label
 import com.example.ui.Note
@@ -116,7 +116,7 @@ internal fun SyncCard(book: Book) {
         }
         Gap(14.dp)
         ForgedButton(
-            if (isBusy) "SYNCING..." else "SYNC NOW", GoldPlateForge,
+            if (isBusy) "SYNCING..." else "SYNC NOW", GreenPlateForge,
             {
                 isBusy = true
                 scope.launch {
@@ -132,7 +132,7 @@ internal fun SyncCard(book: Book) {
         )
         Gap(10.dp)
         ForgedButton(
-            "SHARE THE FILE", CarbonGoldForge,
+            "SHARE THE FILE", GreenGlassForge,
             { scope.launch { if (!sync.share()) news = listOf(News("No app on this phone takes that.", isGood = false)) } },
             Modifier.fillMaxWidth().testTag("sync_share"),
         )

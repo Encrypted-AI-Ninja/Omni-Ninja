@@ -48,7 +48,7 @@ class RadarCardTest {
     shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
   }
 
-  private fun open() = rule.setContent { MyApplicationTheme { Wear(Look.Gold) { RadarCard() } } }
+  private fun open() = rule.setContent { MyApplicationTheme { Wear(Look.Glass) { RadarCard() } } }
 
   private fun waitFor(text: String) = rule.waitUntil(10_000) {
     shadowOf(Looper.getMainLooper()).idle()

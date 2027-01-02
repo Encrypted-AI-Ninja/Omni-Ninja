@@ -50,13 +50,13 @@ import com.example.grab.Catch
 import com.example.grab.Catches
 import com.example.setDarkContent
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
-import com.example.ui.CarbonRedForge
+import com.example.ui.GreenGlassForge
+import com.example.ui.RedGlassForge
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.ForgedTextField
 import com.example.ui.Gap
-import com.example.ui.GoldPlateForge
+import com.example.ui.GreenPlateForge
 import com.example.ui.Heading
 import com.example.ui.Look
 import com.example.ui.Note
@@ -171,10 +171,10 @@ internal fun PaperPage(sheet: Sheet, onClose: () -> Unit) {
                 Gap(14.dp)
                 if (sheet is Sheet.Page) {
                     // Only Android itself can turn a whole web page into a PDF. Its print window has "Save as PDF" in it.
-                    ForgedButton(if (isPageThere) "PRINT OR SAVE THE PAGE" else "LOADING THE PAGE...", GoldPlateForge, { page?.let { print(context, it.createPrintDocumentAdapter(PdfMaker.nameOf(title)), title) } }, Modifier.fillMaxWidth().testTag("paper_print"), enabled = isPageThere && stop == null)
+                    ForgedButton(if (isPageThere) "PRINT OR SAVE THE PAGE" else "LOADING THE PAGE...", GreenPlateForge, { page?.let { print(context, it.createPrintDocumentAdapter(PdfMaker.nameOf(title)), title) } }, Modifier.fillMaxWidth().testTag("paper_print"), enabled = isPageThere && stop == null)
                 } else {
                     ForgedButton(
-                        "SAVE INTO DOWNLOADS", GoldPlateForge,
+                        "SAVE INTO DOWNLOADS", GreenPlateForge,
                         {
                             work { file ->
                                 val place = PdfMaker.keep(context, file)
@@ -186,12 +186,12 @@ internal fun PaperPage(sheet: Sheet, onClose: () -> Unit) {
                         Modifier.fillMaxWidth().testTag("paper_save"), enabled = !isBusy,
                     )
                     Gap(9.dp)
-                    ForgedButton("PRINT", CarbonGoldForge, { work { print(context, FilePrinter(it), title) } }, Modifier.fillMaxWidth().testTag("paper_print"), enabled = !isBusy)
+                    ForgedButton("PRINT", GreenGlassForge, { work { print(context, FilePrinter(it), title) } }, Modifier.fillMaxWidth().testTag("paper_print"), enabled = !isBusy)
                     Gap(9.dp)
-                    ForgedButton("SEND IT TO AN APP", CarbonGoldForge, { work { Catches.share(context, listOf(Catch(it, Catches(context).uriOf(it), "application/pdf"))) } }, Modifier.fillMaxWidth().testTag("paper_share"), enabled = !isBusy)
+                    ForgedButton("SEND IT TO AN APP", GreenGlassForge, { work { Catches.share(context, listOf(Catch(it, Catches(context).uriOf(it), "application/pdf"))) } }, Modifier.fillMaxWidth().testTag("paper_share"), enabled = !isBusy)
                 }
                 Gap(9.dp)
-                ForgedButton("CLOSE", CarbonRedForge, onClose, Modifier.fillMaxWidth())
+                ForgedButton("CLOSE", RedGlassForge, onClose, Modifier.fillMaxWidth())
             }
             when (sheet) {
                 is Sheet.Words -> ForgedCard(Modifier.weight(1f)) { Body(sheet.words.take(1_500)) }

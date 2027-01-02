@@ -285,12 +285,13 @@ internal fun StripButton(
     modifier: Modifier,
     isEnabled: Boolean = true,
     isOpen: Boolean = false,
+    isLit: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val touch = remember { MutableInteractionSource() }
     // Takes touches from the whole height of the strip, also beside the pill.
     Box(modifier.fillMaxHeight().clickable(touch, indication = null, isEnabled, role = Role.Button, onClick = onClick)) {
-        Box(Modifier.fillMaxSize().then(look.pill(isOpen)).indication(touch, LocalIndication.current), Alignment.Center, content = content)
+        Box(Modifier.fillMaxSize().then(look.pill(isOpen, isLit)).indication(touch, LocalIndication.current), Alignment.Center, content = content)
     }
 }
 

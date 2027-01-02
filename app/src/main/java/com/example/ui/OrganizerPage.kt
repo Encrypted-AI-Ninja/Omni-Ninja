@@ -73,7 +73,7 @@ import com.example.files.maySeeAllFiles
 import com.example.files.summary
 import com.example.grab.Catch
 import com.example.grab.ManyDownloadsFirst
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Night
 import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.SteelPit
@@ -151,7 +151,7 @@ internal fun OrganizerPage(desk: Desk, wish: Wish?, onGranted: () -> Unit, onClo
     val start = rememberStarter()
     val plan = (stage as? Stage.Ready)?.plan
 
-    Wear(Look.Gold) {
+    Wear(Look.Glass) {
         Column(Modifier.fillMaxSize().background(Night).windowInsetsPadding(WindowInsets.safeDrawing).ignoresCoveredTaps()) {
             // The plan stays on the desk: a wrong swipe must not cost the minutes it took to read all files.
             Bar(if (plan != null) "THE PLAN" else "FORENSIC ORGANIZER", onClose)
@@ -233,7 +233,7 @@ private fun rememberStarter(): Starter {
 @Composable
 private fun Bar(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Color(0xFF1E2124)).heightIn(min = 58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack, Modifier.testTag("organizer_back")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Gold) }
+        IconButton(onBack, Modifier.testTag("organizer_back")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Jade) }
         Heading(title, Modifier.padding(horizontal = 6.dp).shrinkToFit().semantics { heading() })
     }
 }
@@ -254,19 +254,19 @@ private fun PickCard(radar: Radar, visit: Int, onFiles: () -> Unit, onPhotos: ()
         Gap(8.dp)
         Body("Pick 50, 60 or more at once. I look at each of them and show you a plan. Nothing happens to your files before you tap SORT NOW.")
         Gap(16.dp)
-        ForgedButton("PICK FILES", GoldPlateForge, onFiles, Modifier.fillMaxWidth().testTag("organizer_files"))
+        ForgedButton("PICK FILES", GreenPlateForge, onFiles, Modifier.fillMaxWidth().testTag("organizer_files"))
         Gap(8.dp)
         Note("In Android's list, hold your finger on the first file. Then tap the others.")
         Gap(14.dp)
-        ForgedButton("PICK PHOTOS AND VIDEOS", CarbonGoldForge, onPhotos, Modifier.fillMaxWidth().testTag("organizer_photos"), wraps = true)
+        ForgedButton("PICK PHOTOS AND VIDEOS", GreenGlassForge, onPhotos, Modifier.fillMaxWidth().testTag("organizer_photos"), wraps = true)
         Gap(8.dp)
         Note("Android hides the names of photos in there, and I can only copy them. To move them, or to sort by name, use PICK FILES.")
         Gap(14.dp)
         if (maySee) {
-            ForgedButton(if (waiting == null) "TAKE ALL OF DOWNLOADS" else "TAKE ALL $waiting FROM DOWNLOADS", CarbonGoldForge, onDownloads, Modifier.fillMaxWidth().testTag("organizer_downloads"), enabled = waiting != 0, wraps = true)
+            ForgedButton(if (waiting == null) "TAKE ALL OF DOWNLOADS" else "TAKE ALL $waiting FROM DOWNLOADS", GreenGlassForge, onDownloads, Modifier.fillMaxWidth().testTag("organizer_downloads"), enabled = waiting != 0, wraps = true)
         } else {
             ForgedButton(
-                "LET ME SEE DOWNLOADS", CarbonGoldForge,
+                "LET ME SEE DOWNLOADS", GreenGlassForge,
                 { radar.permissionPage()?.let { page -> context.open { page } } ?: question.launch(Manifest.permission.READ_EXTERNAL_STORAGE) },
                 Modifier.fillMaxWidth().testTag("organizer_allow"), wraps = true,
             )
@@ -304,7 +304,7 @@ private fun TargetCard(desk: Desk, visit: Int) {
         Gap(8.dp)
         Body(name?.let { "$it." } ?: "Pick a folder first. I make the new folders in it.", Modifier.testTag("organizer_target"), color = if (name == null) WarningOrange else Color.White)
         Gap(12.dp)
-        ForgedButton(if (name == null) "PICK A FOLDER" else "PICK ANOTHER FOLDER", if (name == null) CarbonGoldForge else SmallSteelForge, { context.tryToOpen { picker.launch(null) } }, Modifier.fillMaxWidth().testTag("organizer_pick_target"), wraps = true)
+        ForgedButton(if (name == null) "PICK A FOLDER" else "PICK ANOTHER FOLDER", if (name == null) GreenGlassForge else SmallSteelForge, { context.tryToOpen { picker.launch(null) } }, Modifier.fillMaxWidth().testTag("organizer_pick_target"), wraps = true)
         if (picked.isNotEmpty() && remember(visit) { maySeeAllFiles() }) {
             Gap(9.dp)
             ForgedButton("USE DOCUMENTS", SmallSteelForge, { desk.target.forget() }, Modifier.fillMaxWidth().testTag("organizer_forget_target"))
@@ -344,7 +344,7 @@ private fun WorkingCard(stage: Stage.Working) = ForgedCard {
 private fun StopButton() {
     val context = LocalContext.current
     Gap(14.dp)
-    ForgedButton("STOP", CarbonRedForge, { ForensicOrganizerWorker.stop(context) }, Modifier.fillMaxWidth().testTag("organizer_stop"))
+    ForgedButton("STOP", RedGlassForge, { ForensicOrganizerWorker.stop(context) }, Modifier.fillMaxWidth().testTag("organizer_stop"))
 }
 
 @Composable
@@ -354,7 +354,7 @@ private fun Track(share: Float) {
             contentDescription = "How far it is"
             progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(share, 0f..1f)
         },
-    ) { Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(14.dp).background(Gold)) }
+    ) { Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(14.dp).background(Jade)) }
 }
 
 // --- Afterwards ---
@@ -366,12 +366,12 @@ private fun LastCard(desk: Desk, run: Run, start: Starter) {
     val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(run.time))
     val done = run.errands.count { it.isSafe || it.step == Step.Locked }
     ForgedCard(edge = if (run.isDone) SteelEdge else WarningOrange) {
-        Heading(if (run.isDone) "YOUR LAST SORTING" else "A SORTING WAS INTERRUPTED", color = if (run.isDone) Gold else WarningOrange)
+        Heading(if (run.isDone) "YOUR LAST SORTING" else "A SORTING WAS INTERRUPTED", color = if (run.isDone) Jade else WarningOrange)
         Gap(8.dp)
         Body(if (run.isDone) "$done files on $time." else "$done of ${run.errands.size} files are done. Nothing is lost.", Modifier.testTag("organizer_last"))
         if (!run.isDone) {
             Gap(12.dp)
-            ForgedButton("GO ON", GoldPlateForge, { start(run.errands.map { it.from }) { it.goOn() } }, Modifier.fillMaxWidth().testTag("organizer_go_on"))
+            ForgedButton("GO ON", GreenPlateForge, { start(run.errands.map { it.from }) { it.goOn() } }, Modifier.fillMaxWidth().testTag("organizer_go_on"))
         }
         Gap(10.dp)
         UndoButton(run, start)
@@ -386,7 +386,7 @@ private fun LastCard(desk: Desk, run: Run, start: Starter) {
 private fun UndoButton(run: Run, start: Starter) = SureButton(
     "UNDO IT",
     if (run.errands.any { it.isOriginalGone }) "I bring the originals back and take the sorted ones away. Files that you have changed since then stay." else "I take the copies away. Your originals are where they always were.",
-    "YES, UNDO IT", { start(emptyList()) { it.undo() } }, "organizer_undo", CarbonGoldForge,
+    "YES, UNDO IT", { start(emptyList()) { it.undo() } }, "organizer_undo", GreenGlassForge,
 )
 
 @Composable
@@ -403,10 +403,10 @@ private fun DoneCard(desk: Desk, stage: Stage.Done, last: Run?, start: Starter) 
         }
         if (last != null && !last.isDone) {
             Gap(12.dp)
-            ForgedButton("GO ON", GoldPlateForge, { start(last.errands.map { it.from }) { it.goOn() } }, Modifier.fillMaxWidth().testTag("organizer_go_on"))
+            ForgedButton("GO ON", GreenPlateForge, { start(last.errands.map { it.from }) { it.goOn() } }, Modifier.fillMaxWidth().testTag("organizer_go_on"))
         }
         Gap(12.dp)
-        ForgedButton("SORT MORE FILES", CarbonGoldForge, desk::clear, Modifier.fillMaxWidth().testTag("organizer_again"), wraps = true)
+        ForgedButton("SORT MORE FILES", GreenGlassForge, desk::clear, Modifier.fillMaxWidth().testTag("organizer_again"), wraps = true)
         if (last != null) {
             Gap(10.dp)
             UndoButton(last, start)
@@ -450,14 +450,14 @@ private fun SortButton(desk: Desk, count: Int, isMove: Boolean, visit: Int, onSo
                 count == 0 -> "NO FILE IS CHOSEN"
                 else -> "SORT NOW: ${if (isMove) "MOVE" else "COPY"} ${if (count == 1) "1 FILE" else "$count FILES"}"
             },
-            if (isMove) RedPlateForge else GoldPlateForge, onSort, Modifier.fillMaxWidth().testTag("organizer_sort"), enabled = hasTarget && count > 0, wraps = true,
+            if (isMove) RedPlateForge else GreenPlateForge, onSort, Modifier.fillMaxWidth().testTag("organizer_sort"), enabled = hasTarget && count > 0, wraps = true,
         )
     }
 }
 
 /** For what the user may regret: the first tap asks, and the second one does it. */
 @Composable
-internal fun SureButton(label: String, question: String, yes: String, onYes: () -> Unit, tag: String, forge: Forge = CarbonRedForge) {
+internal fun SureButton(label: String, question: String, yes: String, onYes: () -> Unit, tag: String, forge: Forge = RedGlassForge) {
     var asks by remember { mutableStateOf(false) }
     if (!asks) {
         ForgedButton(label, forge, { asks = true }, Modifier.fillMaxWidth().testTag(tag), wraps = true)
@@ -467,7 +467,7 @@ internal fun SureButton(label: String, question: String, yes: String, onYes: () 
         Body(question, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Gap(12.dp)
         ForgedButton(
-            yes, CarbonRedForge,
+            yes, RedGlassForge,
             {
                 asks = false
                 onYes()

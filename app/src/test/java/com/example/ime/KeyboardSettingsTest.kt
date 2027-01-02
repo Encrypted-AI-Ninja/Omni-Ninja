@@ -52,6 +52,7 @@ class KeyboardSettingsTest {
       comms = setOf(Comm.Mail, Comm.Texts),
       commColors = mapOf(Comm.Mail to LetterColor.Pink),
       commSolidity = 40,
+      ownStrip = listOf(Tool.Camera, Tool.Undo),
     )
 
   @Test

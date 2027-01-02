@@ -60,7 +60,7 @@ import com.example.data.SETTINGS
 import com.example.data.Saved
 import com.example.data.SavedSwitch
 import com.example.ime.KeyboardSetup
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Night
 import com.example.ui.theme.Snow
 import kotlinx.coroutines.delay
@@ -237,7 +237,7 @@ private fun BoxScope.Ghost(tip: String, reach: Dp, onDismiss: () -> Unit) {
         Modifier.matchParentSize().drawBehind {
             val out = reach.toPx()
             for ((width, strength) in listOf(7.dp to 0.25f, 2.dp to 0.9f)) {
-                drawRoundRect(Gold.copy(alpha = strength * glow.value), Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(radius.toPx()), Stroke(width.toPx()))
+                drawRoundRect(Jade.copy(alpha = strength * glow.value), Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(radius.toPx()), Stroke(width.toPx()))
             }
         },
     )
@@ -252,7 +252,7 @@ private fun BoxScope.Ghost(tip: String, reach: Dp, onDismiss: () -> Unit) {
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(Night.copy(alpha = 0.94f))
-            .border(1.dp, Gold.copy(alpha = 0.6f), shape)
+            .border(1.dp, Jade.copy(alpha = 0.6f), shape)
             .clickable(onClickLabel = "Got it", onClick = onDismiss)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 12.dp, vertical = 10.dp)

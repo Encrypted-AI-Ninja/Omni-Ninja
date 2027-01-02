@@ -39,7 +39,7 @@ import com.example.data.Pathways
 import com.example.data.SavedSwitch
 import com.example.data.Team
 import com.example.ime.Dictation
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Mist
 import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.SteelPit
@@ -162,15 +162,15 @@ internal fun LocalPathway(pathways: Pathways, brain: LocalBrain) {
         State.Missing -> Badge("NOT ON THIS PHONE", WarningOrange)
         State.Silent -> Badge("DOES NOT ANSWER RIGHT NOW", WarningOrange)
         State.Ready -> Badge("READY", SuccessGreen)
-        is State.Downloading -> Badge("ON ITS WAY" + state.share?.let { ": ${(it * 100).toInt()}%" }.orEmpty(), Gold)
+        is State.Downloading -> Badge("ON ITS WAY" + state.share?.let { ": ${(it * 100).toInt()}%" }.orEmpty(), Jade)
         is State.CanDownload -> {
-            Badge("NEEDS A DOWNLOAD", Gold)
+            Badge("NEEDS A DOWNLOAD", Jade)
             state.problem?.let {
                 Gap(8.dp)
                 Note(it, color = WarningOrange)
             }
             Gap(12.dp)
-            ForgedButton("DOWNLOAD", CarbonGoldForge, { scope.launch { brain.download() } }, Modifier.fillMaxWidth())
+            ForgedButton("DOWNLOAD", GreenGlassForge, { scope.launch { brain.download() } }, Modifier.fillMaxWidth())
             Gap(8.dp)
             Note("Android fetches it from Google. It is big, so use Wi-Fi.")
         }
@@ -198,12 +198,12 @@ internal fun Choice(text: String, isChosen: Boolean, onChoose: () -> Unit, modif
         modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (isChosen) Gold.copy(alpha = 0.16f) else SteelPit)
-            .border(if (isChosen) 2.dp else 1.dp, if (isChosen) Gold else SteelEdge, shape)
+            .background(if (isChosen) Jade.copy(alpha = 0.16f) else SteelPit)
+            .border(if (isChosen) 2.dp else 1.dp, if (isChosen) Jade else SteelEdge, shape)
             .selectable(isChosen, role = Role.RadioButton, onClick = onChoose)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         Alignment.Center,
     ) {
-        Note(text, Modifier.shrinkToFit(), color = if (isChosen) Gold else Mist, textAlign = TextAlign.Center, font = font)
+        Note(text, Modifier.shrinkToFit(), color = if (isChosen) Jade else Mist, textAlign = TextAlign.Center, font = font)
     }
 }

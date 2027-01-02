@@ -122,7 +122,7 @@ private fun Keyboard.isReady(tool: Tool) = when (tool) {
 private fun Keyboard.signal(tool: Tool): Color? = when {
     tool == Tool.Recorder -> Bad
     tool == Tool.Vpn -> if (live.isVpnOn) Good else Bad
-    tool == Tool.Messages && live.waiting.isNotEmpty() -> Warm
+    tool == Tool.Messages && live.waiting.isNotEmpty() -> Good
     tool == Tool.Incognito && isIncognito -> Warm
     else -> null
 }
@@ -195,7 +195,7 @@ private fun AiButton(keyboard: Keyboard, look: KeyLook, isOpen: Boolean, modifie
         }
     }
     Box(modifier) {
-        StripButton(look, { keyboard.use(Tool.Ai) }, name, isOpen = isOpen) {
+        StripButton(look, { keyboard.use(Tool.Ai) }, name, isOpen = isOpen, isLit = true) {
             // Leaves some room for the star.
             Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 ToolIcon(Tool.Ai.icon, null, look, isOpen, Modifier.size(17.dp))
@@ -297,7 +297,7 @@ internal fun LiveBar(keyboard: Keyboard, look: KeyLook, hasComms: Boolean) {
     if (pills.isEmpty() && !hasComms) return
     Row(Modifier.fillMaxWidth().height(if (hasComms) COMMS else 32.dp).padding(horizontal = look.side + 2.dp, vertical = 2.dp).testTag("live_bar"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         // Their place stays when the keyboard hides, so that no key moves away under a finger.
-        if (hasComms && !isQuiet) CommButtons(keyboard, look, if (look.isNinja) Modifier.padding(start = 14.dp) else Modifier)
+        if (hasComms && !isQuiet) CommButtons(keyboard, look, if (look.isNinja) Modifier.padding(start = 20.dp) else Modifier)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { for (pill in pills) {
             Box(
                 Modifier

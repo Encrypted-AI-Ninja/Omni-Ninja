@@ -54,7 +54,7 @@ import com.example.avatar.Smoke
 import com.example.avatar.isCalm
 import com.example.data.SavedSwitch
 import com.example.ui.theme.Coral
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Night
 import com.example.ui.theme.Snow
 import com.example.ui.theme.WarningOrange
@@ -94,7 +94,7 @@ fun SummonStage(summon: Summon) {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     // On a short screen all of this scrolls, so that there is always room for the field below it.
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(9.dp)) {
-                        SunkenBox(edge = (if (show.isProblem) WarningOrange else Gold).copy(alpha = 0.5f)) {
+                        SunkenBox(edge = (if (show.isProblem) WarningOrange else Jade).copy(alpha = 0.5f)) {
                             Column(Modifier.fillMaxWidth().heightIn(min = 44.dp, max = 170.dp).verticalScroll(rememberScrollState())) {
                                 Body(if (show.isThinking) "${who.title} is thinking..." else show.words, Modifier.testTag("summon_words"), color = if (show.isProblem) WarningOrange else Snow)
                             }

@@ -56,14 +56,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.read.TextPane
 import com.example.ui.Badge
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
-import com.example.ui.CarbonRedForge
+import com.example.ui.GreenGlassForge
+import com.example.ui.RedGlassForge
 import com.example.ui.Choice
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.ForgedTextField
 import com.example.ui.Gap
-import com.example.ui.GoldPlateForge
+import com.example.ui.GreenPlateForge
 import com.example.ui.Heading
 import com.example.ui.Label
 import com.example.ui.Look
@@ -136,7 +136,7 @@ private fun PickAnother(desk: MailDesk) {
     ForgedCard {
         Trouble(desk.problem ?: "There is no picture here any more.")
         Gap(14.dp)
-        ForgedButton("PICK A PICTURE", GoldPlateForge, { picker.launch(PickVisualMediaRequest(ImageOnly)) }, Modifier.fillMaxWidth().testTag("mail_pick_another"))
+        ForgedButton("PICK A PICTURE", GreenPlateForge, { picker.launch(PickVisualMediaRequest(ImageOnly)) }, Modifier.fillMaxWidth().testTag("mail_pick_another"))
     }
 }
 
@@ -213,13 +213,13 @@ private fun AskCard(desk: MailDesk) {
         if (busy != null) {
             Body("$busy is reading...", Modifier.testTag("mail_busy").semantics { liveRegion = LiveRegionMode.Polite })
             Gap(10.dp)
-            ForgedButton("STOP", CarbonRedForge, desk::stop, Modifier.fillMaxWidth().testTag("mail_stop"))
+            ForgedButton("STOP", RedGlassForge, desk::stop, Modifier.fillMaxWidth().testTag("mail_stop"))
         } else {
             val hasWords = desk.letter != null
-            if (hasWords) ForgedButton("EXPLAIN IT TO ME", GoldPlateForge, { desk.ask() }, Modifier.fillMaxWidth().testTag("mail_explain"))
+            if (hasWords) ForgedButton("EXPLAIN IT TO ME", GreenPlateForge, { desk.ask() }, Modifier.fillMaxWidth().testTag("mail_explain"))
             if (desk.picture != null) {
                 if (hasWords) Gap(10.dp)
-                ForgedButton(if (hasWords) "WORDS ARE WRONG? SEND THE PICTURE" else "SEND THE PICTURE", if (hasWords) SmallSteelForge else GoldPlateForge, { desk.ask(withPicture = true) }, Modifier.fillMaxWidth().testTag("mail_send_picture"))
+                ForgedButton(if (hasWords) "WORDS ARE WRONG? SEND THE PICTURE" else "SEND THE PICTURE", if (hasWords) SmallSteelForge else GreenPlateForge, { desk.ask(withPicture = true) }, Modifier.fillMaxWidth().testTag("mail_send_picture"))
             }
             if (hasWords) {
                 desk.problem?.let {
@@ -283,7 +283,7 @@ private fun DigestCard(digest: Digest, mail: MailViewModel) {
         Gap(10.dp)
         ForgedButton(
             if (isCopied) "COPIED" else "COPY",
-            CarbonGoldForge,
+            GreenGlassForge,
             {
                 clipboard.setText(AnnotatedString(digest.whole()))
                 isCopied = true
@@ -292,7 +292,7 @@ private fun DigestCard(digest: Digest, mail: MailViewModel) {
         )
         if (digest.todos.isNotEmpty()) {
             Gap(10.dp)
-            ForgedButton(if (isKept == true) "KEPT" else "KEEP THE TO-DO LIST", CarbonGoldForge, { scope.launch { isKept = mail.todos.keep(digest.todos) } }, Modifier.fillMaxWidth().testTag("mail_keep"), enabled = isKept != true)
+            ForgedButton(if (isKept == true) "KEPT" else "KEEP THE TO-DO LIST", GreenGlassForge, { scope.launch { isKept = mail.todos.keep(digest.todos) } }, Modifier.fillMaxWidth().testTag("mail_keep"), enabled = isKept != true)
             Gap(6.dp)
             Note(if (isKept == false) "This phone could not save it." else "A kept list is encrypted and waits for you on the Ops tab.", color = if (isKept == false) WarningOrange else Mist)
         }
@@ -326,7 +326,7 @@ private fun ReadAloud(words: String, label: String, tag: String) {
 
     ForgedButton(
         if (reading != null) "STOP READING" else label,
-        CarbonGoldForge,
+        GreenGlassForge,
         {
             if (reading != null) {
                 stop()
@@ -405,16 +405,16 @@ private fun SearchCard(box: Mailbox) {
         }
         if (box.isSignedOut) {
             Gap(10.dp)
-            ForgedButton("CONNECT", GoldPlateForge, box::connect, Modifier.fillMaxWidth().testTag("gmail_connect"), enabled = !box.isBusy)
+            ForgedButton("CONNECT", GreenPlateForge, box::connect, Modifier.fillMaxWidth().testTag("gmail_connect"), enabled = !box.isBusy)
         }
         Gap(12.dp)
         ForgedTextField(words, { words = it }, "Search, such as insurance", Modifier.fillMaxWidth().testTag("gmail_search_input"))
         Gap(10.dp)
         TwoButtons {
-            ForgedButton("SEARCH", CarbonGoldForge, { box.search(words) }, Modifier.weight(1f).testTag("gmail_search"), enabled = words.isNotBlank())
+            ForgedButton("SEARCH", GreenGlassForge, { box.search(words) }, Modifier.weight(1f).testTag("gmail_search"), enabled = words.isNotBlank())
             ForgedButton(
                 "UNREAD",
-                CarbonGoldForge,
+                GreenGlassForge,
                 {
                     words = ""
                     box.unread()
@@ -423,7 +423,7 @@ private fun SearchCard(box: Mailbox) {
             )
         }
         Gap(10.dp)
-        ForgedButton("DISCONNECT", CarbonRedForge, box::disconnect, Modifier.fillMaxWidth().testTag("gmail_disconnect"))
+        ForgedButton("DISCONNECT", RedGlassForge, box::disconnect, Modifier.fillMaxWidth().testTag("gmail_disconnect"))
     }
 }
 

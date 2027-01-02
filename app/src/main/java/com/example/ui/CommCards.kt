@@ -58,7 +58,7 @@ internal fun CommsCard(settings: KeyboardSettings, change: ((KeyboardSettings) -
         CardDivider()
         Gap(14.dp)
         Label("All three: ${settings.commSolidity}% solid")
-        GoldSlider(
+        SteelSlider(
             settings.commSolidity,
             KeyboardSettings.COMM_SOLIDITIES,
             step = 10,

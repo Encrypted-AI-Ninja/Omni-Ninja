@@ -57,14 +57,14 @@ import com.example.data.Brain
 import com.example.ime.SpinningStar
 import com.example.read.Reader.State
 import com.example.ui.Body
-import com.example.ui.CarbonGoldForge
-import com.example.ui.CarbonRedForge
+import com.example.ui.GreenGlassForge
+import com.example.ui.RedGlassForge
 import com.example.ui.CardDivider
 import com.example.ui.Choice
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
 import com.example.ui.Gap
-import com.example.ui.GoldPlateForge
+import com.example.ui.GreenPlateForge
 import com.example.ui.Heading
 import com.example.ui.IconTile
 import com.example.ui.Label
@@ -77,7 +77,7 @@ import com.example.ui.SunkenBox
 import com.example.ui.TextAction
 import com.example.ui.Wear
 import com.example.ui.ignoresCoveredTaps
-import com.example.ui.theme.Gold
+import com.example.ui.theme.Jade
 import com.example.ui.theme.Snow
 import com.example.ui.theme.SteelPit
 import com.example.ui.theme.WarningOrange
@@ -115,7 +115,7 @@ internal fun ReadPage(reader: Reader, onClose: () -> Unit, onReplace: (String) -
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         Body(Reader.NO_WORDS, Modifier.testTag("read_nothing"))
                         Gap(14.dp)
-                        ForgedButton("CLOSE", CarbonGoldForge, onClose, Modifier.fillMaxWidth())
+                        ForgedButton("CLOSE", GreenGlassForge, onClose, Modifier.fillMaxWidth())
                     }
                     return@ForgedCard
                 }
@@ -132,7 +132,7 @@ internal fun ReadPage(reader: Reader, onClose: () -> Unit, onReplace: (String) -
                     Gap(8.dp)
                 }
                 val isReading = reader.reads != null
-                ForgedButton(if (isReading) "STOP" else "READ ALOUD", if (isReading) RedPlateForge else GoldPlateForge, reader::readAloud, Modifier.fillMaxWidth().testTag("read_aloud"))
+                ForgedButton(if (isReading) "STOP" else "READ ALOUD", if (isReading) RedPlateForge else GreenPlateForge, reader::readAloud, Modifier.fillMaxWidth().testTag("read_aloud"))
             }
         }
     }
@@ -151,12 +151,12 @@ private fun Start(reader: Reader, paneHeight: Dp, onOpenApp: (Boolean) -> Unit, 
         reader.advice?.let { advice ->
             Note(advice.words, Modifier.testTag("read_advice").semantics { liveRegion = LiveRegionMode.Polite }, WarningOrange)
             Gap(10.dp)
-            ForgedButton(if (advice.needsKey) "ADD A KEY" else "OPEN OMNI NINJA", CarbonGoldForge, { onOpenApp(advice.needsKey) }, Modifier.fillMaxWidth().testTag("read_open_app"))
+            ForgedButton(if (advice.needsKey) "ADD A KEY" else "OPEN OMNI NINJA", GreenGlassForge, { onOpenApp(advice.needsKey) }, Modifier.fillMaxWidth().testTag("read_open_app"))
             Gap(14.dp)
         }
         val canAsk = reader.advice?.needsKey != true
         for (task in Task.entries) {
-            ForgedButton(task.label, CarbonGoldForge, { reader.ask(task) }, Modifier.fillMaxWidth().testTag("read_${task.name}"), enabled = canAsk)
+            ForgedButton(task.label, GreenGlassForge, { reader.ask(task) }, Modifier.fillMaxWidth().testTag("read_${task.name}"), enabled = canAsk)
             Gap(8.dp)
         }
         if (reader.choices.isNotEmpty()) {
@@ -232,7 +232,7 @@ private fun Thinking(who: String?, onCancel: () -> Unit, modifier: Modifier) {
         Gap(12.dp)
         Body("${who ?: "The AI"} is thinking.", Modifier.fillMaxWidth().testTag("read_thinking").semantics { liveRegion = LiveRegionMode.Polite }, textAlign = TextAlign.Center)
         Gap(14.dp)
-        ForgedButton("CANCEL", CarbonRedForge, onCancel, Modifier.fillMaxWidth().testTag("read_cancel"))
+        ForgedButton("CANCEL", RedGlassForge, onCancel, Modifier.fillMaxWidth().testTag("read_cancel"))
     }
 }
 
@@ -240,8 +240,8 @@ private fun Thinking(who: String?, onCancel: () -> Unit, modifier: Modifier) {
 private fun Problem(message: String, reader: Reader, onOpenApp: (Boolean) -> Unit, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
         Body(message, Modifier.testTag("read_problem").semantics { liveRegion = LiveRegionMode.Polite }, WarningOrange)
-        ForgedButton("TRY AGAIN", CarbonGoldForge, reader::askAgain, Modifier.fillMaxWidth().testTag("read_again"))
-        ForgedButton("OPEN OMNI NINJA", CarbonGoldForge, { onOpenApp(false) }, Modifier.fillMaxWidth())
+        ForgedButton("TRY AGAIN", GreenGlassForge, reader::askAgain, Modifier.fillMaxWidth().testTag("read_again"))
+        ForgedButton("OPEN OMNI NINJA", GreenGlassForge, { onOpenApp(false) }, Modifier.fillMaxWidth())
         ForgedButton("BACK", SmallSteelForge, reader::back, Modifier.fillMaxWidth().testTag("read_back"))
     }
 }
@@ -253,17 +253,17 @@ private fun Answer(reader: Reader, answer: State.Answer, paneHeight: Dp, onRepla
     var isSure by remember(answer) { mutableStateOf(false) }
     Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
         val title = if (answer.opinions > 1) "${ORDINALS[(answer.opinions - 2).coerceAtMost(2)]} OPINION" else answer.task.title
-        Label("$title FROM ${answer.who.uppercase()}", Modifier.testTag("read_title").semantics { liveRegion = LiveRegionMode.Polite }, Gold)
+        Label("$title FROM ${answer.who.uppercase()}", Modifier.testTag("read_title").semantics { liveRegion = LiveRegionMode.Polite }, Jade)
         SunkenBox {
             val pane = Modifier.heightIn(max = paneHeight).testTag("read_answer")
             if (answer.lines == null) TextPane(answer.words, pane) else Conversation(answer.lines, reader.line, pane)
         }
-        ForgedButton(if (isCopied) "COPIED" else "COPY", CarbonGoldForge, { clipboard.setText(AnnotatedString(answer.words)); isCopied = true }, Modifier.fillMaxWidth().testTag("read_copy"))
+        ForgedButton(if (isCopied) "COPIED" else "COPY", GreenGlassForge, { clipboard.setText(AnnotatedString(answer.words)); isCopied = true }, Modifier.fillMaxWidth().testTag("read_copy"))
         // A conversation takes nobody's place.
         if (reader.picked.mayReplace && answer.lines == null) {
             ForgedButton(
                 if (isSure) "TAP AGAIN: YOUR TEXT GOES" else "REPLACE THE TEXT",
-                if (isSure) CarbonRedForge else CarbonGoldForge,
+                if (isSure) RedGlassForge else GreenGlassForge,
                 {
                     if (isSure) {
                         // The only way back.
@@ -278,7 +278,7 @@ private fun Answer(reader: Reader, answer: State.Answer, paneHeight: Dp, onRepla
             if (isSure) Note("This takes the place of what you wrote. Your own text goes to the clipboard.", color = WarningOrange)
         }
         answer.checker?.let {
-            ForgedButton("ANOTHER OPINION FROM ${it.agent.uppercase()}", CarbonGoldForge, reader::askForOpinion, Modifier.fillMaxWidth().testTag("read_opinion"), wraps = true)
+            ForgedButton("ANOTHER OPINION FROM ${it.agent.uppercase()}", GreenGlassForge, reader::askForOpinion, Modifier.fillMaxWidth().testTag("read_opinion"), wraps = true)
         }
         ForgedButton("ASK SOMETHING ELSE", SmallSteelForge, reader::back, Modifier.fillMaxWidth().testTag("read_back"))
     }

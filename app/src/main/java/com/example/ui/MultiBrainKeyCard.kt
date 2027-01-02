@@ -129,18 +129,18 @@ private fun KeyBox(slot: KeySlot) {
             KeyState(slot, "KEY SAVED", "NO KEY YET")
             if (hasKey == true && !isRotating) {
                 TwoButtons {
-                    ForgedButton("CHECK KEY", CarbonGoldForge, slot::check, Modifier.weight(1f).testTag("${tag}_key_check"), enabled = !isChecking)
+                    ForgedButton("CHECK KEY", GreenGlassForge, slot::check, Modifier.weight(1f).testTag("${tag}_key_check"), enabled = !isChecking)
                     ForgedButton("ROTATE KEY", SmallSteelForge, { isRotating = true }, Modifier.weight(1f).testTag("${tag}_key_rotate"), enabled = !isChecking)
                 }
                 Gap(12.dp)
-                ForgedButton("REMOVE KEY", CarbonRedForge, slot::remove, Modifier.fillMaxWidth().testTag("${tag}_key_remove"))
+                ForgedButton("REMOVE KEY", RedGlassForge, slot::remove, Modifier.fillMaxWidth().testTag("${tag}_key_remove"))
             } else {
                 ForgedTextField(typed, { typed = it }, "${if (isRotating) "New key" else "Key"} for ${slot.brain.agent}", Modifier.fillMaxWidth().testTag("${tag}_key_input"), isSecret = true)
                 Gap(12.dp)
                 TwoButtons {
                     ForgedButton(
                         (if (typed.isBlank()) "PASTE" else if (isRotating) "USE" else "SAVE") + (if (isRotating) " NEW KEY" else " KEY"),
-                        CarbonGoldForge,
+                        GreenGlassForge,
                         { take(if (isRotating) slot::rotate else slot::save) },
                         Modifier.weight(1f).testTag("${tag}_key_save"),
                     )
@@ -182,11 +182,11 @@ private fun SlotFourBox(slot: KeySlot) {
             Gap(12.dp)
         }
         TwoButtons {
-            ForgedButton("CHECK IT", CarbonGoldForge, slot::check, Modifier.weight(1f).testTag("custom_key_check"), enabled = !isChecking)
+            ForgedButton("CHECK IT", GreenGlassForge, slot::check, Modifier.weight(1f).testTag("custom_key_check"), enabled = !isChecking)
             ForgedButton("REPLACE IT", SmallSteelForge, { fill(saved ?: SlotFour.Lumo) }, Modifier.weight(1f).testTag("custom_key_rotate"), enabled = !isChecking)
         }
         Gap(12.dp)
-        ForgedButton("EMPTY THE SLOT", CarbonRedForge, slot::remove, Modifier.fillMaxWidth().testTag("custom_key_remove"))
+        ForgedButton("EMPTY THE SLOT", RedGlassForge, slot::remove, Modifier.fillMaxWidth().testTag("custom_key_remove"))
     } else {
         ForgedTextField(address, { address = it }, "Web address", Modifier.fillMaxWidth().testTag("custom_address"))
         Gap(8.dp)
@@ -201,7 +201,7 @@ private fun SlotFourBox(slot: KeySlot) {
         Gap(12.dp)
         TwoButtons {
             ForgedButton("THIS PHONE", SmallSteelForge, { slot.usePhone(); isEditing = false }, Modifier.weight(1f).testTag("custom_phone"))
-            ForgedButton("SAVE IT", CarbonGoldForge, { slot.save(address, model, token); token = ""; isEditing = false }, Modifier.weight(1f).testTag("custom_key_save"), enabled = address.isNotBlank())
+            ForgedButton("SAVE IT", GreenGlassForge, { slot.save(address, model, token); token = ""; isEditing = false }, Modifier.weight(1f).testTag("custom_key_save"), enabled = address.isNotBlank())
         }
     }
     Gap(12.dp)
@@ -230,12 +230,12 @@ private fun MemoryBox(viewModel: CompanionViewModel) {
     Gap(12.dp)
     TwoButtons {
         // Most phones do not know what kind of file a Markdown file is.
-        ForgedButton("PICK A FILE", CarbonGoldForge, { picker.launch(arrayOf("text/*", "application/octet-stream")) }, Modifier.weight(1f).testTag("memory_pick"))
+        ForgedButton("PICK A FILE", GreenGlassForge, { picker.launch(arrayOf("text/*", "application/octet-stream")) }, Modifier.weight(1f).testTag("memory_pick"))
         ForgedButton("PASTE IT", SmallSteelForge, { viewModel.importMemory(clipboard.getText()?.text.orEmpty()) }, Modifier.weight(1f).testTag("memory_paste"))
     }
     if (memory != null) {
         Gap(12.dp)
-        ForgedButton("FORGET MEMORY", CarbonRedForge, viewModel::removeMemory, Modifier.fillMaxWidth().testTag("memory_remove"))
+        ForgedButton("FORGET MEMORY", RedGlassForge, viewModel::removeMemory, Modifier.fillMaxWidth().testTag("memory_remove"))
     }
     Gap(12.dp)
     Note(

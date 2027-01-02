@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -121,9 +124,14 @@ private fun CommButton(comm: Comm, keyboard: Keyboard, look: KeyLook) {
             .fillMaxHeight()
             .clip(RoundedCornerShape(10.dp))
             .drawBehind {
+                // A pane of colored glass: lit from below, with the light of the sky on its upper half.
                 val round = CornerRadius(10.dp.toPx())
-                drawRoundRect(color, cornerRadius = round, alpha = (if (isOpen) 0.34f else 0.13f) * solidity)
-                drawRoundRect(color, cornerRadius = round, alpha = 0.75f * solidity, style = Stroke(1.dp.toPx()))
+                val half = 0.8.dp.toPx()
+                val depth = if (isOpen) 1.7f else 1f
+                drawRoundRect(Color(0xFF0B1113), cornerRadius = round, alpha = 0.55f * solidity)
+                drawRoundRect(Brush.verticalGradient(listOf(color.copy(alpha = 0.20f * depth), color.copy(alpha = 0.10f * depth), color.copy(alpha = 0.38f * depth))), cornerRadius = round, alpha = solidity)
+                drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.03f)), endY = size.height * 0.48f), Offset(3.dp.toPx(), 2.5.dp.toPx()), Size(size.width - 6.dp.toPx(), size.height * 0.45f), CornerRadius(7.dp.toPx()), alpha = solidity)
+                drawRoundRect(color, Offset(half, half), Size(size.width - half * 2, size.height - half * 2), round, alpha = 0.95f * solidity, style = Stroke(half * 2))
             }
             .combinedClickable(
                 role = Role.Button,
@@ -146,7 +154,7 @@ private fun CommButton(comm: Comm, keyboard: Keyboard, look: KeyLook) {
                     .align(Alignment.TopEnd)
                     .offset((-3).dp, 3.dp)
                     .defaultMinSize(17.dp, 17.dp)
-                    .drawBehind { drawRoundRect(Alarm, cornerRadius = CornerRadius(size.height / 2)) }
+                    .drawBehind { drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFF2303F), Alarm, Color(0xFFC20A20))), cornerRadius = CornerRadius(size.height / 2)) }
                     .padding(horizontal = 4.dp)
                     .clearAndSetSemantics {},
                 Alignment.Center,

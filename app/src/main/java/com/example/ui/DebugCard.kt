@@ -50,7 +50,7 @@ fun DebugCard(viewModel: CompanionViewModel) {
         Gap(14.dp)
         ForgedButton(
             if (isChopping) "CHOPPING..." else "CHOP IT",
-            CarbonRedForge,
+            RedGlassForge,
             {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) question.launch(Manifest.permission.POST_NOTIFICATIONS) else viewModel.chopDebugDrop()
             },
