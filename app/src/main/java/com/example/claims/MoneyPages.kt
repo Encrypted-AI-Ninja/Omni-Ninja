@@ -314,13 +314,13 @@ private fun Understood(work: StatementImport, editing: String?, onEdit: (String?
             Role("Money out", "out", columns.out) { columns.copy(out = it) }
             Role("Money in", "in", columns.into) { columns.copy(into = it) }
         }
-        Gap(14.dp)
-        if (work.isOrderUnclear) {
-            Body("I can't tell whether the month or the day stands first. Look at a date below and choose.", color = WarningOrange)
-            Gap(8.dp)
-        }
-        Choices(DateOrder.entries, columns.order, { it.label }, "import_order") { work.correct(columns.copy(order = it)) }
     }
+    Gap(14.dp)
+    if (work.isOrderUnclear) {
+        Body("I can't tell whether the month or the day stands first. Look at a date below and choose.", color = WarningOrange)
+        Gap(8.dp)
+    }
+    Choices(DateOrder.entries, columns.order, { it.label }, "import_order") { work.correct(columns.copy(order = it)) }
     Gap(14.dp)
     SwitchRow(
         "Turn in and out around", "On a credit card list, what you spent often has no minus. If all the money seems to come in, switch this on.", columns.isFlipped,
@@ -329,6 +329,10 @@ private fun Understood(work: StatementImport, editing: String?, onEdit: (String?
     if (work.found.any { !it.isSure }) {
         Gap(12.dp)
         Note("Some lines don't say whether the money came in or went out. I guessed there. They are marked.", color = WarningOrange)
+    }
+    if (work.twins.isNotEmpty()) {
+        Gap(12.dp)
+        Note(if (work.twins.size == 1) "One of them seems to be in your list already, so I took its tick away." else "${work.twins.size} of them seem to be in your list already, so I took their ticks away.", Modifier.testTag("import_twins"), color = WarningOrange)
     }
     Gap(14.dp)
     SaveLines(work)
@@ -339,7 +343,7 @@ private fun Skipped(lines: List<String>, isPaper: Boolean) = ForgedCard {
     var showsAll by remember { mutableStateOf(false) }
     Body(if (lines.size == 1) "I left out 1 line." else "I left out ${lines.size} lines.", Modifier.testTag("import_skipped"))
     Gap(4.dp)
-    Note(if (isPaper) "There is a day and an amount, but I can't read it for sure. If it is a payment, add it yourself." else "There is no day or no amount, as with sums. If it is a payment, add it yourself.")
+    Note(if (isPaper) "There is an amount in them, but something is hard to read, such as the day. If it is a payment, add it yourself." else "There is no day or no amount, as with sums. If it is a payment, add it yourself.")
     for (line in if (showsAll) lines.take(200) else lines.take(3)) {
         Gap(6.dp)
         Note(line)
@@ -362,7 +366,10 @@ private fun FoundLine(work: StatementImport, number: Int) {
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 TickBox(isIn)
-                Column(Modifier.weight(1f)) { AmountLine(line.what, line.cents, if (line.isSure) line.day.short else "${line.day.short}, I guessed in or out") }
+                Column(Modifier.weight(1f)) {
+                    AmountLine(line.what, line.cents, if (line.isSure) line.day.short else "${line.day.short}, I guessed in or out")
+                    work.twins[number]?.let { Note("You have this one already: ${it.what}, ${it.day.short}.", Modifier.testTag("twin_$number"), color = WarningOrange) }
+                }
             }
             IconTile(rememberVectorPainter(Icons.Filled.SwapVert), if (line.cents < 0) "It came in: ${line.what}" else "It went out: ${line.what}", { work.turn(number) }, Modifier.testTag("turn_$number"), tint = Coral)
         }

@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Reminds of bills and deadlines: some days before, and once more on the day itself. There is one alarm, for whatever comes next.
+ * Reminds of bills and deadlines: some days before, on the day before, and once more on the day itself. There is one alarm, for whatever comes next.
  * Android may ring it a little late, and in return the app needs no special permission.
  */
 object Reminders {
@@ -36,16 +36,19 @@ object Reminders {
     /** @property tag the same for the same bill or step, so that a newer reminder takes the place of an older one */
     private class Alarm(val at: Long, val tag: String, val page: LifePage, val id: String, val title: String, val what: String, val due: Day)
 
+    /** When to ring: first as the user wants it, then again and again, because the first day may be over when the user finds out. */
+    private fun daysFor(due: Day, first: Int, vararg later: Int): Set<Day> = (later.filter { it < first } + first + 0).map { due - it }.toSet()
+
     /** Everything that may ring from this day on, with more than enough of each. */
     private suspend fun alarms(context: Context, from: Day): List<Alarm> {
         val bills = Bills(context).all.first().flatMap { bill ->
             generateSequence(bill.next(from)) { bill.next(it + 1) }.take(4).toList().flatMap { due ->
-                setOf(due - bill.daysBefore, due).map { Alarm(it.at(HOUR), bill.id, LifePage.Bills, bill.id, "${bill.name}: ${Money.show(bill.cents)}", "", due) }
+                daysFor(due, bill.daysBefore, 1).map { Alarm(it.at(HOUR), bill.id, LifePage.Bills, bill.id, "${bill.name}: ${Money.show(bill.cents)}", "", due) }
             }
         }
         val steps = Claims(context).all.first().filterNot { it.status.isOver }.flatMap { claim ->
             claim.steps.filter { it.done == null && it.day != null }.flatMap { step ->
-                setOf(step.day!! - step.daysBefore, step.day).map { Alarm(it.at(HOUR), step.id, LifePage.Claims, claim.id, claim.name, "${step.name}. ", step.day) }
+                daysFor(step.day!!, step.daysBefore, 7, 3, 1).map { Alarm(it.at(HOUR), step.id, LifePage.Claims, claim.id, claim.name, "${step.name}. ", step.day) }
             }
         }
         return bills + steps

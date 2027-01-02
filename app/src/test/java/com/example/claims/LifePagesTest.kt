@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +25,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeBrain
 import com.example.FilePicker
@@ -35,6 +40,7 @@ import com.example.data.Brains
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
 import java.io.ByteArrayOutputStream
+import java.util.TimeZone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -179,6 +185,21 @@ class LifePagesTest {
   }
 
   @Test
+  fun `what was confirmed from a notification is not counted twice by the statement`() {
+    runBlocking { Ledger(application).addAnyway(Found(Day.of(2026, 3, 24)!!, "To City Gym", -4_500), Kind.Other, "Bank", isChecked = true) }
+    val file = Uri.parse("content://bank/statement")
+    shadowOf(application.contentResolver).registerInputStreamSupplier(file) { "Date,Description,Amount\n03/25/2026,CITY GYM,-45.00\n03/26/2026,PAYROLL,900.00\n".byteInputStream() }
+    open(LifePage.Import, null, file)
+    tap("import_pick")
+
+    waitFor("You have this one already: To City Gym")
+    checkPage("twins")
+    tap("import_save")
+    waitUntil("the new one") { entries().size == 2 }
+    assertEquals(setOf("To City Gym", "PAYROLL"), entries().map { it.what }.toSet())
+  }
+
+  @Test
   fun `search and kinds narrow the list and add it up`() {
     runBlocking { Ledger(application).add(listOf(Found(today, "City Gym", -4_500), Found(today - 40, "Pharmacy", -1_250), Found(today, "PAYROLL", 90_000)), "x") }
     open(LifePage.Money)
@@ -312,8 +333,40 @@ class LifePagesTest {
     waitUntil("one offer less") { rule.onAllNodesWithTag("offer_no").fetchSemanticsNodes().size == 1 }
     tap("offer_yes")
 
+    // The day on the bank's list is not the day it is due, so the user is asked for that one.
+    waitFor("Your bank took it on")
+    checkPage("offer")
+    assertEquals(0, bills().size)
+    rule.onNodeWithTag("bill_save").assertIsNotEnabled()
+    type("bill_day", (today + 5).short)
+    tap("bill_save")
     waitUntil("the bill") { bills().size == 1 }
-    assertEquals("Tv", bills().single().name)
+    assertEquals("Tv" to today + 5, bills().single().let { it.name to it.first })
+  }
+
+  /** The app can stay open for days. */
+  @Test
+  fun `the day goes on while a page is open`() {
+    val zone = TimeZone.getDefault()
+    val owner = object : LifecycleOwner {
+      override val lifecycle = LifecycleRegistry(this)
+    }
+    var shown: Day? = null
+    try {
+      TimeZone.setDefault(TimeZone.getTimeZone("Etc/GMT+12"))
+      rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+      rule.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) { shown = rememberToday() } }
+      val before = Day.today()
+      waitUntil("the first day") { shown == before }
+
+      rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+      TimeZone.setDefault(TimeZone.getTimeZone("Etc/GMT-14"))
+      assertTrue(Day.today() > before)
+      rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+      waitUntil("the next day") { shown == Day.today() }
+    } finally {
+      TimeZone.setDefault(zone)
+    }
   }
 
   @Test
@@ -444,6 +497,23 @@ class LifePagesTest {
 
     assertEquals(listOf("Send the doctor's form" to today + 9, "They promised: Call back" to null), claims().single().steps.map { it.name to it.day })
     assertEquals("c", calls().single().claim)
+  }
+
+  @Test
+  fun `another day for the call takes away what was counted from the wrong one`() {
+    val note = CallNote.make("This is Maria. Send the form by Friday.", "Maria", today)!!
+    runBlocking {
+      Calls(application).add(note)
+      Calls(application).change(note.id) { it.copy(findings = Findings.of("DEADLINE: ${today + 3} | Send the form", "Cypher", today)) }
+    }
+    open(LifePage.Call, note.id)
+    tap("call_day_edit")
+    waitFor("counted from the other day")
+    type("call_day", (today - 7).short)
+    tap("call_day_save")
+
+    waitUntil("the new day") { calls().single().day == today - 7 }
+    assertNull(calls().single().findings)
   }
 
   @Test

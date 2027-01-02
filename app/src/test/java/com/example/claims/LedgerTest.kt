@@ -124,6 +124,35 @@ class LedgerTest {
     assertNull(Ledger.twinOf(all.single { it.what == "OTHER" }, all))
   }
 
+  /** The normal order: first the notification, and the statement at the end of the month. */
+  @Test
+  fun `what the user has confirmed or written down is found again in the statement`() = runBlocking {
+    ledger.addAnyway(found("2026-05-03", "From Alex", 12_000), Kind.Income, "Pay app", isChecked = true)
+    ledger.addAnyway(found("2026-05-10", "To City Gym", -4_500), Kind.Other, "Bank", isChecked = false)
+    val statement = listOf(found("2026-05-05", "ZELLE ALEX S", 12_000), found("2026-05-06", "ZELLE SAM", 12_000), found("2026-05-10", "CITY GYM", -4_500), found("2026-05-20", "ZELLE ALEX S", 12_000))
+
+    assertEquals("each one counts once, and only what is checked", mapOf(0 to "From Alex"), ledger.twins(statement).mapValues { it.value.what })
+
+    ledger.add(statement, "may.csv")
+    assertEquals("the same statement again is known anyway", emptyMap<Int, Entry>(), ledger.twins(statement))
+  }
+
+  /** Android keeps what it could not write in memory, and would write it down with the next change. */
+  @Test
+  fun `a save that fails on a full phone costs nothing, also later`() = runBlocking {
+    ledger.add(listOf(found("2026-05-03", "Gym", -4_500)), "a.csv")
+    val folder = File(application.dataDir, "shared_prefs")
+    val aside = File(application.dataDir, "aside")
+    assertTrue(folder.renameTo(aside) && folder.createNewFile())
+    assertNull(ledger.add(listOf(found("2026-05-04", "Shop", -100)), "a.csv"))
+    assertTrue(folder.delete() && aside.renameTo(folder))
+
+    assertEquals(listOf("Gym"), entries().map { it.what })
+    assertTrue(Vault(application).update("something_else") { "1" })
+    assertEquals(listOf("Gym"), entries().map { it.what })
+    assertTrue(months().all { it.isWhole })
+  }
+
   @Test
   fun `deleting one and clearing all`() = runBlocking {
     ledger.add(listOf(found("2026-05-03", "Gym", -4_500), found("2026-06-04", "Shop", -100)), "a.csv")

@@ -40,7 +40,13 @@ object PaymentWords {
     /** A name at the end, up to where the sentence goes on. */
     private const val WHO = "([\\p{L}\\d][\\p{L}\\p{N} .&'*#-]{0,60}?)(?=\\s+(?:on|for|is|was|has|have|with|via|using|to|from|in|at|into|your|account|ending|ref|and)\\b|\\.(?:\\s|$)|[,;:!(\\n]|$)"
 
-    private val OUT_FIRST = listOf(rule("(?:received|thanks? (?:you )?for) your (?:\\w+ )?payment(?: of)? $AMOUNT"))
+    /** What an insurer or an office pays. Everything else that is called "your payment" is what the user has paid. */
+    private const val PAID_TO_USER = "benefits?|claims?|disability|security|ssi|ssdi|payroll|refund|settlement|unemployment|pension|dividend"
+    private val OUT_FIRST = listOf(
+        rule("(?:received|got|posted|processed|credited|applied|thanks? (?:you )?for) your (?:(?!(?:$PAID_TO_USER)\\b)\\w+ ){0,3}payment(?: of| for)?:? $AMOUNT"),
+        rule("\\byour (?:(?!(?:$PAID_TO_USER)\\b)\\w+ ){0,3}payment (?:of|for) $AMOUNT(?! from)(?: \\w+){0,3}? (?:received|credited|posted|processed|applied)\\b"),
+        rule("\\b(?:payment|transfer) to (?!your?\\b)$SOMEBODY (?:of|for) $AMOUNT"),
+    )
     private val IN = listOf(
         rule("\\b(?:received|got)\\b(?: a)?(?: \\w+){0,3}?:? $AMOUNT(?: \\w+){0,2}? from $WHO"),
         rule("(?:^|[.!:\\n] ?)$SOMEBODY (?:just )?(?:sent|paid|transferred)(?: you)? $AMOUNT(?! to (?!you\\b))"),

@@ -5,6 +5,7 @@ import com.example.data.Cabinet
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import org.json.JSONException
@@ -123,13 +124,33 @@ class Ledger(context: Context, private val most: Int = MOST) {
         return if (isSaved) Added(new, found.size - new) else null
     }
 
+    /**
+     * The lines of a statement that the user has in the list already, from a notification or written by hand, each with what stands
+     * there. Lines that came with an earlier statement are not among them: those are known anyway.
+     */
+    suspend fun twins(found: List<Found>): Map<Int, Entry> {
+        val all = months.first().flatMap { it.entries }
+        val ids = all.mapTo(HashSet()) { it.id }
+        val own = all.filter { it.isChecked && it.id.startsWith(OWN) }.toMutableList()
+        val count = mutableMapOf<String, Int>()
+        val twins = mutableMapOf<Int, Entry>()
+        for ((i, one) in found.withIndex()) {
+            val sign = signOf(one)
+            if ("$sign-${count.merge(sign, 1, Int::plus)}" in ids) continue
+            val twin = own.filter { (it.cents == one.cents || !one.isSure && it.cents == -one.cents) && Math.abs(it.day - one.day) <= BANK_TIME }.minByOrNull { Math.abs(it.day - one.day) } ?: continue
+            own -= twin
+            twins[i] = twin
+        }
+        return twins
+    }
+
     /** Adds something even if there is an equal one. */
     suspend fun addAnyway(one: Found, kind: Kind, from: String, isChecked: Boolean): Boolean = pages.change { desk ->
         val page = pageOf(one.day)
         val lines = desk[page]
         val ids = lines.mapNotNull { Entry.of(it)?.id }.toSet() + desk[MOVED]
         // Another mark than in a statement, so that the same payment on a statement is not taken for this one.
-        val sign = "own-" + signOf(one)
+        val sign = OWN + signOf(one)
         val id = generateSequence(1) { it + 1 }.map { "$sign-$it" }.first { it !in ids }
         desk[page] = lines + Entry(id, one.day, one.what.take(LONGEST), one.cents, kind, from.take(LONGEST), isChecked).toJson()
         desk.checkSize()
@@ -174,6 +195,8 @@ class Ledger(context: Context, private val most: Int = MOST) {
 
         /** In days. A bank needs some time to put a payment on a statement. */
         private const val BANK_TIME = 5
+
+        private const val OWN = "own-"
 
         private fun pageOf(day: Day) = day.toString().take(7)
 

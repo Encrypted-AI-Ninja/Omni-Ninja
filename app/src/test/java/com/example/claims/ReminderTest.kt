@@ -61,9 +61,11 @@ class ReminderTest {
   }
 
   @Test
-  fun `after that one comes the day itself, and then the next month`() {
+  fun `after that one come the day before and the day itself, and then the next month`() {
     save("2030-05-31")
     plan("2030-05-28", hour = 9)
+    assertEquals("2030-05-30 9:0", next)
+    plan("2030-05-30", hour = 9)
     assertEquals("2030-05-31 9:0", next)
 
     plan("2030-05-31", hour = 9)
@@ -96,6 +98,19 @@ class ReminderTest {
     claims.change("c") { it.tick(it.steps.first(), day("2030-05-04")) }
     plan("2030-05-04")
     assertEquals("2030-05-28 9:0", next)
+  }
+
+  /** A letter that was found late in a pile. */
+  @Test
+  fun `a deadline that is closer than its first reminder still rings before its last day`() = runBlocking {
+    Claims(application).save(Claim("c", "My claim", steps = listOf(Step("s", "Appeal", day("2030-01-12"), daysBefore = 14))))
+    val days = mutableListOf<String?>()
+    plan("2030-01-02")
+    for (day in listOf("2030-01-05", "2030-01-09", "2030-01-11", "2030-01-12")) {
+      days += next
+      plan(day, hour = 9)
+    }
+    assertEquals(listOf("2030-01-05 9:0", "2030-01-09 9:0", "2030-01-11 9:0", "2030-01-12 9:0"), days)
   }
 
   @Test
@@ -201,7 +216,7 @@ class ReminderTest {
     look("2030-05-28")
 
     assertEquals(emptyList<String>(), shown)
-    assertEquals("2030-05-31 9:0", next)
+    assertEquals("2030-05-30 9:0", next)
   }
 
   @Test

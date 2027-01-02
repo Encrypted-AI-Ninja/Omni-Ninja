@@ -46,6 +46,9 @@ class PaymentsTest {
       "Direct deposit of $1,500.00 from ACME CORP has been posted to your account ending in 1234." to ("From ACME CORP" to 150_000L),
       "A direct deposit of $1,500.00 was made to your checking account. Balance: $2,000.00" to ("Money received" to 150_000L),
       "$900.25 was deposited into your account" to ("Money received" to 90_025L),
+      "Your disability benefit payment of $1,480.00 was credited to your account" to ("Money received" to 148_000L),
+      "Your claim payment of $350.25 was posted" to ("Money received" to 35_025L),
+      "A payment of $50.00 from Alex was received" to ("From Alex" to 5_000L),
       "Refund of $12.99 from Corner Store" to ("From Corner Store" to 1_299L),
       "You got a payment of $45.00 from Alex on May 3" to ("From Alex" to 4_500L),
     )
@@ -64,6 +67,12 @@ class PaymentsTest {
       "Purchase of $23.10 at CORNER STORE #0441 with card 1234" to ("To CORNER STORE" to -2_310L),
       "$45.00 was charged at City Gym." to ("To City Gym" to -4_500L),
       "We received your payment of $200.00. Thank you!" to ("Money sent" to -20_000L),
+      "Your payment of $120.33 has been received" to ("Money sent" to -12_033L),
+      "Your credit card payment of $250.00 was received" to ("Money sent" to -25_000L),
+      "We got your payment of $120.33" to ("Money sent" to -12_033L),
+      "Your payment of $250.00 has been credited to your account" to ("Money sent" to -25_000L),
+      "Aflac: Your premium payment of $45.00 was received" to ("Money sent" to -4_500L),
+      "Your payment to City Power of $85.20 was received" to ("To City Power" to -8_520L),
       "Transaction: $12.00" to ("Money sent" to -1_200L),
       "Withdrawal of $60.00 from your account" to ("Money sent" to -6_000L),
     )

@@ -16,8 +16,17 @@ object StatementLines {
 
     private val NO_PAYMENT = Regex("\\b(?:balance|total|subtotal|minimum payment|payment due|credit limit|available credit)\\b", RegexOption.IGNORE_CASE)
     private val FIRST_BALANCE = Regex("\\b(?:beginning|opening|previous|starting)\\b.*\\bbalance\\b|\\bbrought forward\\b", RegexOption.IGNORE_CASE)
-    private val PART_IN = Regex("\\b(?:deposits?|additions|credits?|money in|payments? received)\\b", RegexOption.IGNORE_CASE)
-    private val PART_OUT = Regex("\\b(?:withdrawals?|subtractions|debits?|checks|purchases|fees|charges|money out|payments? made)\\b", RegexOption.IGNORE_CASE)
+    private val SUM = Regex("\\b(?:total|sub-?total)\\b", RegexOption.IGNORE_CASE)
+    private val PART_IN = Regex("\\b(?:deposits?|additions|credits?(?! cards?\\b)|money in|payments? received)\\b", RegexOption.IGNORE_CASE)
+    private val PART_OUT = Regex("\\b(?:withdrawals?|subtractions|deductions|debits?|checks|purchases|fees|charges|money out|payments? made|payments(?! received| (?:and|&) (?:other )?credits))\\b", RegexOption.IGNORE_CASE)
+
+    /** The other words that stand in the heading of a part. With anything else in it, a line is rather somebody's text. */
+    private val HEADING = setOf(
+        "and", "other", "electronic", "online", "mobile", "banking", "bank", "account", "accounts", "card", "cards", "credit", "debit", "atm", "pos", "ach", "wire", "cash", "checking", "savings", "service", "interest", "paid", "bill", "pay",
+        "transfers", "transactions", "transaction", "activity", "summary", "details", "detail", "description", "date", "amount", "continued", "cont", "posted", "in", "out", "of", "to", "from", "your", "this", "month", "period", "money",
+        "deposits", "additions", "credits", "payments", "payment", "received", "withdrawals", "subtractions", "deductions", "debits", "checks", "purchases", "fees", "charges", "made", "balance", "direct",
+    )
+    private val MANY = Regex("\\b(?:deposits|additions|credits|payments|withdrawals|subtractions|deductions|debits|checks|purchases|fees|charges|money in|money out)\\b", RegexOption.IGNORE_CASE)
     private val SOUNDS_IN = Regex("\\b(?:deposit|payroll|salary|benefits?|refund|interest|dividend|received|from|credit|soc sec|ssa)\\b", RegexOption.IGNORE_CASE)
 
     private class Row(val date: String, val what: String, val amount: String, val balance: Long?, val part: Int?, val isCheck: Boolean = false)
@@ -28,8 +37,8 @@ object StatementLines {
      */
     fun read(pages: List<String>, today: Day = Day.today(), order: DateOrder? = null): Table.Reading {
         val lines = pages.flatMap { it.lines() }.map(::tidy).filter { it.isNotEmpty() }
-        val dates = lines.flatMap { line -> ALL_DATES.findAll(line.take(600)).map { it.value } }
-        val inOrder = order ?: DateOrder.entries.maxBy { way -> dates.count { DateReader.read(it, way, today) != null } }
+        val dates = datesIn(lines)
+        val inOrder = order ?: bestOrder(dates, today)
         // For dates without a year: the statement ends on the last of its dates that has one.
         val end = dates.mapNotNull { DateReader.read(it, inOrder) }.filter { it <= today + 60 }.maxOrNull() ?: today
 
@@ -65,6 +74,44 @@ object StatementLines {
         return Table.Reading(found, skipped)
     }
 
+    /** "We are here 24/7" is no day in July. */
+    private fun datesIn(lines: List<String>) = lines.flatMap { line -> ALL_DATES.findAll(line.take(600)).map { it.value } }.filter { it != "24/7" }
+
+    private fun bestOrder(dates: List<String>, today: Day) = DateOrder.entries.maxBy { way -> dates.count { DateReader.read(it, way, today) != null } }
+
+    /** What stands first in the dates on these pages: the order in which more of them exist. */
+    fun orderOf(pages: List<String>, today: Day = Day.today()): DateOrder = bestOrder(datesIn(pages.flatMap { it.lines() }.map(::tidy)), today)
+
+    /** True if every date exists both ways, and not all of them mean the same day. */
+    fun isOrderUnclear(pages: List<String>, today: Day = Day.today()): Boolean {
+        val dates = datesIn(pages.flatMap { it.lines() }.map(::tidy)).map { date -> DateOrder.entries.map { DateReader.read(date, it, today) } }
+        return dates.all { null !in it } && dates.any { it.distinct().size > 1 }
+    }
+
+    /** Which way the money goes after this line, or null if nothing says so any more. */
+    private fun partAfter(part: Int?, line: String): Int? {
+        val isIn = PART_IN.containsMatchIn(line)
+        val isOut = PART_OUT.containsMatchIn(line)
+        if (SUM.containsMatchIn(line)) return null
+        if (!isIn && !isOut) return part
+        // A line with both is the head of a table.
+        if (isIn && isOut || NO_PAYMENT.containsMatchIn(line)) return null
+        val way = if (isIn) 1 else -1
+        return if (way == part || isHeading(line)) way else null
+    }
+
+    private fun isHeading(line: String): Boolean {
+        val words = Regex("\\p{L}+").findAll(line.lowercase()).map { it.value }.toList()
+        if (words.size == 1) return PART_IN.containsMatchIn(line) || PART_OUT.containsMatchIn(line)
+        return words.all { it in HEADING } && MANY.containsMatchIn(line)
+    }
+
+    /** A payment that the reader could not make out: words, and something like an amount at the end. */
+    private fun isBroken(line: String): Boolean {
+        val rest = line.replace(ALL_DATES, " ").trim()
+        return rest.count(Char::isLetter) > 1 && !NO_PAYMENT.containsMatchIn(line) && Regex("(?:\\d[\\doOlISB,.]*[., ][\\doOlISB]{2}|\\d{3,})[-)]?$").containsMatchIn(rest)
+    }
+
     private fun rows(lines: List<String>, skipped: MutableList<String>): List<Row> {
         val rows = mutableListOf<Row>()
         var part: Int? = null
@@ -73,12 +120,12 @@ object StatementLines {
             var line = lines[at++]
             if (!STARTS.containsMatchIn(line)) {
                 if (FIRST_BALANCE.containsMatchIn(line)) ONE_AMOUNT.findAll(line).lastOrNull()?.let { rows += Row("", "", "", Money.read(it.value), null) }
-                val isIn = PART_IN.containsMatchIn(line)
-                val isOut = PART_OUT.containsMatchIn(line)
-                // A line with both is the head of a table. After a sum, the part is over.
-                if (isIn || isOut) part = if (isIn && isOut || NO_PAYMENT.containsMatchIn(line)) null else if (isIn) 1 else -1
+                part = partAfter(part, line)
                 // Somebody's text in front of the date: look for the payment anyway.
-                if (!AMOUNT_LAST.containsMatchIn(line.take(LONGEST))) continue
+                if (!AMOUNT_LAST.containsMatchIn(line.take(LONGEST))) {
+                    if (ONE_AMOUNT.containsMatchIn(line) && line.count(Char::isLetter) > 1 && !NO_PAYMENT.containsMatchIn(line) && !isHeading(line)) skipped += line.take(120)
+                    continue
+                }
             }
             // The amount of a long text stands on the next line, or on the one after it.
             var more = 0
@@ -99,7 +146,7 @@ object StatementLines {
                 for (row in all) if (NO_PAYMENT.containsMatchIn(row.what) || row.what.count(Char::isLetter) < 2) isNoPayment = true else rows += row
                 if (all.isEmpty() && piece.none(Char::isLetter)) isNoPayment = true
             }
-            if (rows.size == before && !isNoPayment && ONE_AMOUNT.containsMatchIn(line) && !NO_PAYMENT.containsMatchIn(line)) skipped += line.take(120)
+            if (rows.size == before && !isNoPayment && (ONE_AMOUNT.containsMatchIn(line) && !NO_PAYMENT.containsMatchIn(line) || isBroken(line))) skipped += line.take(120)
         }
         return rows
     }

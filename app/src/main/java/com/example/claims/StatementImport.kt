@@ -63,6 +63,10 @@ class StatementImport(context: Context, private val scope: CoroutineScope, priva
     var turned by mutableStateOf(emptySet<Int>())
         private set
 
+    /** What the user has in the list already, by the numbers of the lines. They stay out unless the user wants them twice. */
+    var twins by mutableStateOf(emptyMap<Int, Entry>())
+        private set
+
     val chosen get() = found.size - leftOut.size
 
     /** The line with this number as it would be saved. */
@@ -81,7 +85,7 @@ class StatementImport(context: Context, private val scope: CoroutineScope, priva
                 }
                 is Opened.AsPages -> {
                     pages = opened.pages
-                    read(Columns())
+                    read(Columns(order = withContext(Dispatchers.Default) { StatementLines.orderOf(opened.pages) }))
                     if (found.isEmpty()) state = State.Problem("I found no payments on these pages. Ask your bank for the list as CSV, which is easier to read.")
                 }
             }
@@ -101,14 +105,16 @@ class StatementImport(context: Context, private val scope: CoroutineScope, priva
             if (table != null) {
                 table.read(new) to table.isOrderUnclear(new)
             } else {
-                StatementLines.read(pages.orEmpty()).let { all -> if (new.isFlipped) Table.Reading(all.found.map { it.copy(cents = -it.cents) }, all.skipped) else all } to false
+                StatementLines.read(pages.orEmpty(), order = new.order).let { all -> if (new.isFlipped) Table.Reading(all.found.map { it.copy(cents = -it.cents) }, all.skipped) else all } to StatementLines.isOrderUnclear(pages.orEmpty())
             }
         }
+        val known = ledger.twins(reading.found)
         columns = new
         found = reading.found
+        twins = known
         skipped = reading.skipped
         isOrderUnclear = isUnclear
-        leftOut = emptySet()
+        leftOut = known.keys
         turned = emptySet()
         state = State.Check
     }
@@ -143,6 +149,7 @@ class StatementImport(context: Context, private val scope: CoroutineScope, priva
         table = null
         pages = null
         found = emptyList()
+        twins = emptyMap()
         skipped = emptyList()
         leftOut = emptySet()
         turned = emptySet()

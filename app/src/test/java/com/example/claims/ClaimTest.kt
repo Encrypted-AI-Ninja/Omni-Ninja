@@ -81,6 +81,20 @@ class ClaimTest {
   }
 
   /** If a letter takes three weeks, they still count from five days after its date, unless the user can show when it came. */
+  /** The big button for a no is easier to find than the step further down. */
+  @Test
+  fun `a claim that is set to denied asks for the date on the letter, too`() {
+    val claim = ClaimTemplate.SocialSecurity.claim("Mine", Day.of(2026, 5, 1)!!)
+    assertEquals(0, claim.waiting.size)
+    assertEquals(listOf("letter"), claim.moveTo(Status.Denied, Day.of(2026, 5, 2)!!).waiting.map { it.after })
+  }
+
+  @Test
+  fun `a long account of a call is kept whole`() {
+    val said = "They said that I have to send the form. ".repeat(60)
+    assertEquals(said.trim(), Claim("a", "A").happened(Day.of(2026, 5, 1)!!, said).history.single().text)
+  }
+
   @Test
   fun `the last day is never later than the one that Social Security goes by`() {
     for (daysInMail in 0..40) {

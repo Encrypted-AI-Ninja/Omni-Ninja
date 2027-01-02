@@ -250,9 +250,10 @@ private fun DayOfCall(model: LifeModel, call: CallNote) {
     var day by rememberText(call.id, call.day.short)
     val said = DateReader.said(day, isPast = true)
     DayField("Day of the call", day, "call_day", isPast = true) { day = it }
+    if (call.findings != null) Note("What I found in it was counted from the other day, so I take it away. Let me look again after that.", color = WarningOrange)
     Gap(10.dp)
     WideButton("SAVE", "call_day_save", GreenChromeForge, enabled = said != null) {
-        said?.let { new -> model.changeCall(call.id) { it.copy(day = new) } }
+        said?.let { new -> model.changeCall(call.id) { if (it.day == new) it else it.copy(day = new, findings = null) } }
         isOpen = false
     }
 }

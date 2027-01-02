@@ -59,8 +59,12 @@ class Vault(context: Context) {
         withContext(Dispatchers.IO) {
             lock.withLock {
                 orNull {
-                    val secret = change(open(name, saved.getString(name, null)))
-                    saved.edit().putString(name, secret?.let { seal(name, it) }).commit()
+                    val old = saved.getString(name, null)
+                    val secret = change(open(name, old))
+                    val isSaved = saved.edit().putString(name, secret?.let { seal(name, it) }).commit()
+                    // Android keeps the new one in memory even if it is not on the disk, and would write it down the next time.
+                    if (!isSaved) saved.edit().putString(name, old).apply()
+                    isSaved
                 } ?: false
             }
         }

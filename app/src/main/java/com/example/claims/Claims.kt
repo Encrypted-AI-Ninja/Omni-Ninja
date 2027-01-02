@@ -94,10 +94,10 @@ data class Claim(
 
     /**
      * Steps whose last day counts from a letter that has come by now. Which day that is depends on the date on the letter, so the user
-     * is asked for it. It is never set by itself.
+     * is asked for it. It is never set by itself. A no counts as a letter, whether its step has a tick or not.
      */
     val waiting: List<Step>
-        get() = steps.filter { step -> step.after != null && step.day == null && step.done == null && steps.any { it.key == step.after && it.done != null } }
+        get() = steps.filter { step -> step.after != null && step.day == null && step.done == null && (steps.any { it.key == step.after && it.done != null } || step.after == "letter" && status == Status.Denied) }
 
     fun toJson(): String = JSONObject().put("id", id).put("name", name).put("office", office).put("number", number).put("phone", phone).put("status", status.name).put("notes", notes)
         .put("steps", JSONArray(steps.map { it.toJson() }))
@@ -105,7 +105,8 @@ data class Claim(
 
     companion object {
         const val LONGEST_NOTES = 20_000
-        private const val LONGEST_EVENT = 500
+        /** In letters: some minutes of talking. */
+        const val LONGEST_EVENT = 6_000
         private const val MOST_EVENTS = 500
         private const val MOST_STEPS = 100
 

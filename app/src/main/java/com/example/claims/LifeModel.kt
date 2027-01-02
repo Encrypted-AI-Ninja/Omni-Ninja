@@ -115,7 +115,7 @@ class LifeModel @JvmOverloads constructor(application: Application, private val 
     // --- Claims ---
     fun addClaim(claim: Claim, then: () -> Unit) = save(null, then) { claimList.save(claim) }
 
-    fun changeClaim(id: String, done: String? = null, change: (Claim) -> Claim) = save(done) { claimList.change(id, change) }
+    fun changeClaim(id: String, done: String? = null, then: () -> Unit = {}, change: (Claim) -> Claim) = save(done, then) { claimList.change(id, change) }
 
     fun deleteClaim(id: String, then: () -> Unit) = save("Deleted.", then) { claimList.delete(id) }
 

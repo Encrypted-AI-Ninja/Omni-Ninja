@@ -56,7 +56,7 @@ internal fun nextIn(claim: Claim, today: Day): String? = claim.open.firstOrNull(
 internal fun ClaimsPage(model: LifeModel, go: (Place) -> Unit, onBack: () -> Unit) {
     val claims by model.claims.collectAsState()
     val damaged by model.damagedClaims.collectAsState()
-    val today = remember { Day.today() }
+    val today = rememberToday()
     val all = claims?.sortedWith(compareBy({ it.status.isOver }, { it.open.firstOrNull()?.day ?: Day(Int.MAX_VALUE) }, { it.name.lowercase() }))
 
     LifeFrame("MY CLAIMS", model.news, onBack) {
@@ -128,16 +128,16 @@ internal fun ClaimPage(model: LifeModel, id: String?, onGone: () -> Unit, onBack
         LifeForm("CLAIM", model.news, onBack) { Note(if (claims == null) "One moment..." else "This claim is gone.") }
         return
     }
-    val today = remember { Day.today() }
-    fun change(done: String? = null, change: (Claim) -> Claim) = model.changeClaim(claim.id, done, change)
+    val today = rememberToday()
+    fun change(done: String? = null, change: (Claim) -> Claim) = model.changeClaim(claim.id, done, change = change)
 
     LifeForm(claim.name, model.news, onBack) {
-        StatusCard(claim) { new -> change { it.moveTo(new, today) } }
+        StatusCard(claim) { new -> change { it.moveTo(new, Day.today()) } }
         for (step in claim.waiting) LastDayCard(step) { day -> change("It is in your list. I will remind you.") { it.with(step.copy(day = day)) } }
         if (claim.steps.any { it.day != null && it.done == null }) ReminderPermission()
         StepsCard(claim, today, ::change)
         ContactCard(claim, ::change)
-        NotesCard(claim, today, ::change)
+        NotesCard(claim, { text, then -> model.changeClaim(claim.id, then = then) { it.happened(Day.today(), text) } }, ::change)
         ForgedCard { DeleteButton("DELETE THIS CLAIM", "Delete ${claim.name} with all its notes? This can't be undone.", "claim_delete") { model.deleteClaim(claim.id, onGone) } }
     }
 }
@@ -303,19 +303,20 @@ private val OFFICES = listOf("Aflac", "Travelers", "Social Security")
 
 /** What the user wants to remember, and what has happened. */
 @Composable
-private fun NotesCard(claim: Claim, today: Day, change: (String?, (Claim) -> Claim) -> Unit) = ForgedCard {
+private fun NotesCard(claim: Claim, onHappened: (String, then: () -> Unit) -> Unit, change: (String?, (Claim) -> Claim) -> Unit) = ForgedCard {
     var typed by rememberSaveable { mutableStateOf("") }
     var showsAll by remember { mutableStateOf(false) }
     Part("WHAT HAPPENED")
     Gap(4.dp)
     Note("Write down each call and each letter. Who said what, and when? That can decide a claim.")
     Gap(10.dp)
-    ForgedTextField(typed, { typed = it }, "What happened today", Modifier.fillMaxWidth().testTag("event_text"))
+    ForgedTextField(typed, { typed = it.take(Claim.LONGEST_EVENT) }, "What happened today", Modifier.fillMaxWidth().testTag("event_text"))
+    if (typed.length == Claim.LONGEST_EVENT) Note("That is as much as fits into one. Write it down, then go on with the rest.", color = WarningOrange)
     Gap(10.dp)
     WideButton("WRITE IT DOWN", "event_add", GreenChromeForge, enabled = typed.isNotBlank()) {
         val text = typed
-        change(null) { it.happened(today, text) }
-        typed = ""
+        // It goes only after it was saved.
+        onHappened(text) { if (typed == text) typed = "" }
     }
     val events = claim.history.asReversed()
     for (event in if (showsAll) events else events.take(5)) {

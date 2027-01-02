@@ -53,9 +53,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.ui.Body
 import com.example.ui.CarbonRedForge
-import com.example.ui.ChromeForge
 import com.example.ui.Choice
+import com.example.ui.ChromeForge
 import com.example.ui.Forge
 import com.example.ui.ForgedButton
 import com.example.ui.ForgedCard
@@ -64,7 +68,6 @@ import com.example.ui.Gap
 import com.example.ui.Heading
 import com.example.ui.IconTile
 import com.example.ui.Label
-import com.example.ui.Body
 import com.example.ui.Look
 import com.example.ui.Note
 import com.example.ui.SmallChromeForge
@@ -79,6 +82,7 @@ import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.SteelPit
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarningOrange
+import kotlinx.coroutines.delay
 
 /** A page with its name and the way back. The cards lie in a list, so that thousands of lines are no burden. */
 @Composable
@@ -177,11 +181,27 @@ internal fun LongChoice(text: String, isChosen: Boolean, tag: String, onChoose: 
     )
 }
 
+/** The day of now, also when the page stays open over midnight or the app comes back after days. */
+@Composable
+internal fun rememberToday(): Day {
+    var today by remember { mutableStateOf(Day.today()) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                today = Day.today()
+                delay(60_000)
+            }
+        }
+    }
+    return today
+}
+
 /** For a day: typed, spoken or picked from a calendar. Below it stands what was understood. */
 @Composable
 internal fun DayField(name: String, text: String, tag: String, isPast: Boolean = false, isOptional: Boolean = false, onText: (String) -> Unit) {
     val context = LocalContext.current
-    val today = remember { Day.today() }
+    val today = rememberToday()
     val day = DateReader.said(text, today, isPast)
     ForgedTextField(text, onText, name, Modifier.fillMaxWidth().testTag(tag))
     Gap(5.dp)

@@ -29,13 +29,15 @@ import com.example.ui.theme.WarningOrange
 internal fun BillsPage(model: LifeModel, id: String?, go: (Place) -> Unit, onBack: () -> Unit) {
     val bills by model.bills.collectAsState()
     val offers by model.billOffers.collectAsState()
-    val today = remember { Day.today() }
-    val all = bills?.sortedWith(compareBy({ it.id != id }, { it.missed(today) ?: it.next(today) ?: Day(Int.MAX_VALUE) }, { it.name }))
+    val today = rememberToday()
+    val all = bills?.sortedWith(compareBy({ it.missed(today) ?: it.next(today) ?: Day(Int.MAX_VALUE) }, { it.name }))
 
     LifeFrame("MY BILLS", model.news, onBack) {
+        // Whoever comes from a reminder should not have to look for it.
+        all?.find { it.id == id }?.let { bill -> item(key = bill.id) { BillCard(model, bill, today) { go(Place(LifePage.Bill, bill.id)) } } }
         item(key = "tools") {
             ForgedCard {
-                Body("I remind you some days before a bill is due, and once more on the day itself. I don't pay anything.")
+                Body("I remind you some days before a bill is due, on the day before, and once more on the day itself. I don't pay anything.")
                 Gap(14.dp)
                 WideButton("ADD A BILL", "bill_add", GreenChromeForge) { go(Place(LifePage.Bill)) }
             }
@@ -43,7 +45,7 @@ internal fun BillsPage(model: LifeModel, id: String?, go: (Place) -> Unit, onBac
         if (!all.isNullOrEmpty()) item(key = "permission") { ReminderPermission() }
         if (all == null) item(key = "wait") { Note("One moment...") }
         if (all?.isEmpty() == true) item(key = "empty") { Note("No bills yet.", Modifier.testTag("bills_empty")) }
-        items(all.orEmpty(), key = { it.id }) { bill -> BillCard(model, bill, today) { go(Place(LifePage.Bill, bill.id)) } }
+        items(all.orEmpty().filter { it.id != id }, key = { it.id }) { bill -> BillCard(model, bill, today) { go(Place(LifePage.Bill, bill.id)) } }
         val found = offers.orEmpty()
         if (found.isNotEmpty()) {
             item(key = "offers") { Part("ARE THESE BILLS, TOO?") }
@@ -53,7 +55,7 @@ internal fun BillsPage(model: LifeModel, id: String?, go: (Place) -> Unit, onBac
                     Gap(4.dp)
                     Body("About ${Money.show(offer.cents)} ${offer.rhythm.label.lowercase()}. I found it in your money list.")
                     Gap(12.dp)
-                    WideButton("YES, REMIND ME", "offer_yes", GreenChromeForge) { model.saveBill(offer.copy(id = Bill.newId())) }
+                    WideButton("YES, REMIND ME", "offer_yes", GreenChromeForge) { go(Place(LifePage.Bill, OFFER + offer.name)) }
                     Gap(8.dp)
                     WideButton("NO, LEAVE IT", "offer_no", SmallChromeForge) { model.ignoreOffer(offer) }
                 }
@@ -93,16 +95,20 @@ private fun BillCard(model: LifeModel, bill: Bill, today: Day, onChange: () -> U
 @Composable
 internal fun BillPage(model: LifeModel, id: String?, onDone: () -> Unit, onBack: () -> Unit) {
     val bills by model.bills.collectAsState()
+    val offers by model.billOffers.collectAsState()
+    // It is no offer any more once it is saved, but the page still needs it until it closes.
+    var offer by remember { mutableStateOf<Bill?>(null) }
+    if (offer == null && id?.startsWith(OFFER) == true) offer = offers?.find { OFFER + it.name == id }
     val old = id?.let { bills?.find { it.id == id } }
-    if (id != null && old == null) {
-        LifeForm("BILL", model.news, onBack) { Note(if (bills == null) "One moment..." else "This bill is gone.") }
+    if (id != null && old == null && offer == null) {
+        LifeForm("BILL", model.news, onBack) { Note(if (bills == null || id.startsWith(OFFER) && offers == null) "One moment..." else "This bill is gone.") }
         return
     }
-    val today = remember { Day.today() }
-    var name by rememberText(old?.id, old?.name.orEmpty())
-    var amount by rememberText(old?.id, old?.let { Money.plain(it.cents) }.orEmpty())
+    val today = rememberToday()
+    var name by rememberText(old?.id, (old ?: offer)?.name.orEmpty())
+    var amount by rememberText(old?.id, (old ?: offer)?.let { Money.plain(it.cents) }.orEmpty())
     var day by rememberText(old?.id, old?.let { (it.next(today) ?: it.first).short }.orEmpty())
-    var rhythm by rememberSaveable(old?.id) { mutableStateOf(old?.rhythm ?: Rhythm.Month) }
+    var rhythm by rememberSaveable(old?.id) { mutableStateOf((old ?: offer)?.rhythm ?: Rhythm.Month) }
     var before by rememberSaveable(old?.id) { mutableStateOf(old?.daysBefore ?: 3) }
     val cents = Money.said(amount)?.let { Math.abs(it) }
     val due = DateReader.said(day)
@@ -113,6 +119,10 @@ internal fun BillPage(model: LifeModel, id: String?, onDone: () -> Unit, onBack:
             Gap(14.dp)
             MoneyField("How much", amount, "bill_amount") { amount = it }
             Gap(14.dp)
+            offer?.paid?.let { last ->
+                Note("Your bank took it on ${last.short} the last time. That can be some days after the day it was due, so please look at the bill.", Modifier.testTag("offer_day"), color = WarningOrange)
+                Gap(8.dp)
+            }
             DayField("When is it due next", day, "bill_day") { day = it }
             Gap(16.dp)
             Label("How often")
@@ -131,7 +141,7 @@ internal fun BillPage(model: LifeModel, id: String?, onDone: () -> Unit, onBack:
                 if (cents != null && due != null) {
                     // The 31st stays the 31st, even if the next one shown is the 30th.
                     val first = if (old != null && old.rhythm == rhythm && due == old.next(today)) old.first else due
-                    model.saveBill(Bill(old?.id ?: Bill.newId(), name, cents, rhythm, first, before, old?.paid?.takeIf { it < due }), onDone)
+                    model.saveBill(Bill(old?.id ?: Bill.newId(), name, cents, rhythm, first, before, (old ?: offer)?.paid?.takeIf { it < due }), onDone)
                 }
             }
             if (old != null) {
@@ -141,6 +151,9 @@ internal fun BillPage(model: LifeModel, id: String?, onDone: () -> Unit, onBack:
         }
     }
 }
+
+/** In front of the name of an offer, where the id of a bill would stand. */
+private const val OFFER = "offer:"
 
 internal fun beforeText(days: Int) = when (days) {
     0 -> "ON THE DAY"

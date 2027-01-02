@@ -49,7 +49,7 @@ private class Sums(val month: Month?, val unchecked: Int)
 @Composable
 private fun MoneyCard() {
     val context = LocalContext.current
-    val today = remember { Day.today() }
+    val today = rememberToday()
     val sums by remember { Ledger(context).months.map { all -> Sums(all.find { it.first == today.firstOfMonth }, all.sumOf { month -> month.entries.count { !it.isChecked } }) }.flowOn(Dispatchers.Default) }.collectAsState(null)
     ForgedCard {
         Heading("MONEY")
@@ -74,7 +74,7 @@ private fun MoneyCard() {
 @Composable
 private fun BillsCard() {
     val context = LocalContext.current
-    val today = remember { Day.today() }
+    val today = rememberToday()
     val bills by remember { Bills(context).all }.collectAsState(null)
     ForgedCard {
         Heading("BILLS")
@@ -92,6 +92,8 @@ private fun BillsCard() {
         for ((bill, day) in next.take(SHOWN)) BillLine("${bill.name}: ${Money.show(bill.cents)}", Reminders.dueText(day, today), isUrgent = day - today <= bill.daysBefore)
         Gap(14.dp)
         OpenButton("OPEN MY BILLS", LifePage.Bills, "card_bills")
+        Gap(8.dp)
+        Note(STAYS_HERE)
     }
 }
 
@@ -105,7 +107,7 @@ private fun BillLine(what: String, due: String, isUrgent: Boolean) {
 @Composable
 private fun ClaimsCard() {
     val context = LocalContext.current
-    val today = remember { Day.today() }
+    val today = rememberToday()
     val claims by remember { Claims(context).all }.collectAsState(null)
     ForgedCard {
         Heading("CLAIMS")
@@ -122,6 +124,8 @@ private fun ClaimsCard() {
         }
         Gap(14.dp)
         OpenButton("OPEN MY CLAIMS", LifePage.Claims, "card_claims")
+        Gap(8.dp)
+        Note(STAYS_HERE)
     }
 }
 
@@ -158,6 +162,9 @@ fun WatchCallFolder() {
         onPauseOrDispose { look.cancel() }
     }
 }
+
+/** The key to them can't leave the chip of this phone. */
+private const val STAYS_HERE = "Only on this phone. It does not move to a new one, and it is gone if you remove this app. Write your deadlines down before you change phones."
 
 /** How many bills or claims a card shows. */
 private const val SHOWN = 3

@@ -151,6 +151,46 @@ class StatementLinesTest {
     assertEquals(listOf("2026-01-05 ONE -100", "2026-01-06 TWO -200"), read("Withdrawals\n01/05/2026 ONE 1.00", "01/06/2026 TWO 2.00").lines())
   }
 
+  /** The names of the parts differ from bank to bank, and a wrong "in" would look like income. */
+  @Test
+  fun `a part that the reader knows less well is never taken for money that came in`() {
+    for (heading in listOf("Electronic Payments", "Online and Electronic Banking Deductions", "Other Withdrawals", "Service Charges and Fees", "Something Nobody Knows")) {
+      val reading = read("Electronic Deposits\n01/03 ACME PAYROLL 1,480.00\nSubtotal: 1,480.00\n$heading\n01/05 CARD PURCHASE, CORNER STORE 23.10\n01/06 EXAMPLE POWER 120.33")
+      assertEquals(heading, listOf(148_000L, -2_310L, -12_033L), reading.found.map { it.cents })
+    }
+    assertEquals(listOf(5_000L), read("Payments and Other Credits\n01/05 THANK YOU 50.00").found.map { it.cents })
+  }
+
+  @Test
+  fun `the second line of a payment does not start a new part`() {
+    val reading = read("Withdrawals\n01/05 ONLINE PMT 45.00\nEXAMPLE CREDIT CARD AUTOPAY\n01/06 EXAMPLE HOMES RENT 900.00\nEXAMPLE DEPOSIT INFO\n01/07 WATER 61.00")
+    assertEquals(listOf(-4_500L, -90_000L, -6_100L), reading.found.map { it.cents })
+    assertFalse("sure, though nothing says so", reading.found.last().isSure)
+  }
+
+  @Test
+  fun `a payment that can't be read is shown to the user, and not just missing`() {
+    for (line in listOf("O1/06 EXAMPLE HOMES RENT 900.00", "01/O7 CITY GYM 45.00", "0108 WATER 61.00", "PHARMACY COPAY 12.50", "01/06 RENT 900.O0", "01/07 CITY GYM 45 00")) {
+      val reading = read("01/03 ACME PAYROLL 1,480.00\n$line")
+      assertEquals(line, listOf(line), reading.skipped)
+      assertEquals(1, reading.found.size)
+    }
+  }
+
+  @Test
+  fun `what is printed around the payments is not shown as left out`() {
+    val reading = read("January 1, 2026 through January 31, 2026\nDeposits and Other Credits 3 1,480.00\nEnding Balance 900.00\nTotal fees 10.00\n01/03 ACME PAYROLL 1,480.00\nPage 2 of 5")
+    assertEquals(emptyList<String>(), reading.skipped)
+  }
+
+  @Test
+  fun `24-7 in the small print is no date`() {
+    val page = "We are here 24/7 at 1-800-555-0100. Call 24/7.\nStatement for January 2026\n01/03 RENT -900.00\n01/05 WATER -61.00"
+    assertEquals(listOf("2026-01-03 RENT -90000", "2026-01-05 WATER -6100"), read(page).lines())
+    assertTrue("nothing says what stands first", StatementLines.isOrderUnclear(listOf(page), today))
+    assertFalse(StatementLines.isOrderUnclear(listOf("$page\n01/31 GYM -45.00"), today))
+  }
+
   @Test
   fun `no text at all makes the reader fall over, and a long one takes no time`() {
     val pieces = listOf("01/05", "01/05/2026", " ", " ", "\n", "45.00", "-", "(", ")", "$", "1,2", "Jan 5", "GYM", "Total", "CR", "1021", "*", "|", ",", ".")
