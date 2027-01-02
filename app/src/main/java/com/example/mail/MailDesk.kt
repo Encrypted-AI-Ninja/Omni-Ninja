@@ -116,7 +116,7 @@ class MailDesk(private val context: Context, private val scope: CoroutineScope, 
             try {
                 when (val reply = brains.ask(Work.Deep, Digest.question(letter, file), brain)) {
                     is BrainReply.Problem -> problem = reply.message
-                    is BrainReply.Answer -> digest = Digest.read(reply.text, brain.agent, letter.clues)
+                    is BrainReply.Answer -> digest = Digest.read(reply.text, brain.agent, letter.clues, isCut = letter.text.length > Letter.LONGEST)
                 }
             } finally {
                 busy = null

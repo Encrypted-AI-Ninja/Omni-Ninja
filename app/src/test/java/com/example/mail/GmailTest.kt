@@ -133,6 +133,22 @@ class GmailTest {
     assertNull(box.window)
   }
 
+  /** The most likely slip in the set-up. */
+  @Test
+  fun `while Gmail is switched off at Google nobody is connected, and the next try works`() = withMailbox { box ->
+    google.trouble = { 403 to """{"error":{"code":403,"errors":[{"reason":"accessNotConfigured"}]}}""" }
+    box.connect()
+    settle(box)
+    assertTrue(box.problem!!, "still switched off" in box.problem!!)
+    assertNull("the set-up is gone", box.address)
+    assertNull(runBlocking { Vault(context).read(Mailbox.NAME) })
+
+    google.trouble = { null }
+    box.connect()
+    settle(box)
+    assertEquals("sam@mail.example", box.address)
+  }
+
   @Test
   fun `twenty come at a time, and the rest on demand`() {
     google.count = 45

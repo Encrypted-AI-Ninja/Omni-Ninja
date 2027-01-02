@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -44,7 +45,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeBrain
@@ -106,6 +111,7 @@ class MailPageTest {
 
   @After
   fun tearDown() {
+    FakePlayer.holds = false
     TextReader.use(null)
     Voices.use(null)
     GhostTips.use(null)
@@ -142,6 +148,38 @@ class MailPageTest {
     assertEquals(listOf(ToggleableState.On, ToggleableState.Off), rule.onAllNodesWithTag("mail_todo").fetchSemanticsNodes().map { it.config[SemanticsProperties.ToggleableState] })
     tap("mail_clear_done")
     waitUntil { rule.onAllNodesWithTag("mail_todo").fetchSemanticsNodes().size == 1 }
+  }
+
+  @Test
+  fun `an endless email opens without a crash`() {
+    mail.desk.open(Letter(from = "Shop", subject = "News", text = (1..8_000).joinToString("\n") { "Line $it" }))
+    show(isGmail = false)
+    tap("mail_show_all")
+    waitForText("SHOW LESS")
+    rule.onNodeWithText("Line 1").assertExists()
+  }
+
+  @Test
+  fun `nothing is read out during a call, and the voice stops when the page is left`() {
+    val audio = context.getSystemService(AudioManager::class.java)
+    val owner = object : LifecycleOwner {
+      override val lifecycle = LifecycleRegistry(this)
+    }
+    mail.desk.open(Letter(text = "Dear Sam, please sign page two of the claim."))
+    rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+    rule.setContent2(scrolls = false) { CompositionLocalProvider(LocalLifecycleOwner provides owner) { MailPage(mail, isGmail = false) {} } }
+
+    audio.mode = AudioManager.MODE_IN_CALL
+    tap("mail_read_words")
+    waitForTag("mail_on_call")
+    assertEquals(0, voice.read.size)
+
+    audio.mode = AudioManager.MODE_NORMAL
+    FakePlayer.holds = true
+    tap("mail_read_words")
+    waitForText("STOP READING")
+    rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+    waitForText("READ IT TO ME")
   }
 
   @Test

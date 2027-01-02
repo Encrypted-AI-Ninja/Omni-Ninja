@@ -258,8 +258,11 @@ class ReadActivityTest {
     waitFor("read_answer")
 
     tap("read_replace")
+    assertFalse("one slip of the finger", activity.isFinishing)
+    tap("read_replace")
 
     assertTrue(activity.isFinishing)
+    assertEquals("the way back", "Words", activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString())
     assertEquals(Activity.RESULT_OK, shadowOf(activity).resultCode)
     assertEquals("Cypher reply ", shadowOf(activity).resultIntent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT).toString())
   }

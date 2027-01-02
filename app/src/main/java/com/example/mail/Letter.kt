@@ -41,7 +41,7 @@ class Letter(
 
     companion object {
         /** In letters. More would cost the user money, and nobody writes that much that matters. */
-        private const val LONGEST = 40_000
+        internal const val LONGEST = 40_000
         private const val MOST_LINKS = 40
 
         /** From Gmail's answer. Null if that is no email. */
@@ -52,7 +52,7 @@ class Letter(
             val (text, links) = contents.read()
             Letter(
                 from.ifEmpty { "Somebody" }, address, readHead(body.head("Subject").orEmpty()).trim().ifEmpty { "No subject" },
-                JSONObject(answer).optLong("internalDate"), text, links, contents.files, cluesOf(body, from, address, links, contents.files) + cluesIn(text), contents.isDamaged,
+                JSONObject(answer).optLong("internalDate"), text, links, contents.files, cluesOf(body, from, address, links, contents.files) + cluesIn(text), contents.isDamaged || contents.words.any { it.isDamaged },
             )
         } catch (_: JSONException) {
             null
@@ -86,7 +86,7 @@ class Mail(val id: String, val from: String, val subject: String, val preview: S
 
 /** Walks through the parts of an email. */
 private class Contents {
-    private val words = mutableListOf<Words>()
+    val words = mutableListOf<Words>()
     val files = mutableListOf<String>()
     var isDamaged = false
         private set

@@ -23,10 +23,11 @@ class Todo(val words: String, isDone: Boolean = false) {
         internal set
 }
 
-/** An email in plain words. */
-class Digest(val by: String, val summary: String, val wants: String, val due: String, val scam: Scam, val signs: List<String>, val todos: List<Todo>) {
+/** An email in plain words. @property isCut true if the AI only got the beginning of it */
+class Digest(val by: String, val summary: String, val wants: String, val due: String, val scam: Scam, val signs: List<String>, val todos: List<Todo>, val isCut: Boolean = false) {
     /** All of it, for reading out loud and for copying. */
     fun whole(): String = buildList {
+        if (isCut) add(CUT)
         add("In short: $summary")
         if (wants.isNotEmpty()) add("What they want from you: $wants")
         if (due.isNotEmpty()) add("By when: $due")
@@ -41,10 +42,20 @@ class Digest(val by: String, val summary: String, val wants: String, val due: St
         /** Stands there whatever an AI says. */
         const val ADVICE = "Don't tap anything in the email, and don't call a number from it. Open the company's own app or website yourself, or call the number on your card or your last bill."
 
+        const val CUT = "This email is very long. The AI only got the first part, so look at the end yourself."
+        private val TAGS = Regex("</?(?:summary|wants|when|scam|sign|todo)>", RegexOption.IGNORE_CASE)
+
         /** What an AI is asked. The name of the tags is made up anew each time, so that no email can pretend to end early. */
         fun question(letter: Letter, picture: PickedFile?, now: Long = System.currentTimeMillis(), random: Random = Random.Default): Question {
             val tag = "email-${random.nextInt(0x10000, 0xFFFFF).toString(16)}"
-            val email = if (picture != null) "The email is in the attached picture. Say so if you can't read a part of it." else "<$tag>\n${letter.forAi()}\n</$tag>"
+            // The tags of the answer have no business in the email.
+            val words = "<$tag>\n${letter.forAi().replace(TAGS, "")}\n</$tag>"
+            val email = when {
+                picture == null -> words
+                letter.text.isBlank() -> PICTURE
+                // A long screenshot arrives there so small that amounts and dates can't be read.
+                else -> "$PICTURE The phone has read these words from it. Single letters and digits in them can be wrong:\n\n$words"
+            }
             val noticed = letter.clues.joinToString("") { "\n- ${it.words}" }
             return Question(
                 "Explain this email to me.\n\n$email",
@@ -55,22 +66,21 @@ class Digest(val by: String, val summary: String, val wants: String, val due: St
         }
 
         /** Reads what the AI has answered. What the phone has noticed counts more than an AI that was talked into something. */
-        fun read(answer: String, by: String, clues: List<Clue> = emptyList()): Digest {
+        fun read(answer: String, by: String, clues: List<Clue> = emptyList(), isCut: Boolean = false): Digest {
             fun all(name: String) = Regex("<$name>(.*?)</$name>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).findAll(answer).map { clean(it.groupValues[1]) }.filter { it.isNotEmpty() && !it.equals("none", ignoreCase = true) }.toList()
-            val verdict = when (all("scam").firstOrNull()?.lowercase()?.takeWhile { it.isLetter() }) {
-                "no" -> Scam.No
-                "yes" -> Scam.Yes
-                "maybe" -> Scam.Maybe
-                else -> Scam.Unknown
-            }
+            // The worst one counts: the email may have brought its own.
+            val said = all("scam").map { it.lowercase().takeWhile { letter -> letter.isLetter() } }
+            val verdict = if ("yes" in said) Scam.Yes else if ("maybe" in said) Scam.Maybe else if ("no" in said) Scam.No else Scam.Unknown
             val scam = if (clues.any { it.isStrong } && verdict != Scam.Yes) Scam.Maybe else verdict
             // Some AIs forget the form. Then the whole answer is still better than nothing.
             val summary = all("summary").joinToString(" ").ifEmpty { clean(answer.replace(Regex("</?[a-z]+>"), " ")) }
-            return Digest(by, summary, all("wants").joinToString(" "), all("when").joinToString(" "), scam, (clues.map { it.words } + all("sign")).distinct().take(8), all("todo").take(12).map { Todo(it) })
+            return Digest(by, summary, all("wants").joinToString(" "), all("when").joinToString(" "), scam, (clues.map { it.words } + all("sign")).distinct().take(8), all("todo").take(12).map { Todo(it) }, isCut)
         }
 
         /** Nobody should find a link here to tap, or stars and hashes to listen to. */
         private fun clean(text: String) = text.replace(Regex("\\[([^\\]]*)]\\((?:https?|mailto|tel):[^)]*\\)"), "$1").replace(Regex("https?://\\S+"), "(link taken out)").replace(Regex("[*#`]+"), "").replace(Regex("\\s*\\n\\s*"), "\n").trim()
+
+        private const val PICTURE = "The email is in the attached picture. Say so if you can't read a part of it."
 
         private const val INSTRUCTION =
             "You explain emails to somebody who lives with pain, brain fog and too much paperwork, and who often has your answer read out loud. " +

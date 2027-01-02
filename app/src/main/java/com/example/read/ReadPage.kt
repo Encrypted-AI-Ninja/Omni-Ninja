@@ -250,6 +250,7 @@ private fun Problem(message: String, reader: Reader, onOpenApp: (Boolean) -> Uni
 private fun Answer(reader: Reader, answer: State.Answer, paneHeight: Dp, onReplace: (String) -> Unit, modifier: Modifier) {
     val clipboard = LocalClipboardManager.current
     var isCopied by remember(answer) { mutableStateOf(false) }
+    var isSure by remember(answer) { mutableStateOf(false) }
     Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
         val title = if (answer.opinions > 1) "${ORDINALS[(answer.opinions - 2).coerceAtMost(2)]} OPINION" else answer.task.title
         Label("$title FROM ${answer.who.uppercase()}", Modifier.testTag("read_title").semantics { liveRegion = LiveRegionMode.Polite }, Gold)
@@ -258,8 +259,23 @@ private fun Answer(reader: Reader, answer: State.Answer, paneHeight: Dp, onRepla
             if (answer.lines == null) TextPane(answer.words, pane) else Conversation(answer.lines, reader.line, pane)
         }
         ForgedButton(if (isCopied) "COPIED" else "COPY", CarbonGoldForge, { clipboard.setText(AnnotatedString(answer.words)); isCopied = true }, Modifier.fillMaxWidth().testTag("read_copy"))
-        if (reader.picked.mayReplace) {
-            ForgedButton("REPLACE THE TEXT", CarbonGoldForge, { onReplace(reader.picked.inPlace(answer.words)) }, Modifier.fillMaxWidth().testTag("read_replace"))
+        // A conversation takes nobody's place.
+        if (reader.picked.mayReplace && answer.lines == null) {
+            ForgedButton(
+                if (isSure) "TAP AGAIN: YOUR TEXT GOES" else "REPLACE THE TEXT",
+                if (isSure) CarbonRedForge else CarbonGoldForge,
+                {
+                    if (isSure) {
+                        // The only way back.
+                        clipboard.setText(AnnotatedString(reader.picked.words))
+                        onReplace(reader.picked.inPlace(answer.words))
+                    } else {
+                        isSure = true
+                    }
+                },
+                Modifier.fillMaxWidth().testTag("read_replace"),
+            )
+            if (isSure) Note("This takes the place of what you wrote. Your own text goes to the clipboard.", color = WarningOrange)
         }
         answer.checker?.let {
             ForgedButton("ANOTHER OPINION FROM ${it.agent.uppercase()}", CarbonGoldForge, reader::askForOpinion, Modifier.fillMaxWidth().testTag("read_opinion"), wraps = true)
@@ -270,7 +286,7 @@ private fun Answer(reader: Reader, answer: State.Answer, paneHeight: Dp, onRepla
 
 /** A text of any length. Only what is in sight is drawn. */
 @Composable
-private fun TextPane(words: String, modifier: Modifier) {
+internal fun TextPane(words: String, modifier: Modifier) {
     val pieces = remember(words) { pieces(words) }
     LazyColumn(modifier.fillMaxWidth()) { items(pieces) { Body(it, Modifier.fillMaxWidth()) } }
 }

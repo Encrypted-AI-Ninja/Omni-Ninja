@@ -13,8 +13,8 @@ import java.nio.charset.UnsupportedCharsetException
 /** A link in an email. @property shown what stands on it. @property host where it really leads */
 data class Link(val shown: String, val host: String)
 
-/** What a person would see of an email. */
-internal class Words(val text: String, val links: List<Link>)
+/** What a person would see of an email. @property isDamaged true if something hidden never ended, so that words may be missing */
+internal class Words(val text: String, val links: List<Link>, val isDamaged: Boolean = false)
 
 /**
  * Takes the words out of an email that was made like a web page. What is hidden from the eyes is left out: senders hide words for search
@@ -51,7 +51,7 @@ private class Page(private val html: String) {
                 }
             }
         }
-        return Words(tidyWords(out.toString()), links)
+        return Words(tidyWords(out.toString()), links, isDamaged = hidden != null)
     }
 
     /** Returns where to go on. */
@@ -102,7 +102,8 @@ private class Page(private val html: String) {
     }
 
     private fun isHidden(tag: String): Boolean {
-        if (HIDDEN.containsMatchIn(tag.take(2_000))) return true
+        // "No hidden fees" between quotes hides nothing.
+        if (HIDDEN.containsMatchIn(tag.replace(QUOTED, "").take(2_000))) return true
         val style = attribute(tag, "style")?.filterNot { it.isWhitespace() }?.lowercase() ?: return false
         return "display:none" in style || "visibility:hidden" in style
     }
@@ -144,6 +145,7 @@ private class Page(private val html: String) {
         val PARTS = setOf("p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "blockquote", "hr")
         val LINES = setOf("div", "tr", "section", "article", "header", "footer", "center", "address", "dt", "dd", "pre")
         val HIDDEN = Regex("\\shidden(?=[\\s/>=]|$)", RegexOption.IGNORE_CASE)
+        val QUOTED = Regex("\"[^\"]*\"|'[^']*'")
         val SPACE = Regex("\\s+")
     }
 }

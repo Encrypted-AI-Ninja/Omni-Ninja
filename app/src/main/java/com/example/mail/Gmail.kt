@@ -205,12 +205,12 @@ class Gmail(context: Context, private val door: GoogleDoor = PlayDoor(context), 
             fun says(vararg words: String) = words.any { it in reasons }
             return when {
                 code == 0 -> PlayDoor.NO_NETWORK
-                says("accessNotConfigured", "SERVICE_DISABLED") -> "Gmail is still switched off in your Google project. Do the step SWITCH GMAIL ON in the set-up, wait five minutes, and try again."
+                says("accessNotConfigured", "SERVICE_DISABLED") -> "Gmail is still switched off in your Google project. Do the step SWITCH GMAIL ON in the set-up, wait five minutes, and try again. If you don't see the set-up, tap DISCONNECT first."
                 says("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT") -> PlayDoor.NOT_ALLOWED
                 says("domainPolicy") -> "Your work or school does not let apps look into this account. Only the people who run it can change that."
                 says("dailyLimitExceeded", "quotaExceeded") -> "Your Google project has used up what Google gives it for free today. Try again tomorrow."
                 code == 429 || says("rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED") -> "That was too much at once for Gmail. Try again in a minute."
-                code == 403 -> "Google does not allow this app to look into your email. Go through the set-up once more."
+                code == 403 -> "Google does not allow this app to look into your email. Tap DISCONNECT if you are connected, and go through the set-up once more."
                 code == 404 -> "That email is gone. Maybe it was deleted in the meantime."
                 code in 500..599 -> "Gmail has trouble right now. Try again in a minute."
                 else -> "Gmail refused this (error $code)."

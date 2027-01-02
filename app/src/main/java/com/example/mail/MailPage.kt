@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -50,6 +51,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.read.TextPane
 import com.example.ui.Badge
 import com.example.ui.Body
 import com.example.ui.CarbonGoldForge
@@ -162,7 +166,14 @@ private fun LetterCard(letter: Letter, isPicture: Boolean) {
             Note("I noticed: ${clue.words}", color = if (clue.isStrong) WarningOrange else Mist)
         }
         Gap(12.dp)
-        SunkenBox { Body(if (letter.text.isBlank()) "There are no words in this email." else if (showsAll) letter.text else letter.text.take(FIRST) + if (letter.text.length > FIRST) "..." else "", Modifier.testTag("mail_words")) }
+        SunkenBox {
+            if (showsAll) {
+                // Only what is in sight is drawn: an endless email would be too tall for Android.
+                TextPane(letter.text, Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).testTag("mail_words"))
+            } else {
+                Body(if (letter.text.isBlank()) "There are no words in this email." else letter.text.take(FIRST) + if (letter.text.length > FIRST) "..." else "", Modifier.testTag("mail_words"))
+            }
+        }
         if (letter.text.length > FIRST) {
             Gap(10.dp)
             ForgedButton(if (showsAll) "SHOW LESS" else "SHOW ALL OF IT", SmallSteelForge, { showsAll = !showsAll }, Modifier.fillMaxWidth().testTag("mail_show_all"))
@@ -238,6 +249,7 @@ private fun DigestCard(digest: Digest, mail: MailViewModel) {
     ForgedCard(Modifier.testTag("mail_digest")) {
         Heading("IN PLAIN WORDS")
         Note("From ${digest.by}. An AI can be wrong: for money and dates, look into the email yourself.")
+        if (digest.isCut) Note(Digest.CUT, Modifier.testTag("mail_cut"), color = WarningOrange)
         Part("IN SHORT", digest.summary)
         Part("WHAT THEY WANT FROM YOU", digest.wants)
         Part("BY WHEN", digest.due)
@@ -295,18 +307,34 @@ private fun ReadAloud(words: String, label: String, tag: String) {
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf<Job?>(null) }
     var isMute by remember { mutableStateOf(false) }
+    var isOnCall by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    fun stop() {
+        voices.stop()
+        reading?.cancel()
+        reading = null
+    }
     DisposableEffect(Unit) { onDispose { if (reading != null) voices.stop() } }
+    // Nobody wants to hear a private email out of a pocket.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (reading != null) stop() }
+    val isReading = reading != null
+    DisposableEffect(isReading) {
+        // If the screen went off, the voice would go with it. There are two of these buttons, and the quiet one has no say.
+        if (isReading) view.keepScreenOn = true
+        onDispose { if (isReading) view.keepScreenOn = false }
+    }
 
     ForgedButton(
         if (reading != null) "STOP READING" else label,
         CarbonGoldForge,
         {
             if (reading != null) {
-                voices.stop()
-                reading?.cancel()
-                reading = null
+                stop()
+            } else if (voices.isOnCall) {
+                isOnCall = true
             } else {
                 isMute = false
+                isOnCall = false
                 reading = scope.launch {
                     isMute = !voices.say(words, Talker.Reader)
                     reading = null
@@ -315,6 +343,10 @@ private fun ReadAloud(words: String, label: String, tag: String) {
         },
         Modifier.fillMaxWidth().testTag(tag),
     )
+    if (isOnCall) {
+        Gap(6.dp)
+        Note("You are on a call, and the others would hear it. Tap $label afterwards.", Modifier.testTag("mail_on_call"), color = WarningOrange)
+    }
     if (isMute) {
         Gap(6.dp)
         Note("This phone has no voice right now. Look in Android's settings for text-to-speech.", color = WarningOrange)

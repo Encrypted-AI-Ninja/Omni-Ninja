@@ -41,6 +41,21 @@ class MailWordsTest {
     assertEquals("Seen.\n\nAlso seen.", words)
   }
 
+  /** The word alone hides nothing, and a deadline must not vanish with it. */
+  @Test
+  fun `words that only speak of hidden things stay`() {
+    for (page in listOf(
+      """<td style="border-radius:8px; overflow: hidden !important;">Amount due $412</td>""", """<a title="No hidden fees" href="https://a.example">Amount due $412</a>""", """<div class="card hidden x">Amount due $412</div>""",
+      "<div style='overflow: hidden\n'>Amount due $412</div>",
+    )) assertEquals(page, "Amount due $412\n\nFooter", wordsOf("$page<p>Footer</p>").text)
+  }
+
+  @Test
+  fun `what is hidden and never ends is reported as damage`() {
+    assertTrue(wordsOf("<p>Hello</p><div hidden>x<p>Pay by May 3</p>").isDamaged)
+    assertFalse(wordsOf("<p>Hello</p><div hidden>x</div>").isDamaged)
+  }
+
   /** Newsletters do that with their frames and set a real size inside. */
   @Test
   fun `a frame with the letter size zero hides nothing`() {

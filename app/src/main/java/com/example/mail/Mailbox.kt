@@ -104,6 +104,8 @@ class Mailbox(context: Context, private val scope: CoroutineScope, private val g
     private suspend fun welcome() {
         isSignedOut = false
         val whose = gmail.whose()
+        // Nothing is kept yet, so that the set-up stays in sight.
+        if (whose is Gmail.Got.Problem && address == null) return say(whose)
         val name = (whose as? Gmail.Got.Here)?.it ?: address.orEmpty()
         address = name
         gmail.address = name
@@ -185,7 +187,7 @@ class Mailbox(context: Context, private val scope: CoroutineScope, private val g
         /** True while Gmail is connected, on any screen. */
         fun isConnected(context: Context): Flow<Boolean> = Vault(context).values(NAME).map { it != null }
 
-        private const val NAME = "gmail_address"
+        internal const val NAME = "gmail_address"
         internal const val GONE = "Disconnected. I forgot everything, and Google has taken the right back."
         internal const val HALF_GONE = "Disconnected. I forgot everything here, but I could not tell Google. To take the right back there too, open myaccount.google.com/connections and remove this app."
     }
