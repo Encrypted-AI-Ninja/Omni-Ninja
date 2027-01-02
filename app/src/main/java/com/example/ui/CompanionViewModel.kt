@@ -662,8 +662,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "Secure E-Signature Executed",
-                    description = "Document co-pilot safely applied verified cryptographic e-signature.",
+                    title = "Practice Signature",
+                    description = "Only practice. Nothing was really signed.",
                     category = "Ops",
                     starsGained = 120
                 )
@@ -677,8 +677,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "Document Securely Routed",
-                    description = "Archived to encrypted user folder in Proton logs.",
+                    title = "Practice Filing",
+                    description = "Only practice. Nothing was sent or stored.",
                     category = "Ops",
                     starsGained = 50
                 )

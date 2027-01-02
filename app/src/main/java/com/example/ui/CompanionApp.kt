@@ -1196,6 +1196,8 @@ fun OpsTab(viewModel: CompanionViewModel) {
                             enabled = adminStep == 2
                         )
                     }
+                    Gap(8.dp)
+                    Note("These two are only practice: nothing is really signed, sent or filed.")
                 }
             }
         }

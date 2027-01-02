@@ -285,7 +285,7 @@ private fun pills(keyboard: Keyboard): List<Pill> = buildList {
     if (live.isReading) add(Pill("■ READING", "Reading aloud. Tap to stop.", Good, onClick = keyboard::readAloud))
     if (!keyboard.isLocked) for ((kind, count) in live.counts()) add(Pill("${kind.label} $count", "$count ${nameOf(kind, count)}. Tap to read.", Warm) { if (keyboard.panel != Panel.Messages) keyboard.show(Panel.Messages) })
     if (live.hasProtonVpn) add(Pill(if (live.isVpnOn) "VPN ON" else "VPN OFF", if (live.isVpnOn) "The VPN is on. Tap to open Proton VPN." else "The VPN is off. Tap to open Proton VPN.", if (live.isVpnOn) Good else Bad, onClick = live::openVpn))
-    live.pile?.let { add(Pill("$it DOWNLOADS", "$it unsorted files lie in Downloads. Tap to sort them.", Warm) { keyboard.use(Tool.Batch) }) }
+    live.pile?.let { add(Pill("$it DOWNLOADS", "$it unsorted files lie in Downloads. Tap to sort them.", Warm, onClick = keyboard::sortDownloads)) }
 }
 
 private fun nameOf(kind: Kind, count: Int) = when (kind) {

@@ -449,6 +449,9 @@ class Keyboard(
         }
     }
 
+    /** Everything in Downloads goes straight into a plan. Nothing is moved before the user has seen it. */
+    fun sortDownloads() = go(OrganizerActivity.forDownloads(context))
+
     private fun go(screen: Intent) {
         if (isLocked) {
             notice = LOCKED
