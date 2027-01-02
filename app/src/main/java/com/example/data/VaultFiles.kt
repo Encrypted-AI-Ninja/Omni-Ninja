@@ -6,6 +6,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
@@ -41,6 +42,7 @@ class VaultFiles(context: Context) {
 
     /** Writes a new file. A file that is cut off in the middle can be read up to there. */
     inner class Writer(name: String, key: ByteArray) : Closeable {
+        private val disk: FileOutputStream
         private val out: DataOutputStream
         private val secret = SecretKeySpec(key, "AES")
         private val buffer = ByteArray(PIECE)
@@ -49,7 +51,8 @@ class VaultFiles(context: Context) {
 
         init {
             folder.mkdirs()
-            out = DataOutputStream(file(name).outputStream().buffered())
+            disk = file(name).outputStream()
+            out = DataOutputStream(disk.buffered())
         }
 
         fun write(bytes: ByteArray, count: Int = bytes.size) {
@@ -75,6 +78,7 @@ class VaultFiles(context: Context) {
 
         override fun close() {
             seal()
+            disk.fd.sync() // Whoever is told that it is saved may throw the older file away.
             out.close()
         }
     }

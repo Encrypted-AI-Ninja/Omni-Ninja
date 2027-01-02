@@ -15,6 +15,9 @@ fun interface TextReader {
     /** Null if it does not work on this phone. Empty if there are no words. */
     suspend fun read(picture: Bitmap): String?
 
+    /** The same line by line, straight across the page, for bank statements and other tables. */
+    suspend fun readLines(picture: Bitmap): String? = read(picture)
+
     companion object {
         private var own: TextReader? = null
 
@@ -31,7 +34,11 @@ fun interface TextReader {
 private class Tesseract(private val context: Context) : TextReader {
     private val lock = Mutex()
 
-    override suspend fun read(picture: Bitmap): String? = withContext(Dispatchers.Default) {
+    override suspend fun read(picture: Bitmap): String? = look(picture, isTable = false)?.let(::tidy)
+
+    override suspend fun readLines(picture: Bitmap): String? = look(picture, isTable = true)
+
+    private suspend fun look(picture: Bitmap, isTable: Boolean): String? = withContext(Dispatchers.Default) {
         lock.withLock {
             try {
                 val folder = File(context.filesDir, "tess")
@@ -45,8 +52,10 @@ private class Tesseract(private val context: Context) : TextReader {
                 val reader = TessBaseAPI()
                 try {
                     if (!reader.init(folder.path, LANGUAGE, TessBaseAPI.OEM_LSTM_ONLY)) return@withLock null
+                    // One block. Otherwise it may read the table column by column.
+                    if (isTable) reader.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
                     reader.setImage(if (picture.config == Bitmap.Config.ARGB_8888) picture else picture.copy(Bitmap.Config.ARGB_8888, false))
-                    tidy(reader.utF8Text.orEmpty())
+                    reader.utF8Text.orEmpty()
                 } finally {
                     reader.recycle()
                 }

@@ -14,6 +14,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.example.claims.Payments
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,7 +83,10 @@ class NinjaEars : NotificationListenerService() {
 
     override fun onListenerDisconnected() = Unread.show(emptyList())
 
-    override fun onNotificationPosted(posted: StatusBarNotification?) = look()
+    override fun onNotificationPosted(posted: StatusBarNotification?) {
+        Payments.hear(this, posted)
+        look()
+    }
 
     override fun onNotificationRemoved(removed: StatusBarNotification?) = look()
 

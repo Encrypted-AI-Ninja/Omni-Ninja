@@ -24,6 +24,8 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+    <!-- To set the reminders of bills and deadlines again after the phone was off. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- To say that a debug drop is ready. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
@@ -173,6 +175,43 @@
             android:label="@string/organizer_name"
             android:taskAffinity=".organizer"
             android:theme="@style/Theme.MyApplication" />
+
+        <!-- The user's money, bills, claims and call notes. -->
+        <activity
+            android:name=".claims.LifeActivity"
+            android:exported="false"
+            android:label="@string/life_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- "Keep as call note" in the share menu. Nothing is kept before the user says so. -->
+        <activity
+            android:name=".claims.ShareCallActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_call_name"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reminds of bills and deadlines. Only Android itself and this app's own alarm can wake it. -->
+        <receiver
+            android:name=".claims.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Counts unread messages for the keyboard and hands quick replies over, once the user has allowed it. Only Android may bind it. -->
         <service

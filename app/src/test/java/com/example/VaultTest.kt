@@ -137,6 +137,14 @@ class VaultTest {
     assertTrue("sharedpref vault.xml" in excluded(R.xml.data_extraction_rules)["device-transfer"]!!)
   }
 
+  /** Their keys lie in the vault, which stays here. Without them, the files are only a burden elsewhere. */
+  @Test
+  fun `the large encrypted files stay out of both, too`() {
+    assertTrue("file vault_files/" in excluded(R.xml.backup_rules)["full-backup-content"]!!)
+    assertTrue("file vault_files/" in excluded(R.xml.data_extraction_rules)["cloud-backup"]!!)
+    assertTrue("file vault_files/" in excluded(R.xml.data_extraction_rules)["device-transfer"]!!)
+  }
+
   /** What the ninja has learned is for this phone. Google's servers don't need it. */
   @Test
   fun `the database stays out of the cloud but may move to a new phone`() {

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.claims.LifeModel
 import com.example.data.*
 import com.example.debug.DebugDrop
 import com.example.debug.DropFolders
@@ -31,13 +32,6 @@ data class ChatMessage(
 
 /** What one more brain says about a document. @property reply null while it is still reading */
 data class SecondOpinion(val from: Brain, val reply: BrainReply?)
-
-data class SubscriptionItem(
-    val id: Int,
-    val name: String,
-    val price: Double,
-    val status: String // "Active", "Paused", "Cancelled"
-)
 
 data class FlashCard(
     val question: String,
@@ -191,15 +185,6 @@ class CompanionViewModel @JvmOverloads constructor(
     private val _isFraudLockdown = MutableStateFlow(false)
     val isFraudLockdown: StateFlow<Boolean> = _isFraudLockdown.asStateFlow()
 
-    private val _activeSubscriptions = MutableStateFlow(
-        listOf(
-            SubscriptionItem(1, "Proton VPN Premium", 9.99, "Active"),
-            SubscriptionItem(2, "Brave Search Premium", 3.00, "Active"),
-            SubscriptionItem(3, "Gym (Dormant outflow)", 45.00, "Active")
-        )
-    )
-    val activeSubscriptions: StateFlow<List<SubscriptionItem>> = _activeSubscriptions.asStateFlow()
-
     private val _btcPrice = MutableStateFlow(98540.25)
     val btcPrice: StateFlow<Double> = _btcPrice.asStateFlow()
 
@@ -306,32 +291,6 @@ class CompanionViewModel @JvmOverloads constructor(
 
     private val _quizFeedback = MutableStateFlow<String?>(null)
     val quizFeedback: StateFlow<String?> = _quizFeedback.asStateFlow()
-
-    // --- Subscriptions Sniper ---
-    fun toggleSubscription(id: Int) {
-        _activeSubscriptions.update { current ->
-            current.map {
-                if (it.id == id) {
-                    val nextStatus = when (it.status) {
-                        "Active" -> "Paused"
-                        "Paused" -> "Cancelled"
-                        else -> "Active"
-                    }
-                    viewModelScope.launch {
-                        repository.insertAction(
-                            CompanionAction(
-                                title = "Sub Sniped: ${it.name}",
-                                description = "Subscription outflow status updated to: $nextStatus.",
-                                category = "Vault",
-                                starsGained = 50
-                            )
-                        )
-                    }
-                    it.copy(status = nextStatus)
-                } else it
-            }
-        }
-    }
 
     /** Every request to an AI goes through here. */
     private suspend fun askNinja(text: String, context: String = "", history: List<Turn> = emptyList(), file: PickedFile? = null, by: Brain? = null) =
@@ -821,8 +780,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (!current) "CRITICAL LOCKDOWN ACTIVE" else "Security Perimeter Normal",
-                    description = if (!current) "Unauthorized card use suspected. Temporarily froze outflow routes. NO physical card cancelled." else "Lockdown overridden by authorized thumbprint.",
+                    title = if (!current) "Practice Lock Tried" else "Practice Lock Opened",
+                    description = "Only practice. No real card was touched.",
                     category = "Vault",
                     starsGained = if (!current) 100 else 0
                 )
@@ -935,7 +894,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             repository.insertAction(
                 CompanionAction(
                     title = "Smoke Bomb Evaded",
-                    description = "Minimized financial records. Dummy screen generated to secure physical visual field.",
+                    description = "Covered the screen for a few seconds.",
                     category = "System",
                     starsGained = 60
                 )
@@ -1112,7 +1071,9 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _memoryProblem.value = null
             talk.clear()
             summon.dismiss()
+            LifeModel.wipe(getApplication())
             Vault(getApplication()).eraseAll()
+            withContext(Dispatchers.IO) { VaultFiles(getApplication()).eraseAll() }
             RoninDebugChopperWorker.wipe(getApplication())
             _debugDrop.value = null
             delay(1500)
