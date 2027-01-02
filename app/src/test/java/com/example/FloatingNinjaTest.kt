@@ -212,6 +212,9 @@ class FloatingNinjaTest {
     val audio = application.getSystemService(AudioManager::class.java)
     val power = application.getSystemService(PowerManager::class.java)
     fun silent(why: String) {
+      passTime(2_000) // What he has just begun to say.
+      Thread.sleep(50)
+      passTime(2_000)
       val before = players.size
       passFiveMinutes()
       assertEquals(why, before, players.size)

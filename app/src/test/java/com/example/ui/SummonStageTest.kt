@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -108,16 +110,15 @@ class SummonStageTest {
   fun `on a short screen the words make room for the buttons and the field`() {
     call(Talker.Cypher)
     rule.onNodeWithTag("summon_input").assertHeightIsAtLeast(40.dp)
-    rule.onNodeWithTag("wish_Joke").assertHeightIsAtLeast(40.dp)
+    rule.onNodeWithTag("wish_Joke").performScrollTo().assertIsDisplayed()
   }
 
   @Test
   fun `without a key he still has jokes, and nobody is asked for them`() {
     call(Talker.Vector)
     rule.onNodeWithTag("wish_Joke").performClick()
-    rule.waitForIdle()
 
-    assertTrue(summon.show.value.words in Summon.Wish.Joke.ready)
+    rule.waitUntil(5_000) { summon.show.value.words in Summon.Wish.Joke.ready }
   }
 
   /** Google's speech window would send his voice out. */

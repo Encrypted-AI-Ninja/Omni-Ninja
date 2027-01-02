@@ -174,7 +174,7 @@ class NinjaFigureTest {
       him.wait(1f) // He does not blink before the second one is over.
       assertEquals("$style", 0, before.differs(him.picture(), 0..437))
       him.wait(0.3f, voice)
-      assertTrue(him.picture().mask() > 60)
+      assertTrue("$style", him.picture().count { isGreen(it) } > 60)
     }
   }
 
