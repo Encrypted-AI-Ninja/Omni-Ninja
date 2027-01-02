@@ -391,6 +391,7 @@ class CompanionViewModel @JvmOverloads constructor(
         
         // Check "kick rocks" Command
         if (text.lowercase().contains("kick rocks")) {
+            GhostTips.of(getApplication()).hushForADay()
             _chatMessages.update { it + ChatMessage("User", text) }
             _chatMessages.update { it + ChatMessage("Ninja", "Acknowledged. Visual avatar retreating. Boundaries logged. Silently guarding parameters in background...") }
             viewModelScope.launch {

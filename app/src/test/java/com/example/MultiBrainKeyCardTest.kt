@@ -368,6 +368,7 @@ class MultiBrainKeyCardTest {
     waitFor("Three duties")
     val inBase64 = "JVBERi0xLjcgYSBsZXR0ZXI="
     assertTrue(anthropic.sent(), """{"type":"document","source":{"media_type":"application/pdf","data":"$inBase64","type":"base64"}}""" in anthropic.sent())
+    waitFor("SECOND OPINION FROM CYPHER")
     tap("btn_second_opinion")
     waitFor("It holds up")
 

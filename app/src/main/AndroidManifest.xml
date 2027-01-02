@@ -166,6 +166,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Explains an email: "Read an email" in the share menu for a screenshot of it, or the user's own Gmail. -->
+        <activity
+            android:name=".mail.MailActivity"
+            android:exported="true"
+            android:label="@string/mail_name"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Sorts many files at once. -->
         <activity
             android:name=".files.OrganizerActivity"

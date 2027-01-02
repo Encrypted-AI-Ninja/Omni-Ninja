@@ -43,6 +43,7 @@ filament = "1.75.1"
 
 [libraries]
 tesseract = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version = "22.0.0" }
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version = "1.0.0" }
 filament = { group = "com.google.android.filament", name = "filament-android", version.ref = "filament" }
 filament-gltfio = { group = "com.google.android.filament", name = "gltfio-android", version.ref = "filament" }
