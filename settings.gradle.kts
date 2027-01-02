@@ -19,9 +19,11 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    // Only for the text reader: Tesseract4Android is published nowhere else.
+    maven("https://jitpack.io") { content { includeGroupByRegex("cz\\.adaptech.*") } }
   }
 }
 
-rootProject.name = "Ronin Companion"
+rootProject.name = "Omni Ninja"
 
 include(":app")

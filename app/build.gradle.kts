@@ -5,7 +5,6 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
 
@@ -45,9 +44,16 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      // The text reader brings code for every kind of processor. Phones only have these two.
+      ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     debug {
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // debug.keystore is gitignored, so a fresh clone does not have it. Without it, keep the
+      // debug key that the Android Gradle plugin generates.
+      val sharedDebugConfig = signingConfigs.getByName("debugConfig")
+      if (sharedDebugConfig.storeFile?.exists() == true) {
+        signingConfig = sharedDebugConfig
+      }
     }
   }
   compileOptions {
@@ -59,13 +65,6 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
-}
-
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
 }
 
 googleServices {
@@ -80,6 +79,7 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.autofill)
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)
@@ -105,10 +105,15 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
+  implementation(libs.mlkit.genai.prompt)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Google's own sign-in, for the opt-in Gmail reader. Nothing of it runs before the user taps CONNECT. Not open source: the user asked for it.
+  implementation(libs.play.services.auth)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
+  // Reads the words in a picture, without any network.
+  implementation(libs.tesseract)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -123,6 +128,7 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  androidTestImplementation(libs.androidx.uiautomator)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)

@@ -1,3 +1,14 @@
 <resources>
-    <string name="app_name">Ronin Companion</string>
+    <string name="app_name">Omni Ninja</string>
+    <string name="keyboard_name">Ninja Seek</string>
+    <string name="keyboard_language">English</string>
+    <string name="paper_name">Save as PDF</string>
+    <string name="read_name">Omni Ninja — Read &amp; Analyze</string>
+    <string name="mail_name">Read an email</string>
+    <string name="organizer_name">Forensic Organizer</string>
+    <string name="organizer_share">Sort with Omni Ninja</string>
+    <string name="life_name">Money and claims</string>
+    <string name="share_call_name">Keep as call note</string>
+    <string name="ears_name">Ninja Seek unread counter</string>
+    <string name="dictionary_name">Living Voice Dictionary</string>
 </resources>

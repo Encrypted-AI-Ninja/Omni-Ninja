@@ -1,0 +1,2 @@
+# The official Python SDK of the Model Context Protocol (MIT License). Needs Python 3.11 or newer.
+mcp==2.4.1

@@ -1,21 +1,45 @@
 package com.example.ui
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.MainActivity
+import com.example.avatar.ActionClips
+import com.example.voice.OwnTakes
+import com.example.claims.LifeModel
 import com.example.data.*
+import com.example.data.Pathways
+import com.example.debug.DebugDrop
+import com.example.debug.DropFolders
+import com.example.debug.RoninDebugChopperWorker
+import com.example.dictionary.DictionarySync
+import com.example.files.ForensicOrganizerWorker
+import com.example.files.Grants
+import com.example.grab.Catches
+import com.example.ime.Clips
+import com.example.mail.Mailbox
+import com.example.mail.PlayDoor
+import com.example.paper.forgetPages
+import com.example.voice.Voices
+import java.text.SimpleDateFormat
+import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ChatMessage(
     val sender: String, // "User", "Ninja"
@@ -23,12 +47,8 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-data class SubscriptionItem(
-    val id: Int,
-    val name: String,
-    val price: Double,
-    val status: String // "Active", "Paused", "Cancelled"
-)
+/** What one more brain says about a document. @property reply null while it is still reading */
+data class SecondOpinion(val from: Brain, val reply: BrainReply?)
 
 data class FlashCard(
     val question: String,
@@ -37,31 +57,16 @@ data class FlashCard(
     val explanation: String
 )
 
-class CompanionViewModel(application: Application) : AndroidViewModel(application) {
+class CompanionViewModel @JvmOverloads constructor(
+    application: Application,
+    private val brains: Brains = Brains(application)
+) : AndroidViewModel(application) {
 
     private val repository: CompanionRepository
     
     init {
         val database = CompanionDatabase.getDatabase(application)
         repository = CompanionRepository(database.companionDao())
-        
-        viewModelScope.launch {
-            repository.initializeDatabase()
-            startMockCryptoFluctuations()
-        }
-
-        viewModelScope.launch {
-            repository.profile.collect { prof ->
-                if (prof != null) {
-                    _restingHeartRate.value = prof.restingHeartRate
-                    _heartRate.value = prof.restingHeartRate + 5 // Active pulse baseline
-                    _sleepScore.value = prof.sleepScore
-                    _sleepDurationMinutes.value = prof.sleepDurationMinutes
-                    _deepSleepMinutes.value = prof.deepSleepMinutes
-                    _lastSmartwatchSync.value = prof.lastSmartwatchSync
-                }
-            }
-        }
     }
 
     // --- Core Room Flows ---
@@ -78,7 +83,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     // --- State: Chat/Conversational ---
     private val _chatMessages = MutableStateFlow<List<ChatMessage>>(
         listOf(
-            ChatMessage("Ninja", "Greetings. Ninja Core active. Ready to co-pilot. Drop a command, or say 'kick rocks' if you need space.")
+            ChatMessage("Ninja", "Omni Ninja here. Paperwork, phone calls, brain fog, bad days: hand them over. Say what you need, or say 'kick rocks' if you want space.")
         )
     )
     val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
@@ -130,6 +135,10 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _postCallReport = MutableStateFlow<String?>(null)
     val postCallReport: StateFlow<String?> = _postCallReport.asStateFlow()
 
+    /** Why there is no summary of the call. */
+    private val _callProblem = MutableStateFlow<String?>(null)
+    val callProblem: StateFlow<String?> = _callProblem.asStateFlow()
+
     // --- State: Admin & Guidance (Core Block 2) ---
     private val _currentDocumentName = MutableStateFlow<String?>(null)
     val currentDocumentName: StateFlow<String?> = _currentDocumentName.asStateFlow()
@@ -139,6 +148,22 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _adminStep = MutableStateFlow(0) // 0: Idle, 1: Scan Complete, 2: Signed, 3: Filed
     val adminStep: StateFlow<Int> = _adminStep.asStateFlow()
+
+    /** Why there is no summary of the document. */
+    private val _scanProblem = MutableStateFlow<String?>(null)
+    val scanProblem: StateFlow<String?> = _scanProblem.asStateFlow()
+
+    /** Who could give a second opinion on the summary. */
+    private val _checker = MutableStateFlow<Brain?>(null)
+    val checker: StateFlow<Brain?> = _checker.asStateFlow()
+
+    private val _opinions = MutableStateFlow<List<SecondOpinion>>(emptyList())
+    val opinions: StateFlow<List<SecondOpinion>> = _opinions.asStateFlow()
+    private var summaryFrom: Brain? = null
+
+    private var askChecker: suspend (Brain) -> BrainReply = { BrainReply.Problem("") }
+    private var opinion: Job? = null
+    private var scanning: Job? = null
 
     private val _isSensitiveDoc = MutableStateFlow(false)
     val isSensitiveDoc: StateFlow<Boolean> = _isSensitiveDoc.asStateFlow()
@@ -167,7 +192,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _medications = MutableStateFlow(
         listOf(
-            "Omega-3 (Mental Focus) - 8:00 AM" to true,
+            "Omega-3 (Mental Focus) - 8:00 AM" to false,
             "Vitamin D (Sleep Quality) - 9:00 PM" to false
         )
     )
@@ -176,15 +201,6 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     // --- State: Finance & Crypto (Core Block 4) ---
     private val _isFraudLockdown = MutableStateFlow(false)
     val isFraudLockdown: StateFlow<Boolean> = _isFraudLockdown.asStateFlow()
-
-    private val _activeSubscriptions = MutableStateFlow(
-        listOf(
-            SubscriptionItem(1, "Proton VPN Premium", 9.99, "Active"),
-            SubscriptionItem(2, "Brave Search Premium", 3.00, "Active"),
-            SubscriptionItem(3, "Gym (Dormant outflow)", 45.00, "Active")
-        )
-    )
-    val activeSubscriptions: StateFlow<List<SubscriptionItem>> = _activeSubscriptions.asStateFlow()
 
     private val _btcPrice = MutableStateFlow(98540.25)
     val btcPrice: StateFlow<Double> = _btcPrice.asStateFlow()
@@ -215,9 +231,6 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isDecoyActive = MutableStateFlow(false)
     val isDecoyActive: StateFlow<Boolean> = _isDecoyActive.asStateFlow()
 
-    private val _isMaskEquipped = MutableStateFlow(true)
-    val isMaskEquipped: StateFlow<Boolean> = _isMaskEquipped.asStateFlow()
-
     private val _isSashEquipped = MutableStateFlow(true)
     val isSashEquipped: StateFlow<Boolean> = _isSashEquipped.asStateFlow()
 
@@ -230,8 +243,65 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _armorHealth = MutableStateFlow(85) // Repair armor simulation
     val armorHealth: StateFlow<Int> = _armorHealth.asStateFlow()
 
-    private val _offlineSlmActive = MutableStateFlow(false)
-    val offlineSlmActive: StateFlow<Boolean> = _offlineSlmActive.asStateFlow()
+    private val pathways = Pathways(application)
+
+    /** Why nothing may go to the AIs in the cloud, or null. */
+    val cloudStop: StateFlow<CloudStop?> =
+        pathways.cloudStops.stateIn(viewModelScope, SharingStarted.Eagerly, pathways.cloudStop)
+
+    // --- Blackout: what the app does without a network ---
+    private val blackout = Blackout(application)
+    private val survivalLog = SurvivalLog(application)
+
+    /** Null while the phone is still looking. */
+    val survivalEntries: StateFlow<List<SurvivalLog.Entry>?> =
+        survivalLog.all.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    init {
+        viewModelScope.launch { blackout.keepLog() }
+    }
+
+    fun logNote(text: String) {
+        if (text.isNotBlank()) viewModelScope.launch { survivalLog.add(SurvivalLog.Kind.Note, text) }
+    }
+
+    fun clearSurvivalLog() {
+        viewModelScope.launch { survivalLog.clear() }
+    }
+
+    // --- Debug drop ---
+    private val chopper = DebugDrop(application)
+    val dropFolders = DropFolders(application)
+
+    private val _debugDrop = MutableStateFlow<DebugDrop.Drop?>(null)
+    val debugDrop: StateFlow<DebugDrop.Drop?> = _debugDrop.asStateFlow()
+
+    private val _isChopping = MutableStateFlow(false)
+    val isChopping: StateFlow<Boolean> = _isChopping.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val latest = withContext(Dispatchers.IO) { chopper.latest() }
+            _debugDrop.compareAndSet(null, latest)
+        }
+    }
+
+    fun chopDebugDrop() {
+        if (!_isChopping.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                val drop = chopper.chop()
+                _debugDrop.value = drop
+                RoninDebugChopperWorker.announce(getApplication(), drop)
+            } finally {
+                _isChopping.value = false
+            }
+        }
+    }
+
+    private val offlineMode = SavedSwitch.offlineMode(application)
+    val offlineSlmActive: StateFlow<Boolean> =
+        offlineMode.changes.stateIn(viewModelScope, SharingStarted.Eagerly, offlineMode.isOn)
 
     private val _activeQuizCard = MutableStateFlow<FlashCard?>(null)
     val activeQuizCard: StateFlow<FlashCard?> = _activeQuizCard.asStateFlow()
@@ -239,38 +309,66 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _quizFeedback = MutableStateFlow<String?>(null)
     val quizFeedback: StateFlow<String?> = _quizFeedback.asStateFlow()
 
-    // --- Subscriptions Sniper ---
-    fun toggleSubscription(id: Int) {
-        _activeSubscriptions.update { current ->
-            current.map {
-                if (it.id == id) {
-                    val nextStatus = when (it.status) {
-                        "Active" -> "Paused"
-                        "Paused" -> "Cancelled"
-                        else -> "Active"
-                    }
-                    viewModelScope.launch {
-                        repository.insertAction(
-                            CompanionAction(
-                                title = "Sub Sniped: ${it.name}",
-                                description = "Subscription outflow status updated to: $nextStatus.",
-                                category = "Vault",
-                                starsGained = 50
-                            )
-                        )
-                    }
-                    it.copy(status = nextStatus)
-                } else it
-            }
+    /** Every request to an AI goes through here. */
+    private suspend fun askNinja(text: String, context: String = "", history: List<Turn> = emptyList(), file: PickedFile? = null, by: Brain? = null) =
+        brains.ask(Work.Deep, Question(text, NINJA_INSTRUCTION, context, history, file), by)
+
+    /** Who the user wants to talk to. Null leaves it to the team. */
+    private val _chatBrain = MutableStateFlow<Brain?>(null)
+    val chatBrain: StateFlow<Brain?> = _chatBrain.asStateFlow()
+
+    /** Everybody who can be talked to right now. */
+    val chatChoices: StateFlow<List<Brain>> by lazy {
+        combine(combine(keySlots.map { it.hasKey }) { }, pathways.teams) { _, _ -> brains.choices() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
+    fun chooseChatBrain(brain: Brain?) {
+        _chatBrain.value = brain
+    }
+
+    // --- The user's own keys for the AIs, and what the AIs should remember ---
+    val keySlots: List<KeySlot> = Brain.entries.map { KeySlot(application, it, brains, viewModelScope) }
+
+    private val soul = Soul(application)
+
+    /** What the AIs know about the user. Null while there is nothing, or while the phone is still looking. */
+    val memory: StateFlow<String?> = soul.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _memoryProblem = MutableStateFlow<String?>(null)
+    val memoryProblem: StateFlow<String?> = _memoryProblem.asStateFlow()
+
+    fun importMemory(text: String) {
+        viewModelScope.launch { _memoryProblem.value = soul.save(text) }
+    }
+
+    fun importMemory(file: Uri) {
+        viewModelScope.launch {
+            val text = readText(getApplication(), file, most = Soul.LONGEST * 4)
+            _memoryProblem.value = if (text == null) "I could not open that file." else soul.save(text)
         }
     }
 
-    // --- Conversational Core + Gemini Call ---
+    fun removeMemory() {
+        _memoryProblem.value = null
+        viewModelScope.launch { soul.remove() }
+    }
+
+    /** The ninja on the big stage. */
+    val summon = Summon(brains, Voices.of(application), viewModelScope, onKickRocks = { sendMessage("Kick rocks") })
+
+    override fun onCleared() = summon.hush()
+
+    /** What was said in the chat, for the AI. It remembers nothing by itself. */
+    private val talk = ArrayDeque<Turn>()
+
+    // --- Conversational Core ---
     fun sendMessage(text: String) {
         if (text.isBlank()) return
         
         // Check "kick rocks" Command
         if (text.lowercase().contains("kick rocks")) {
+            Bounds(getApplication()).start(60_000)
+            GhostTips.of(getApplication()).hushForADay()
             _chatMessages.update { it + ChatMessage("User", text) }
             _chatMessages.update { it + ChatMessage("Ninja", "Acknowledged. Visual avatar retreating. Boundaries logged. Silently guarding parameters in background...") }
             viewModelScope.launch {
@@ -322,7 +420,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
                 """
             }
             
-            val systemContextPrompt = """
+            val companionContext = """
 Active Companion Context:
 - Active Outfit: ${profileVal.activeOutfit}
 - Companion Age: ${profileVal.age}
@@ -332,18 +430,28 @@ Active Companion Context:
 
 $communicationStyleGuide
 
-User's input: "$text"
-Provide your conversational response matching the posture protocol.
+Answer in a conversation and match the posture protocol.
 """
-            val responseText = GeminiManager.askNinja(systemContextPrompt)
-            _chatMessages.update { it + ChatMessage("Ninja", responseText) }
+            val reply = askNinja(text, companionContext.trim(), talk.toList(), by = _chatBrain.value?.takeIf { it in brains.choices() })
+            val answer = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> {
+                    val isKept = blackout.isNow && survivalLog.add(SurvivalLog.Kind.Unsent, text)
+                    if (isKept) "${reply.message} There is no network, so I kept your question in the survival log." else reply.message
+                }
+            }
             _isChatLoading.value = false
+            _chatMessages.update { it + ChatMessage("Ninja", answer) }
+            if (reply is BrainReply.Problem) return@launch
+            talk += Turn(isUser = true, text)
+            talk += Turn(isUser = false, answer)
+            while (talk.size > MOST_TURNS) talk.removeFirst()
             
             // Record interaction activity
             repository.insertAction(
                 CompanionAction(
                     title = "Conversational Query",
-                    description = "Interactive tactical prompt processed by Gemini API (Stress: $currentStress).",
+                    description = "Interactive tactical prompt processed in the cloud (Stress: $currentStress).",
                     category = "Ops",
                     starsGained = 15
                 )
@@ -397,7 +505,8 @@ Provide your conversational response matching the posture protocol.
     }
 
     fun simulatePostCallProcessing() {
-        if (!_isCallConsentActive.value) return
+        if (!_isCallConsentActive.value || pathways.cloudStop != null) return
+        _callProblem.value = null
         viewModelScope.launch {
             _isChatLoading.value = true
             val notesStr = _callNotes.value.joinToString("\n")
@@ -413,9 +522,16 @@ Identify:
 
 Present this beautifully, structured in short bullet points. Do not include introductory text.
 """
-            val responseText = GeminiManager.askNinja(prompt)
-            _postCallReport.value = responseText
+            val reply = askNinja(prompt)
             _isChatLoading.value = false
+            val report = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> {
+                    _callProblem.value = reply.message
+                    return@launch // Keep the call and its notes for later.
+                }
+            }
+            _postCallReport.value = report
             _isCallConsentActive.value = false // Disconnect call
             
             repository.insertAction(
@@ -460,25 +576,47 @@ Present this beautifully, structured in short bullet points. Do not include intr
         }
     }
 
-    fun triggerDocumentScan(docName: String) {
+    /** A try-out without a real document. */
+    fun triggerDocumentScan(docName: String) = scan(docName, ONLY_A_NAME) { null }
+
+    /** Reads a real document. It goes to the AI as it is. */
+    fun scanFile(uri: Uri) {
+        if (SavedSwitch.privacy(getApplication()).isOn) {
+            _scanProblem.value = PRIVACY_STOPS_FILES
+            return
+        }
+        viewModelScope.launch {
+            when (val reading = PickedFile.read(getApplication(), uri)) {
+                is PickedFile.Reading.Problem -> _scanProblem.value = reading.message
+                is PickedFile.Reading.Done -> scan(reading.file.name, "The document is attached. Say so if you can't read a part of it.") { reading.file }
+            }
+        }
+    }
+
+    private fun scan(docName: String, about: String, file: () -> PickedFile?) {
+        if (pathways.cloudStop != null) return
+        closeDocument()
         _currentDocumentName.value = docName
         _adminStep.value = 1
-        val isSensitive = docName.contains("Aflac", ignoreCase = true) || docName.contains("Claim", ignoreCase = true) || docName.contains("Injury", ignoreCase = true)
+        val isSensitive = listOf("Aflac", "Claim", "Injury", "Medical", "Disability").any { docName.contains(it, ignoreCase = true) } || file() != null
         _isSensitiveDoc.value = isSensitive
         
-        viewModelScope.launch {
+        scanning?.cancel()
+        scanning = viewModelScope.launch {
             _isChatLoading.value = true
             val prompt = if (isSensitive) {
                 """
 The user has opened a SENSITIVE administrative document: "$docName".
+$about
 SENSITIVE DOCUMENT PROTOCOL ACTIVE: All jokes, playful banter, and Chuck Norris references are STRICTLY DISABLED. Speak in a serious, supportive, and extremely clear co-pilot tone.
 Please perform a professional "Chuck Norris Admin Bypass" on this SENSITIVE document:
-Provide exactly a 3-bullet-point summary of the core legal/medical/injury obligations or requirements, and then direct the user clearly to the signature line with a professional call to action.
+Provide exactly a 3-bullet-point summary of the core legal/medical/injury obligations or requirements, with every deadline and every amount of money in it, and then direct the user clearly to the signature line with a professional call to action.
 Do not include any introductory or meta text; output only the 3 bullet points and the signature line direction.
 """
             } else {
                 """
 The user has opened a simpler administrative document: "$docName".
+$about
 Please perform a "Chuck Norris Admin Bypass":
 Chuck Norris doesn't read the fine print; the fine print reads him and signs itself.
 Provide exactly a 3-bullet-point summary of the document in playful, punchy, ninja-banter bullet points (e.g., starting with "What the numb chucks!" or Chuck Norris style wisdom) summarizing the agreement fine-print!
@@ -486,9 +624,25 @@ Direct them to the signature line with a fun, high-energy call to action.
 Do not include any introductory or meta text; output only the 3 bullet points and the signature line direction.
 """
             }
-            val response = GeminiManager.askNinja(prompt)
-            _scannedDocSummary.value = response
+            val brain = brains.pick(Work.Deep)
+            val question = Question(prompt, NINJA_INSTRUCTION, file = file())
+            val reply = brains.ask(Work.Deep, question, brain)
             _isChatLoading.value = false
+            val summary = when (reply) {
+                is BrainReply.Answer -> reply.text
+                is BrainReply.Problem -> {
+                    closeDocument() // There is no summary to read before signing.
+                    _scanProblem.value = reply.message
+                    return@launch
+                }
+            }
+            _scannedDocSummary.value = summary
+            summaryFrom = brain
+            _checker.value = brains.nextChecker(listOf(brain))
+            askChecker = {
+                val check = "$prompt\n\nAnother AI answered this:\n<<<\n$summary\n>>>\n\n$CHECK_SUMMARY"
+                brains.ask(Work.SecondOpinion, question.copy(text = check), it)
+            }
             
             repository.insertAction(
                 CompanionAction(
@@ -501,14 +655,26 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         }
     }
 
+    /** The next brain reads the document too and checks the summary. */
+    fun askForSecondOpinion() {
+        val checker = _checker.value ?: return
+        _checker.value = null
+        val before = _opinions.value
+        _opinions.value = before + SecondOpinion(checker, null)
+        opinion = viewModelScope.launch {
+            _opinions.value = before + SecondOpinion(checker, askChecker(checker))
+            _checker.value = brains.nextChecker(_opinions.value.map { it.from } + listOfNotNull(summaryFrom))
+        }
+    }
+
     fun executeEsignature() {
         if (_adminStep.value != 1) return
         _adminStep.value = 2
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "Secure E-Signature Executed",
-                    description = "Document co-pilot safely applied verified cryptographic e-signature.",
+                    title = "Practice Signature",
+                    description = "Only practice. Nothing was really signed.",
                     category = "Ops",
                     starsGained = 120
                 )
@@ -522,19 +688,26 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "Document Securely Routed",
-                    description = "Archived to encrypted user folder in Proton logs.",
+                    title = "Practice Filing",
+                    description = "Only practice. Nothing was sent or stored.",
                     category = "Ops",
                     starsGained = 50
                 )
             )
             delay(1500)
-            // Reset
-            _adminStep.value = 0
-            _currentDocumentName.value = null
-            _scannedDocSummary.value = null
-            _isSensitiveDoc.value = false
+            closeDocument()
         }
+    }
+
+    private fun closeDocument() {
+        _adminStep.value = 0
+        _currentDocumentName.value = null
+        _scannedDocSummary.value = null
+        _isSensitiveDoc.value = false
+        _scanProblem.value = null
+        _checker.value = null
+        opinion?.cancel()
+        _opinions.value = emptyList()
     }
 
     // --- Smartwatch & Sleep Sync (Core Block 3) ---
@@ -558,16 +731,9 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 _lastSmartwatchSync.value = timeStr
                 _wearableStatus.value = "CONNECTED"
                 
-                val derivedStress = when {
-                    data.activeHeartRate > 85 -> "Overwhelmed"
-                    data.activeHeartRate > 72 -> "Frustrated"
-                    else -> "Stable"
-                }
-                
                 // Update persistent profile in DB
                 val current = profile.value
                 val updatedProfile = current.copy(
-                    stressLevel = derivedStress,
                     restingHeartRate = data.restingHeartRate,
                     sleepScore = data.sleepScore,
                     sleepDurationMinutes = data.sleepDurationMinutes,
@@ -578,8 +744,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 
                 repository.insertAction(
                     CompanionAction(
-                        title = "Biometric Sleep-Sync Complete",
-                        description = "Smartwatch sync complete: Resting HR is ${data.restingHeartRate} BPM, Sleep score is ${data.sleepScore}/100 (${data.sleepDurationMinutes / 60}h ${data.sleepDurationMinutes % 60}m). Emotional state: $derivedStress.",
+                        title = "Practice: Biometric Sleep-Sync",
+                        description = "Made-up numbers, no watch: Resting HR is ${data.restingHeartRate} BPM, Sleep score is ${data.sleepScore}/100 (${data.sleepDurationMinutes / 60}h ${data.sleepDurationMinutes % 60}m).",
                         category = "BioSync",
                         starsGained = 50
                     )
@@ -626,8 +792,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (!current) "CRITICAL LOCKDOWN ACTIVE" else "Security Perimeter Normal",
-                    description = if (!current) "Unauthorized card use suspected. Temporarily froze outflow routes. NO physical card cancelled." else "Lockdown overridden by authorized thumbprint.",
+                    title = if (!current) "Practice Lock Tried" else "Practice Lock Opened",
+                    description = "Only practice. No real card was touched.",
                     category = "Vault",
                     starsGained = if (!current) 100 else 0
                 )
@@ -683,6 +849,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     fun clearBoundaryRetreat() {
+        Bounds(getApplication()).end()
         viewModelScope.launch {
             val current = profile.value
             repository.updateProfile(current.copy(boundaryUntil = 0))
@@ -713,10 +880,6 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         }
     }
 
-    fun toggleMask() {
-        _isMaskEquipped.value = !_isMaskEquipped.value
-    }
-
     fun toggleSash() {
         _isSashEquipped.value = !_isSashEquipped.value
     }
@@ -727,8 +890,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "EMP PULLED: Public Wi-Fi Lock",
-                    description = "Severed non-essential background app traffic. Locked strictly to Proton VPN and Brave Browser.",
+                    title = "EMP flash",
+                    description = "Only a show: nothing was blocked. For a public Wi-Fi, use your VPN.",
                     category = "System",
                     starsGained = 120
                 )
@@ -744,7 +907,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             repository.insertAction(
                 CompanionAction(
                     title = "Smoke Bomb Evaded",
-                    description = "Minimized financial records. Dummy screen generated to secure physical visual field.",
+                    description = "Covered the screen for a few seconds.",
                     category = "System",
                     starsGained = 60
                 )
@@ -761,7 +924,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             repository.insertAction(
                 CompanionAction(
                     title = if (!current) "Tactical Silence Engaged" else "Focus Window Released",
-                    description = if (!current) "Muted non-essential alerts. Throttling network parameters to focus on developer workflow." else "Alert pipeline restored.",
+                    description = if (!current) "Practice: the sign is on, and nothing was muted." else "Practice: the sign is off.",
                     category = "System",
                     starsGained = 80
                 )
@@ -774,8 +937,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "Decoy Vault Generated",
-                    description = "Created directory of 2,500 fake encrypted files to spoof external thieves.",
+                    title = "Practice: Decoy Vault",
+                    description = "No files were made.",
                     category = "System",
                     starsGained = 100
                 )
@@ -831,8 +994,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _armorHealth.value = 100
             repository.insertAction(
                 CompanionAction(
-                    title = "Security Armor Repaired",
-                    description = "Run latest system upgrades. Checked core Android permissions.",
+                    title = "Armor polished",
+                    description = "A game score. Nothing on the phone was checked.",
                     category = "System",
                     starsGained = 80
                 )
@@ -841,13 +1004,13 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     fun toggleOfflineSlm() {
-        val current = _offlineSlmActive.value
-        _offlineSlmActive.value = !current
+        val goesOffline = !offlineMode.isOn
+        offlineMode.isOn = goesOffline
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = if (!current) "Ronin Offline Mode Active" else "Master Cloud Sync Restored",
-                    description = if (!current) "Severed remote endpoints. Relying on local quantized SLM Gemma 2B for survival logs." else "Cloud sync re-established.",
+                    title = if (goesOffline) "Offline Mode Active" else "Cloud Connection Restored",
+                    description = if (goesOffline) "Cloud connection cut. Chat, scans and call summaries stay on the phone." else "Chat, scans and call summaries can use the cloud again.",
                     category = "System",
                     starsGained = 50
                 )
@@ -865,9 +1028,9 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         ),
         FlashCard(
             "How do we prevent API key leaks in high-stakes Android projects?",
-            listOf("Hardcode keys in source files", "Secrets Gradle Plugin via .env", "Write them in strings.xml", "Push local.properties to GitHub"),
+            listOf("Hardcode keys in source files", "Type them into the app's encrypted vault", "Write them in strings.xml", "Push local.properties to GitHub"),
             1,
-            "The Secrets Gradle Plugin dynamically injects variables from local .env files into BuildConfig."
+            "Whatever is built into an app can be read out of it. The vault locks each key with the phone's own hardware."
         ),
         FlashCard(
             "What is the recommended local database library for modern Jetpack Compose?",
@@ -884,12 +1047,14 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     )
 
     fun startNewQuiz() {
-        _activeQuizCard.value = quizCards.random()
+        _activeQuizCard.value = quizCards.filter { it != _activeQuizCard.value }.random()
         _quizFeedback.value = null
     }
 
     fun answerQuiz(optionIndex: Int) {
         val card = _activeQuizCard.value ?: return
+        // One answer per question.
+        if (_quizFeedback.value != null) return
         if (optionIndex == card.correctAnswerIndex) {
             _quizFeedback.value = "CORRECT! +150 Stars. ${card.explanation}"
             viewModelScope.launch {
@@ -908,20 +1073,60 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         }
     }
 
+    /** What is typed and not sent yet. It stays when the tab changes or the phone is unfolded. */
+    var chatDraft by mutableStateOf("")
+
+    /** An opened email or document would still be there, in the list of recent apps. */
+    private fun closeOtherPages(app: Application) {
+        for (task in app.getSystemService(ActivityManager::class.java).appTasks) try {
+            val (first, top) = task.taskInfo.run { baseIntent.component to topActivity }
+            // Never the page with this button: the erasing would stop with it.
+            if (listOf(first, top).none { it?.className == MainActivity::class.java.name }) task.finishAndRemoveTask()
+        } catch (_: IllegalArgumentException) {
+            // It was gone already.
+        }
+    }
+
     // --- Emergency 911 / Proton Encrypted Wipe ---
     fun executeEmergencyWipe() {
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            chatDraft = ""
             _chatMessages.value = listOf(
                 ChatMessage("Ninja", "CODE RED COMMAND DETECTED. Proton-style encrypted wipe initialized.")
             )
             _isChatLoading.value = true
+            keySlots.forEach { it.forgetReport() }
+            _memoryProblem.value = null
+            talk.clear()
+            summon.dismiss()
+            // Both are in the vault, and both are needed once it is empty.
+            val gmail = Vault(app).read(Mailbox.NAME)
+            val grants = Grants(app)
+            val files = grants.all()
+            LifeModel.wipe(getApplication())
+            Vault(getApplication()).eraseAll()
+            // First it has to stop, or it would go on writing.
+            ForensicOrganizerWorker.wipe(getApplication())
+            grants.giveBack(files)
+            Catches(getApplication()).dropAll()
+            forgetPages(getApplication())
+            withContext(Dispatchers.IO) {
+                VaultFiles(getApplication()).eraseAll()
+                listOfNotNull(app.cacheDir, app.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), ActionClips.folder(app), OwnTakes.folder(app)).flatMap { it.listFiles().orEmpty().toList() }.forEach { it.deleteRecursively() }
+            }
+            DictionarySync(getApplication()).forgetAll()
+            RoninDebugChopperWorker.wipe(getApplication())
+            _debugDrop.value = null
+            closeOtherPages(app)
             delay(1500)
             _chatMessages.update { it + ChatMessage("Ninja", "Overwriting key memory registers... shredding cryptographic tokens...") }
             delay(1500)
             
             // Delete all actions, reset profile, delete all slang!
             val database = CompanionDatabase.getDatabase(getApplication())
-            database.clearAllTables()
+            // Room throws if this runs on the main thread, which is where viewModelScope launches.
+            withContext(Dispatchers.IO) { database.clearAllTables() }
             repository.initializeDatabase()
             
             _scavengerPoints.value = 0
@@ -930,15 +1135,18 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _isCallConsentActive.value = false
             _isEmpActive.value = false
             _isSmokeActive.value = false
-            _currentDocumentName.value = null
-            _scannedDocSummary.value = null
+            scanning?.cancel()
+            closeDocument()
             _postCallReport.value = null
+            _callProblem.value = null
             _activeQuizCard.value = null
             _quizFeedback.value = null
             _armorHealth.value = 100
-            
+
+            // Everything here is gone by now, so this may take a moment.
+            val isShut = gmail == null || withTimeoutOrNull(10_000) { Pathways(app).whileCloudIsOpen { PlayDoor(app).close(gmail) } } == true
             _chatMessages.value = listOf(
-                ChatMessage("Ninja", "PROMPT CLEANSE COMPLETE. Zero data leaks remaining. Security perimeter is pristine. System rebooted.")
+                ChatMessage("Ninja", "PROMPT CLEANSE COMPLETE. What this app had saved on this phone is gone." + if (isShut) "" else " Google may still list this app. Remove it at myaccount.google.com/connections.")
             )
             _isChatLoading.value = false
         }
@@ -966,6 +1174,42 @@ Do not include any introductory or meta text; output only the 3 bullet points an
 
     private val FloatRange = 0.1f..0.9f
     private fun ClosedRange<Float>.random() = start + (Math.random().toFloat() * (endInclusive - start))
+
+    // Keep this below every property. The saved profile can arrive before launch() returns, and a
+    // property declared further down would still be null.
+    init {
+        viewModelScope.launch {
+            repository.initializeDatabase()
+            startMockCryptoFluctuations()
+        }
+
+        viewModelScope.launch {
+            repository.profile.collect { prof ->
+                if (prof != null) {
+                    _restingHeartRate.value = prof.restingHeartRate
+                    _heartRate.value = prof.restingHeartRate + 5 // Active pulse baseline
+                    _sleepScore.value = prof.sleepScore
+                    _sleepDurationMinutes.value = prof.sleepDurationMinutes
+                    _deepSleepMinutes.value = prof.deepSleepMinutes
+                    _lastSmartwatchSync.value = prof.lastSmartwatchSync
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Of the conversation, as far back as the AI can see. Older ones would cost money with every question. */
+        const val MOST_TURNS = 12
+
+        const val ONLY_A_NAME =
+            "This is a try-out: you only get the name, not the document itself. Describe what documents of this kind usually ask for, " +
+                "and make clear that this is general and not from the document."
+        const val CHECK_SUMMARY =
+            "You give the second opinion. In at most three short bullet points: what in that answer is wrong, missing or risky for the " +
+                "user? If it holds up, say so in one sentence."
+        const val PRIVACY_STOPS_FILES =
+            "The privacy switch is on, and it can't hide details inside a file. Nothing was sent. Switch it off in the Tactical tab if this file may go out."
+    }
 }
 
 class CompanionViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
