@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.data.Vpn
+import com.example.ears.Call
 import com.example.ears.Kind
 import com.example.ears.Unread
 import com.example.ears.Waiting
@@ -30,6 +31,10 @@ class Live(private val context: Context, private val scope: CoroutineScope, reco
     var waiting by mutableStateOf(emptyList<Waiting>())
         private set
 
+    /** Null while nobody calls and nobody is on the phone. */
+    var call by mutableStateOf<Call?>(null)
+        private set
+
     /** How many files lie in Downloads, if there are too many. */
     var pile by mutableStateOf<Int?>(null)
         private set
@@ -46,6 +51,7 @@ class Live(private val context: Context, private val scope: CoroutineScope, reco
     init {
         scope.launch { vpn.changes.collect { isVpnOn = it } }
         scope.launch { Unread.all.collect { waiting = it } }
+        scope.launch { Unread.call.collect { call = it } }
         scope.launch { recorder.length.collect { length -> recording = length?.let { it / 1_000 * 1_000 } } }
     }
 

@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- For voice typing on the keyboard. The app asks for it on the first tap on the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- For the loudspeaker button on the keyboard. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- For the haptic profiles of the keys. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- One picture of the screen for a snip. Android asks the user every time. -->

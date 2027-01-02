@@ -66,9 +66,9 @@ import com.example.ui.shrinkToFit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Good = Color(0xFF78F5A8)
-private val Bad = Color(0xFFFF6B5E)
-private val Warm = Color(0xFFFFC450)
+internal val Good = Color(0xFF78F5A8)
+internal val Bad = Color(0xFFFF6B5E)
+internal val Warm = Color(0xFFFFC450)
 
 // --- The strip ---
 
@@ -282,6 +282,14 @@ private fun pills(keyboard: Keyboard): List<Pill> = buildList {
     live.recording?.let { add(Pill("● ${clock(it)}", "Recording for ${clock(it)}. Tap to stop and keep it.", Bad, isRecording = true, onClick = keyboard::record)) }
     if (keyboard.isIncognito) add(Pill("INCOGNITO", "The incognito shield is up. Tap to take it down.", Warm) { keyboard.use(Tool.Incognito) })
     if (live.isReading) add(Pill("■ READING", "Reading aloud. Tap to stop.", Good, onClick = keyboard::readAloud))
+    live.call?.let { call ->
+        if (!call.isRinging) {
+            add(Pill("SPEAKER", "You are on a call. Tap to switch the loudspeaker.", Good, onClick = keyboard::switchSpeaker))
+        } else if (call.isMarked && !keyboard.isLocked) {
+            if (call.canDecline) add(Pill("SPAM? DECLINE", "${call.from} is calling, and it is marked as spam. Tap to turn the call down.", Bad) { keyboard.settle(call, isTaken = false) })
+            if (call.canAnswer) add(Pill("TAKE IT", "Take the call from ${call.from}.", Warm) { keyboard.settle(call, isTaken = true) })
+        }
+    }
     if (live.hasProtonVpn) add(Pill(if (live.isVpnOn) "VPN ON" else "VPN OFF", if (live.isVpnOn) "The VPN is on. Tap to open Proton VPN." else "The VPN is off. Tap to open Proton VPN.", if (live.isVpnOn) Good else Bad, onClick = live::openVpn))
     live.pile?.let { add(Pill("$it DOWNLOADS", "$it unsorted files lie in Downloads. Tap to sort them.", Warm, onClick = keyboard::sortDownloads)) }
 }

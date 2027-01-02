@@ -31,8 +31,8 @@ class CypherLinesTest {
 
   @Test
   fun `each line is as long as it says, and can be played`() {
-    for (line in CypherLine.entries) {
-      val sound = app.resources.openRawResource(line.sound).use(Sound::ofWav)
+    for (line in CypherLine.entries.filter { it.sound != null }) {
+      val sound = app.resources.openRawResource(line.sound!!).use(Sound::ofWav)
       assertNotNull("$line", sound)
       assertEquals("$line", line.length.toDouble(), sound!!.length.toDouble(), 60.0)
       assertTrue("$line is not silent", sound.samples.any { it > 8_000 })
@@ -42,15 +42,27 @@ class CypherLinesTest {
   @Test
   fun `the first line waits until it is loaded, and no other one that is ready sooner takes its place`() {
     assertEquals(CypherLine.Recording.length, lines.say(CypherLine.Recording))
-    assertTrue(pool.getResourcePlaybacks(CypherLine.Recording.sound).isEmpty())
+    assertTrue(pool.getResourcePlaybacks(CypherLine.Recording.sound!!).isEmpty())
 
-    pool.notifyResourceLoaded(CypherLine.Online.sound, true)
-    pool.notifyResourceLoaded(CypherLine.Recording.sound, true)
-    assertEquals(1, pool.getResourcePlaybacks(CypherLine.Recording.sound).size)
-    assertTrue(pool.getResourcePlaybacks(CypherLine.Online.sound).isEmpty())
+    pool.notifyResourceLoaded(CypherLine.Online.sound!!, true)
+    pool.notifyResourceLoaded(CypherLine.Recording.sound!!, true)
+    assertEquals(1, pool.getResourcePlaybacks(CypherLine.Recording.sound!!).size)
+    assertTrue(pool.getResourcePlaybacks(CypherLine.Online.sound!!).isEmpty())
 
     lines.say(CypherLine.Online)
-    assertEquals(1, pool.getResourcePlaybacks(CypherLine.Online.sound).size)
+    assertEquals(1, pool.getResourcePlaybacks(CypherLine.Online.sound!!).size)
+  }
+
+  @Test
+  fun `while the phone rings or talks, only what belongs to it is said`() {
+    OwnTakes.folder(app).mkdirs()
+    for (line in listOf(CypherLine.Speaker, CypherLine.Spam)) java.io.File(OwnTakes.folder(app), "${line.name}_1_900_x.wav").writeBytes(app.resources.openRawResource(CypherLine.Online.sound!!).readBytes())
+
+    audio.mode = AudioManager.MODE_RINGTONE
+    assertEquals(listOf(0L, 0L, 900L), listOf(CypherLine.Online, CypherLine.Speaker, CypherLine.Spam).map(lines::say))
+    audio.mode = AudioManager.MODE_IN_CALL
+    assertEquals(listOf(0L, 900L, 0L), listOf(CypherLine.Online, CypherLine.Speaker, CypherLine.Spam).map(lines::say))
+    audio.mode = AudioManager.MODE_NORMAL
   }
 
   @Test

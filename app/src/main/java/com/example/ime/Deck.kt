@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -46,6 +47,7 @@ enum class Tool(val label: String, val about: String) {
     GrabText("GRAB TEXT", "Read the text in a piece of the screen"),
     Batch("BATCH", "Sort many files at once"),
     Recorder("RECORD", "Record a voice memo into the vault"),
+    Speaker("SPEAKER", "Switch the loudspeaker of a call"),
     Incognito("INCOGNITO", "Incognito shield"),
     Vpn("VPN", "VPN shield"),
     Pdf("SAVE PDF", "Save the text as a PDF"),
@@ -75,6 +77,7 @@ enum class Tool(val label: String, val about: String) {
             GrabText -> Icons.Filled.DocumentScanner
             Batch -> KeyIcons.Batch
             Recorder -> Icons.Filled.FiberManualRecord
+            Speaker -> Icons.Filled.Campaign
             Incognito -> KeyIcons.Incognito
             Vpn -> Icons.Filled.VpnLock
             Pdf -> Icons.Filled.PictureAsPdf

@@ -74,7 +74,7 @@ internal fun FeelCard(settings: KeyboardSettings, change: ((KeyboardSettings) ->
         Setting("Forged steel", "A thud for the space bar and a hammer blow for enter.", settings.steelSounds) { changeAndTry(Touch.Enter) { it.copy(steelSounds = !it.steelSounds) } }
         Setting("Stars and explosions", "For the quick swipe that erases, and for the detonator.", settings.cueSounds) { changeAndTry(Touch.Star) { it.copy(cueSounds = !it.cueSounds) } }
         Setting(
-            "Cypher's voice", "Your own recordings: \"Cypher online\" when the board or the ninja comes up and when you open AI, \"Standard activation\" when you open texts, calls or mail, when X-Ray locks and when an answer is sent, and \"Recording active\" before the red recorder starts.", settings.voiceLines,
+            "Cypher's voice", "Your own recordings, at the moments listed under CYPHER'S LINES.", settings.voiceLines,
         ) {
             change { it.copy(voiceLines = !it.voiceLines) }
             CypherLines.of(context).say(CypherLine.Active)
@@ -96,6 +96,6 @@ internal fun FeelCard(settings: KeyboardSettings, change: ((KeyboardSettings) ->
             }
         }
         Gap(10.dp)
-        Note("All of it stops while the ninja is muted or sits in his cage, while your phone is silent, and while a microphone is open. Cypher's voice is also silent during calls, in incognito mode and in password fields.")
+        Note("All of it stops while the ninja is muted or sits in his cage, while your phone is silent, and while a microphone is open. Cypher's voice is also silent during calls, except for the speakerphone line, in incognito mode and in password fields.")
     }
 }

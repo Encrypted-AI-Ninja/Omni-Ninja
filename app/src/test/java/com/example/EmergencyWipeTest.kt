@@ -105,7 +105,7 @@ class EmergencyWipeTest {
 
   @Test
   fun `code red wipe empties the caches, and takes the user's clips and papers along`() {
-    val files = listOf(File(application.cacheDir, "voice-1.wav"), File(application.filesDir, "ninja_clips/1_Flip.webp"), File(application.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "letter.pdf"))
+    val files = listOf(File(application.cacheDir, "voice-1.wav"), File(application.filesDir, "ninja_clips/1_Flip.webp"), File(application.filesDir, "cypher_takes/Spam_1_900_x.wav"), File(application.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "letter.pdf"))
     files.forEach { it.parentFile!!.mkdirs(); it.writeText("private") }
 
     codeRed(CompanionViewModel(application))

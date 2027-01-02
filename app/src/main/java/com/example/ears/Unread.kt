@@ -15,6 +15,8 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.claims.Payments
+import com.example.voice.CypherLine
+import com.example.voice.CypherLines
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +32,10 @@ enum class Kind(val label: String) { Texts("TEXTS"), Messenger("MESSENGER"), Gma
  */
 class Waiting(val key: String, val kind: Kind, val from: String, val text: String, val time: Long, val count: Int, private val answer: Notification.Action?, private val page: PendingIntent?) {
     val canAnswer get() = answer != null
+
+    /** Somebody who is not in the user's contacts. */
+    val isStranger get() = kind == Kind.Texts && Spotter.isStranger(from)
+    val looksLikeSpam get() = kind == Kind.Texts && Spotter.looksLikeSpam(from, text) || kind == Kind.Missed && Spotter.isMarked("$from $text")
 
     /** Hands the words over to the app, which sends them like its own. The app has to be there for it. */
     fun answer(context: Context, words: String): Boolean {
@@ -64,6 +70,15 @@ object Unread {
 
     fun show(waiting: List<Waiting>) {
         _all.value = waiting.sortedByDescending { it.time }
+    }
+
+    private val _call = MutableStateFlow<Call?>(null)
+
+    /** The call that rings or goes on right now. One that rings comes first. */
+    val call: StateFlow<Call?> = _call.asStateFlow()
+
+    fun show(call: Call?) {
+        _call.value = call
     }
 
     /** Android's own way to take notifications away. It is only there while Android lets this app see them. */
@@ -123,11 +138,35 @@ class NinjaEars : NotificationListenerService(), Unread.Ears {
     private fun leave() {
         if (Unread.ears === this) Unread.ears = null
         Unread.show(emptyList())
+        Unread.show(null as Call?)
     }
 
     override fun onNotificationPosted(posted: StatusBarNotification?) {
         Payments.hear(this, posted)
         look()
+        posted?.let(::spot)
+    }
+
+    /** What he has already said something about. */
+    private val spotted = ArrayDeque<Int>()
+
+    /** Only for what comes in just now, and only once. What was there before the app stays unsaid. */
+    private fun spot(posted: StatusBarNotification) {
+        if (!Spotter.switch(this).isOn || System.currentTimeMillis() - posted.postTime > FRESH) return
+        val call = Call.of(posted)
+        val text = if (call == null && kindOf(this, posted) == Kind.Texts && posted.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0) read(posted, Kind.Texts) else null
+        val line = when {
+            call != null -> CypherLine.Spam.takeIf { call.isRinging && call.isMarked }
+            text == null -> null
+            text.looksLikeSpam -> CypherLine.Spam
+            text.isStranger -> CypherLine.Stranger
+            else -> null
+        } ?: return
+        val sign = listOf(posted.key, text?.text, text?.count).hashCode()
+        if (sign in spotted) return
+        spotted.addLast(sign)
+        if (spotted.size > 40) spotted.removeFirst()
+        CypherLines.of(this).say(line)
     }
 
     override fun onNotificationRemoved(removed: StatusBarNotification?) = look()
@@ -144,9 +183,13 @@ class NinjaEars : NotificationListenerService(), Unread.Ears {
             emptyList() // Not connected any more.
         }
         Unread.show(waiting(this, now))
+        val calls = now.mapNotNull(Call::of)
+        Unread.show(calls.find { it.isRinging } ?: calls.firstOrNull())
     }
 
     companion object {
+        /** In milliseconds. */
+        private const val FRESH = 60_000L
         private val GMAIL = setOf("com.google.android.gm")
         private val MESSENGER = setOf("com.facebook.orca", "com.facebook.mlite")
         private val PROTON = setOf("ch.protonmail.android")

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.ears.Spotter
 import com.example.ears.Unread
 import com.example.ears.Waiting
 import kotlin.math.abs
@@ -80,10 +81,16 @@ internal fun MessagesPanel(keyboard: Keyboard, look: KeyLook, modifier: Modifier
 
 @Composable
 private fun MessageRow(message: Waiting, keyboard: Keyboard, look: KeyLook) {
+    val context = LocalContext.current
+    val isSpotting = remember { Spotter.switch(context).isOn }
     Row(Modifier.fillMaxWidth().swipeAway(message) { keyboard.clear(listOf(message)) }.then(look.pane(isButton = true)).height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(onClickLabel = "Open") { message.open() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
             val age = DateUtils.getRelativeTimeSpanString(message.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_ALL)
             PanelText("${message.from}  ·  ${message.kind.label.lowercase().replaceFirstChar(Char::uppercase)}, $age", look, Modifier.alpha(0.75f), maxLines = 1)
+            if (isSpotting) {
+                val mark = if (message.looksLikeSpam) "LOOKS LIKE SPAM" to Bad else if (message.isStranger) "NOT IN YOUR CONTACTS" to Warm else null
+                mark?.let { (words, color) -> KeyText(words, 12.5.dp, color, look) }
+            }
             PanelText(message.text, look, maxLines = 3)
         }
         PanelKey("READ", look, { keyboard.read("${message.from} says: ${message.text}", staysHere = true) }, Modifier.width(68.dp).fillMaxHeight().heightIn(min = 46.dp))

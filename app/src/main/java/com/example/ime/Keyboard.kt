@@ -21,6 +21,7 @@ import com.example.data.SavedSwitch
 import com.example.debug.DebugDrop
 import com.example.debug.RoninDebugChopperWorker
 import com.example.dictionary.VoiceCoach
+import com.example.ears.Call
 import com.example.ears.Unread
 import com.example.ears.Waiting
 import com.example.files.OrganizerActivity
@@ -463,6 +464,7 @@ class Keyboard(
             }
             Tool.ReadAloud -> readAloud()
             Tool.Recorder -> record()
+            Tool.Speaker -> switchSpeaker()
             Tool.Incognito -> incognito.isOn = !isIncognito.also { if (!it) forgetNow() }
             Tool.Vpn -> live.openVpn()
             Tool.Camera -> go(CaptureActivity.intent(context, CaptureActivity.Source.Camera))
@@ -479,6 +481,34 @@ class Keyboard(
 
     /** Another screen, such as one of Android's own pages. */
     fun openScreen(screen: Intent) = go(screen)
+
+    private val speakerPhone = SpeakerPhone(context)
+
+    /** During a call: everybody in the room hears it, or only the user again. */
+    fun switchSpeaker() {
+        scope.launch {
+            when (speakerPhone.toggle()) {
+                SpeakerPhone.Answer.Done -> say(CypherLine.Speaker)
+                SpeakerPhone.Answer.NoCall -> notice = NO_CALL
+                SpeakerPhone.Answer.Opened -> notice = SPEAKER_THERE
+                SpeakerPhone.Answer.Refused -> notice = NO_SPEAKER
+            }
+        }
+    }
+
+    /** Takes a call that is marked as spam, or turns it down. */
+    fun settle(call: Call, isTaken: Boolean) {
+        if (isLocked) {
+            notice = LOCKED
+            return
+        }
+        // Once the call is on, the line would be too late.
+        val line = say(if (isTaken) CypherLine.Stranger else CypherLine.Spam)
+        scope.launch {
+            if (isTaken) delay(line)
+            if (!(if (isTaken) call.answer() else call.decline())) notice = CALL_GONE
+        }
+    }
 
     /** One of the buttons for texts, calls and mail. The button of what is open leads back to the keys. */
     fun open(next: Comm) {
@@ -842,6 +872,10 @@ class Keyboard(
         const val SNOOZED = "Snoozed. They come back in an hour."
         const val NOT_CLEARED = "Android did not let me do that. Open the app that sent it."
         const val NO_APP = "No app on this phone does that."
+        const val NO_CALL = "You are not on a call right now."
+        const val SPEAKER_THERE = "Your phone app keeps that button to itself. Here is your call: tap Speaker there."
+        const val NO_SPEAKER = "Your phone app does not let me switch the speaker. Tap Speaker on the screen of the call."
+        const val CALL_GONE = "That call is over."
         const val NO_TEXT = "No text is waiting that can be answered from here."
         private const val MAKING_DROP = "Packing the debug drop..."
         private const val DROP_READY = "The debug drop is ready. Its notification leads to it."

@@ -14,11 +14,13 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.core.content.ContextCompat
 import com.example.PhoneKeyStore
 import com.example.data.SavedSwitch
+import com.example.ears.Call
 import com.example.ears.Kind
 import com.example.ears.Unread
 import com.example.ears.Waiting
@@ -77,6 +79,7 @@ class CommsTest {
   fun end() {
     Unread.ears = null
     Unread.show(emptyList())
+    Unread.show(null as Call?)
   }
 
   private fun message(key: String, kind: Kind, from: String, count: Int = 1, answer: Notification.Action? = null) = Waiting(key, kind, from, "$from wrote", key.toLong(), count, answer, null)
@@ -271,6 +274,60 @@ class CommsTest {
     phone.open()
     phone.hold("Texts: nothing new")
     assertEquals(Keyboard.NO_TEXT, phone.keyboard.notice)
+  }
+
+  // --- Calls ---
+
+  private fun call(from: String, isRinging: Boolean, isMarked: Boolean, press: PendingIntent?) = Call("c", from, isRinging, isMarked, press, press, press, press)
+
+  @Test
+  fun `a call marked as spam can be turned down above the keys, and an honest one is left to the phone`() {
+    phone.open()
+    val press = PendingIntent.getBroadcast(phone.context, 1, Intent("nobody"), PendingIntent.FLAG_IMMUTABLE)
+    Unread.show(call("Uncle Bob", isRinging = true, isMarked = false, press))
+    phone.waitUntil { phone.keyboard.live.call != null }
+    phone.settle()
+    phone.find("SPAM? DECLINE").assertDoesNotExist()
+
+    Unread.show(call("+1 555 010 0199", isRinging = true, isMarked = true, press))
+    val down = "+1 555 010 0199 is calling, and it is marked as spam. Tap to turn the call down."
+    phone.waitFor(down)
+    phone.tap(down)
+    assertEquals(CypherLine.Spam, said.last())
+    assertNull(phone.keyboard.notice)
+    phone.tap("Take the call from +1 555 010 0199.")
+    phone.waitUntil { said.last() == CypherLine.Stranger }
+
+    Unread.show(call("+1 555 010 0199", isRinging = true, isMarked = true, null))
+    phone.settle()
+    rule.runOnIdle { phone.keyboard.settle(Unread.call.value!!, isTaken = false) }
+    phone.waitUntil { phone.keyboard.notice == Keyboard.CALL_GONE }
+  }
+
+  @Test
+  fun `the loudspeaker has a button in the drawer, one while a call goes on, and one under a long press`() {
+    phone.open()
+    phone.hold("Calls: nothing new")
+    phone.waitUntil { phone.keyboard.notice == Keyboard.NO_CALL }
+
+    Unread.show(call("Uncle Bob", isRinging = false, isMarked = false, PendingIntent.getBroadcast(phone.context, 1, Intent("nobody"), PendingIntent.FLAG_IMMUTABLE)))
+    phone.waitFor("You are on a call. Tap to switch the loudspeaker.")
+    said.clear()
+    phone.tap("You are on a call. Tap to switch the loudspeaker.")
+    phone.waitUntil { CypherLine.Speaker in said }
+    rule.runOnIdle { phone.keyboard.use(Tool.Speaker) }
+    phone.waitUntil { said.count { it == CypherLine.Speaker } == 2 }
+  }
+
+  @Test
+  fun `strangers and spam are marked in the list`() {
+    Unread.show(listOf(Waiting("1", Kind.Texts, "+1 555 010 0199", "Hey, it's Dave", 1, 1, null, null), Waiting("2", Kind.Texts, "+1 555 010 0177", "Final notice: pay your toll at ez-toll.top/a", 2, 1, null, null), message("3", Kind.Texts, "Uncle Bob")))
+    phone.open()
+    phone.waitFor("Texts: 3 unread texts")
+    phone.tap("Texts: 3 unread texts")
+
+    rule.onNodeWithText("NOT IN YOUR CONTACTS", substring = true, useUnmergedTree = true).assertExists()
+    rule.onNodeWithText("LOOKS LIKE SPAM", substring = true, useUnmergedTree = true).assertExists()
   }
 
   // --- What Cypher says ---

@@ -57,7 +57,7 @@ import org.json.JSONException
  */
 enum class Comm(val label: String, val about: String, val kinds: Set<Kind>, private val category: String?) {
     Texts("Texts", "Unread texts and Messenger. Hold it to answer the newest one with your first quick answer.", setOf(Kind.Texts, Kind.Messenger), Intent.CATEGORY_APP_MESSAGING),
-    Phone("Calls", "Missed calls.", setOf(Kind.Missed), null),
+    Phone("Calls", "Missed calls. Hold it during a call to switch the loudspeaker.", setOf(Kind.Missed), null),
     Mail("Mail", "Unread mail in Gmail and Proton Mail.", setOf(Kind.Gmail, Kind.Proton), Intent.CATEGORY_APP_EMAIL),
     ;
 
@@ -135,8 +135,16 @@ private fun CommButton(comm: Comm, keyboard: Keyboard, look: KeyLook) {
             }
             .combinedClickable(
                 role = Role.Button,
-                onLongClickLabel = if (comm == Texts) "Quick answer" else null,
-                onLongClick = if (comm == Texts) keyboard::quickAnswer else null,
+                onLongClickLabel = when (comm) {
+                    Texts -> "Quick answer"
+                    Phone -> "Loudspeaker"
+                    Mail -> null
+                },
+                onLongClick = when (comm) {
+                    Texts -> keyboard::quickAnswer
+                    Phone -> keyboard::switchSpeaker
+                    Mail -> null
+                },
             ) { keyboard.open(comm) }
             .semantics(mergeDescendants = true) {
                 contentDescription = "${comm.label}: " + counts.joinToString { (kind, count) -> "$count ${nameOf(kind, count)}" }.ifEmpty { "nothing new" }

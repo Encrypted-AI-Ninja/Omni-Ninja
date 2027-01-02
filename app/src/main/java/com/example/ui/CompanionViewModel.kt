@@ -15,6 +15,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.MainActivity
 import com.example.avatar.ActionClips
+import com.example.voice.OwnTakes
 import com.example.claims.LifeModel
 import com.example.data.*
 import com.example.data.Pathways
@@ -1112,7 +1113,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             forgetPages(getApplication())
             withContext(Dispatchers.IO) {
                 VaultFiles(getApplication()).eraseAll()
-                listOfNotNull(app.cacheDir, app.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), ActionClips.folder(app)).flatMap { it.listFiles().orEmpty().toList() }.forEach { it.deleteRecursively() }
+                listOfNotNull(app.cacheDir, app.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), ActionClips.folder(app), OwnTakes.folder(app)).flatMap { it.listFiles().orEmpty().toList() }.forEach { it.deleteRecursively() }
             }
             DictionarySync(getApplication()).forgetAll()
             RoninDebugChopperWorker.wipe(getApplication())

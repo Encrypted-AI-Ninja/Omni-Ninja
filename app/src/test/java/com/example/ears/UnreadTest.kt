@@ -127,6 +127,8 @@ class UnreadTest {
 
   @Test
   fun `nothing is read before the user has allowed it`() {
+    // A library remembers the last answer until there is another one, and nothing at all does not count.
+    Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
     assertFalse(Unread.isAllowed(context))
 
     Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "${context.packageName}/${NinjaEars::class.java.name}")
