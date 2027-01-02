@@ -117,7 +117,7 @@ private fun CommButton(comm: Comm, keyboard: Keyboard, look: KeyLook) {
     val isOpen = keyboard.panel == Panel.Messages && keyboard.comm == comm
     Box(
         Modifier
-            .width(50.dp)
+            .width(58.dp)
             .fillMaxHeight()
             .clip(RoundedCornerShape(10.dp))
             .drawBehind {
@@ -137,13 +137,14 @@ private fun CommButton(comm: Comm, keyboard: Keyboard, look: KeyLook) {
             .testTag("comm_${comm.name}"),
         Alignment.Center,
     ) {
-        Icon(comm.icon, null, Modifier.size(20.dp), tint = color.copy(alpha = color.alpha * solidity))
         val count = counts.sumOf { it.second }
+        // The number stands beside the picture, not on it.
+        Icon(comm.icon, null, Modifier.offset(if (count > 0) (-11).dp else 0.dp).size(20.dp), tint = color.copy(alpha = color.alpha * solidity))
         if (count > 0) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .offset((-2).dp, 2.dp)
+                    .offset((-3).dp, 3.dp)
                     .defaultMinSize(17.dp, 17.dp)
                     .drawBehind { drawRoundRect(Alarm, cornerRadius = CornerRadius(size.height / 2)) }
                     .padding(horizontal = 4.dp)

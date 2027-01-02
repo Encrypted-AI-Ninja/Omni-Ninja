@@ -297,7 +297,7 @@ internal fun LiveBar(keyboard: Keyboard, look: KeyLook, hasComms: Boolean) {
     if (pills.isEmpty() && !hasComms) return
     Row(Modifier.fillMaxWidth().height(if (hasComms) COMMS else 32.dp).padding(horizontal = look.side + 2.dp, vertical = 2.dp).testTag("live_bar"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         // Their place stays when the keyboard hides, so that no key moves away under a finger.
-        if (hasComms && !isQuiet) CommButtons(keyboard, look)
+        if (hasComms && !isQuiet) CommButtons(keyboard, look, if (look.isNinja) Modifier.padding(start = 14.dp) else Modifier)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { for (pill in pills) {
             Box(
                 Modifier
