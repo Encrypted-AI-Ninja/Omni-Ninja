@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -173,9 +174,14 @@ class OnPhoneTest {
           field.requestFocus()
           activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
         }
-        val keys = By.pkg(app.packageName).desc("q")
-        popups.waitUntil("the keyboard is there", 120) {
-          scenario.onActivity { it.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
+        val keys = By.pkg(app.packageName).text("q")
+        // It lives in the same process as the field. Who keeps asking for it on a slow phone never lets it draw itself.
+        var asked = 0L
+        popups.waitUntil("the keyboard is there", 300) {
+          if (SystemClock.uptimeMillis() - asked > 40_000) {
+            asked = SystemClock.uptimeMillis()
+            scenario.onActivity { field.requestFocus(); it.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
+          }
           phone.hasObject(keys)
         }
         phone.findObject(keys).click()
