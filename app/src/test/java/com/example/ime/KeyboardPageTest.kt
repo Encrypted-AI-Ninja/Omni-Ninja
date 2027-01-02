@@ -61,7 +61,7 @@ import org.robolectric.shadows.ShadowToast
 
 /** The keyboard's page in the app. The screen is extra tall, so that nothing has to scroll. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h9000dp-xhdpi")
+@Config(sdk = [36], qualifiers = "w411dp-h12000dp-xhdpi")
 class KeyboardPageTest {
 
   @get:Rule(order = 0) val phoneKeyStore = PhoneKeyStore()

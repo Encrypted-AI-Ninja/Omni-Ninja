@@ -10,6 +10,7 @@ import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +50,18 @@ class PhoneVoiceTest {
   fun `a phone without a voice, or one that gives up, says so with silence`() {
     VoiceEngine.works = false
     assertNull(onPhone { voice.read("Hello.", Tone()) })
+    VoiceEngine.works = true
+  }
+
+  /** The Play Store updates it every few weeks, and the keyboard runs for days. */
+  @Test
+  fun `when the speech service was replaced, the next word comes from the new one`() {
+    onPhone { voice.read("Hello.", Tone()) }
+    val before = VoiceEngine.made
+    VoiceEngine.isGone = true
+
+    assertNotNull(onPhone { voice.read("Hello again.", Tone()) })
+    assertEquals(before + 1, VoiceEngine.made)
   }
 }
 
@@ -60,6 +73,8 @@ class VoiceEngine : ShadowTextToSpeech() {
   @Implementation
   override fun __constructor__(context: android.content.Context?, listener: TextToSpeech.OnInitListener?, engine: String?, packageName: String?, fallback: Boolean) {
     super.__constructor__(context, listener, engine, packageName, fallback)
+    made++
+    isGone = false
     android.os.Handler(Looper.getMainLooper()).post { listener?.onInit(TextToSpeech.SUCCESS) }
   }
 
@@ -84,6 +99,7 @@ class VoiceEngine : ShadowTextToSpeech() {
 
   @Implementation
   override fun synthesizeToFile(text: CharSequence?, params: Bundle?, file: File?, id: String?): Int {
+    if (isGone) return TextToSpeech.ERROR
     VoiceEngine.file = file
     if (works) file!!.writeBytes(Sound(ShortArray(480), 24_000).toWav())
     utteranceProgressListener.run { if (works) onDone(id) else @Suppress("DEPRECATION") onError(id) }
@@ -92,6 +108,8 @@ class VoiceEngine : ShadowTextToSpeech() {
 
   companion object {
     var works = true
+    var isGone = false
+    var made = 0
     var language: Locale? = null
     var tone = 1f to 1f
     var file: File? = null

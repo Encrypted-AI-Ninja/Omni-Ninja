@@ -65,7 +65,7 @@ private fun MessageRow(message: Waiting, keyboard: Keyboard, look: KeyLook) {
             PanelText("${message.from}  ·  ${message.kind.label.lowercase().replaceFirstChar(Char::uppercase)}, $age", look, Modifier.alpha(0.75f), maxLines = 1)
             PanelText(message.text, look, maxLines = 3)
         }
-        PanelKey("READ", look, { keyboard.read("${message.from} says: ${message.text}") }, Modifier.width(68.dp).fillMaxHeight().heightIn(min = 46.dp))
+        PanelKey("READ", look, { keyboard.read("${message.from} says: ${message.text}", staysHere = true) }, Modifier.width(68.dp).fillMaxHeight().heightIn(min = 46.dp))
         if (message.canAnswer) PanelKey("REPLY", look, { keyboard.replies.answer(message) }, Modifier.width(74.dp).fillMaxHeight().heightIn(min = 46.dp), isMain = true)
     }
 }

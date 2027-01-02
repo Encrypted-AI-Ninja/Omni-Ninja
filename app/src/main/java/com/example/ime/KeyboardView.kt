@@ -53,6 +53,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,7 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,13 +101,10 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import kotlin.math.ceil
 import com.example.R
 import com.example.ui.shrinkToFit
 import com.example.ui.textGlow
+import kotlin.math.ceil
 
 internal val STRIP = 48.dp
 
@@ -121,6 +122,13 @@ fun KeyboardView(keyboard: Keyboard) {
     val below = bar + with(LocalDensity.current) { lift.roundToPx() }
 
     MakeRoomForNavigationBar(bar)
+    // The keyboard goes away with the light, and the memo would end there.
+    val view = LocalView.current
+    val isRecording = keyboard.live.recording != null
+    DisposableEffect(view, isRecording) {
+        view.keepScreenOn = isRecording
+        onDispose { view.keepScreenOn = false }
+    }
     CompositionLocalProvider(LocalIndication provides ripple(color = look.accent)) {
         Column(Modifier.fillMaxWidth().then(look.frame(below)).navigationBarsPadding().padding(top = look.top, bottom = lift)) {
             CaughtCard(keyboard, look)
@@ -163,11 +171,11 @@ private fun Strip(keyboard: Keyboard, look: KeyLook) {
     val suggestions = keyboard.suggestions
     when {
         dictation.isOn -> Column {
-            notice?.let { Note(it, keyboard::closeNotice, look) }
+            notice?.let { Notice(it, keyboard, look) }
             Listening(dictation, look)
         }
         note != null -> Note(note, dictation::stop, look)
-        notice != null -> Note(notice, keyboard::closeNotice, look)
+        notice != null -> Notice(notice, keyboard, look)
         keyboard.logins.chips.isNotEmpty() && keyboard.panel == Panel.None && !keyboard.isStealth -> Logins(keyboard, look)
         suggestions.isNotEmpty() && keyboard.panel == Panel.None -> Suggestions(suggestions, keyboard, look)
         else -> Tools(keyboard, look)
@@ -203,14 +211,18 @@ private fun Modifier.soundWave(dictation: Dictation, color: Color) = drawBehind 
     }
 }
 
+@Composable
+private fun Notice(text: String, keyboard: Keyboard, look: KeyLook) = Note(text, keyboard::closeNotice, look, if (keyboard.canUndoNotice) keyboard::undoNotice else null)
+
 /** Says why something did not work. It makes the keyboard taller if it has to. */
 @Composable
-private fun Note(text: String, onClose: () -> Unit, look: KeyLook) {
+private fun Note(text: String, onClose: () -> Unit, look: KeyLook, onUndo: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = STRIP).padding(horizontal = look.side + 3.dp, vertical = 4.dp).then(look.pane()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PanelText(text, look, Modifier.weight(1f).padding(start = 12.dp, top = 5.dp, bottom = 5.dp))
+        onUndo?.let { PanelKey("UNDO", look, it, Modifier.width(74.dp).height(46.dp), isMain = true) }
         Box(Modifier.size(44.dp, 40.dp).clickable(role = Role.Button, onClick = onClose), Alignment.Center) {
             Icon(Icons.Filled.Close, "Close the message", Modifier.size(20.dp), tint = look.tools)
         }
@@ -281,7 +293,8 @@ private fun Keys(keyboard: Keyboard, look: KeyLook, height: Dp) {
     // As wide as the screen, so that a thumb on its edge still types the key beside it.
     BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
         val density = LocalDensity.current
-        val area = DpRect(look.side, 0.dp, maxWidth - look.side, height - look.bottom)
+        // With a panel above them on a phone that is held sideways, there is less room than they want. They get lower then, and none is lost.
+        val area = DpRect(look.side, 0.dp, maxWidth - look.side, maxHeight - look.bottom)
         val map = remember(rows, area, density) { KeyMap(rows, with(density) { area.toRect() }) }
         val now by rememberUpdatedState(map)
         val scope = rememberCoroutineScope()

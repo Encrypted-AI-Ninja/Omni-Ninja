@@ -13,7 +13,12 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -139,7 +144,7 @@ internal fun PaperPage(sheet: Sheet, onClose: () -> Unit) {
             val file = make(context, sheet, title)
             if (file == null) {
                 isBad = true
-                news = "I could not read that."
+                news = if (sheet is Sheet.Pictures && sheet.pictures.size > 20) "That was too much at once, or I could not read it. Try fewer pictures." else "I could not read that."
             } else {
                 then(file)
             }
@@ -173,6 +178,7 @@ internal fun PaperPage(sheet: Sheet, onClose: () -> Unit) {
                         {
                             work { file ->
                                 val place = PdfMaker.keep(context, file)
+                                if (place != null) withContext(Dispatchers.IO) { file.parentFile?.deleteRecursively() }
                                 isBad = place == null
                                 news = if (place == null) "This phone did not let me save it." else "Saved as ${file.name} in $place."
                             }
@@ -206,6 +212,11 @@ private fun Browser(address: String, onMade: (WebView) -> Unit, onLoaded: () -> 
                 settings.javaScriptEnabled = true // Many pages are empty without it.
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
+                settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                // What a page says to itself does not belong into the app's log.
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(message: ConsoleMessage?) = true
+                }
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) = onLoaded()
 
@@ -217,8 +228,26 @@ private fun Browser(address: String, onMade: (WebView) -> Unit, onLoaded: () -> 
             }
         },
         Modifier.fillMaxSize(),
-        onRelease = { it.destroy() },
+        onRelease = {
+            it.clearCache(true)
+            forgetPages(it.context)
+            it.destroy()
+        },
     )
+}
+
+/** Cookies and whatever else the pages have left behind. */
+internal fun forgetPages(context: Context) {
+    try {
+        CookieManager.getInstance().apply {
+            removeAllCookies(null)
+            flush()
+        }
+        WebStorage.getInstance().deleteAllData()
+    } catch (_: RuntimeException) {
+        // A phone without Android's browser view. Then no page was ever here.
+    }
+    File(context.cacheDir, "WebView").deleteRecursively()
 }
 
 /** Makes the file in the cache. Null if it can't be read. */
@@ -236,6 +265,8 @@ internal suspend fun make(context: Context, sheet: Sheet, title: String): File? 
     } catch (_: IOException) {
         null
     } catch (_: SecurityException) {
+        null
+    } catch (_: OutOfMemoryError) {
         null
     }
 }

@@ -54,8 +54,13 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
     /** Null while nothing sounds. May be asked from any thread. */
     fun mouth(): FloatArray? = now?.let { it.lips.at(it.player.position) }
 
-    /** Takes the place of what he is saying right now. Returns when he is done. False if he was cut off. */
+    /** True during a phone call. Whoever is on the other end would hear him too. */
+    val isOnCall get() = audio.mode != AudioManager.MODE_NORMAL
+
+    /** Takes the place of what he is saying right now. Returns when he is done. False if he was cut off, or if nobody could hear him. */
     suspend fun play(sound: Sound, lips: LipTrack? = null): Boolean {
+        if (sound.samples.isEmpty()) return true
+        var isDone = false
         val before = job
         val mine = scope.launch {
             before?.cancelAndJoin()
@@ -64,13 +69,18 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
             val player = withContext(NonCancellable) { opened(sound) } ?: return@launch
             if (!isActive) return@launch player.stop()
             @Suppress("DEPRECATION") // The newer way needs Android 8.
-            audio.requestAudioFocus(others, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            val answer = audio.requestAudioFocus(others, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            // Android says no during a phone call.
+            if (answer != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return@launch player.stop()
             now = Playing(sound, track, player)
             _isSpeaking.value = true
             try {
                 player.start()
                 while (isActive && player.position < sound.length - 5) delay(20)
                 delay(60)
+                isDone = true
+            } catch (e: IllegalStateException) { // Android's sound has just broken down.
+                Log.w("Speaker", "No sound", e)
             } finally {
                 now = null
                 _isSpeaking.value = false
@@ -85,7 +95,7 @@ class Speaker(private val context: Context, private val ear: LipSync = LipSync(c
         } finally {
             if (!mine.isCompleted) mine.cancel()
         }
-        return !mine.isCancelled
+        return isDone
     }
 
     private suspend fun opened(sound: Sound): Player? = withContext(Dispatchers.IO) {

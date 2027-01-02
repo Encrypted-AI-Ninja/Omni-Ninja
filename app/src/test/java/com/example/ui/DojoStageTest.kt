@@ -45,10 +45,12 @@ class DojoStageTest {
   }
 
   @Test
-  fun `both styles stand on the stage without a crash`() {
-    for (style in NinjaStyle.entries) saved.value = style
+  fun `both styles stand on the stage`() {
     rule.setContent { MyApplicationTheme { Column { DojoStage(isSick = true, isAway = false, hasSash = false) } } }
-
-    rule.onNodeWithContentDescription("Omni Ninja").assertExists()
+    for (style in NinjaStyle.entries) {
+      rule.runOnIdle { saved.value = style }
+      rule.waitForIdle()
+      rule.onNodeWithContentDescription("Omni Ninja").assertExists()
+    }
   }
 }

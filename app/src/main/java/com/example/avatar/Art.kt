@@ -3,10 +3,12 @@ package com.example.avatar
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.RectF
 import androidx.annotation.DrawableRes
 import com.example.R
 import com.example.data.Saved
 import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +33,15 @@ enum class Shot { Bust, Full }
 class Layer(val picture: Bitmap, val x: Float, val y: Float, val scale: Float) {
     val wide get() = picture.width / scale
     val high get() = picture.height / scale
+
+    /** A piece of it, with a picture of its own. */
+    fun part(room: RectF): Layer {
+        val left = ((room.left - x) * scale).roundToInt().coerceIn(0, picture.width - 1)
+        val top = ((room.top - y) * scale).roundToInt().coerceIn(0, picture.height - 1)
+        val right = ((room.right - x) * scale).roundToInt().coerceIn(left + 1, picture.width)
+        val bottom = ((room.bottom - y) * scale).roundToInt().coerceIn(top + 1, picture.height)
+        return Layer(Bitmap.createBitmap(picture, left, top, right - left, bottom - top).apply { setHasMipMap(true) }, x + left / scale, y + top / scale, scale)
+    }
 }
 
 /** All pieces that are needed for one style and one shot. They are cut out of the user's own drawings: see tools/ninja_art. */

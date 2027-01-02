@@ -101,6 +101,21 @@ class RoamerTest {
   }
 
   @Test
+  fun `if he is to stay put, he stays wherever the finger lets go of him, until the keyboard needs the place`() {
+    roamer.update(1 / 30f, screen, mayRoam = false, staysPut = true)
+    roamer.grab()
+    roamer.drag(-200f, -900f)
+    roamer.letGo()
+    repeat(300) { roamer.update(1 / 30f, screen, mayRoam = false, staysPut = true) }
+    assertEquals(300f to 1_100f, roamer.x to roamer.feet)
+
+    repeat(60) { roamer.update(1 / 30f, Ground(1_000, 1_000, isKeyboard = true), mayRoam = false, staysPut = true) }
+    assertEquals(1_000f, roamer.feet, 1f)
+    repeat(60) { roamer.update(1 / 30f, screen, mayRoam = false, staysPut = true) }
+    assertEquals("the keyboard is gone, and nobody put him there", 2_000f, roamer.feet, 1f)
+  }
+
+  @Test
   fun `a stunned ninja sees stars, also in the hand, and comes round after a while`() {
     run(1f, screen)
     roamer.stun()

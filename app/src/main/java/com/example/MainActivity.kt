@@ -21,7 +21,9 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    summons.value = intent.getBooleanExtra(SUMMON, false)
+    // Only the tap itself, and not whenever the phone is turned or the app comes back from the list of recent ones.
+    val isNew = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+    summons.value = isNew && intent.getBooleanExtra(SUMMON, false)
     setDarkContent { CompanionApp(summons = summons) }
   }
 

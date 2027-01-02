@@ -13,14 +13,14 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethod
 import android.view.inputmethod.InputMethodInfo
 import android.widget.EditText
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.v1.InlineSuggestionUi
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.autofill.inline.UiVersions
-import androidx.autofill.inline.v1.InlineSuggestionUi
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.example.QuietMainThread
@@ -30,6 +30,8 @@ import com.example.ime.OpenKeyboard.Companion.PLAIN
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -130,6 +132,24 @@ class NinjaSeekServiceTest {
 
     controller.destroy()
     assertEquals(Lifecycle.State.DESTROYED, service.lifecycle.currentState)
+  }
+
+  /** Android lays nothing out if the keyboard comes back just as it was. */
+  @Test
+  fun `the ninja knows where the keyboard begins, each time it opens`() {
+    startKeyboard()
+    tapField()
+    assertNotNull(KeyboardRim.top.value)
+
+    service.hideWindow()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(KeyboardRim.top.value)
+
+    service.onWindowShown()
+    val rim = ReflectionHelpers.getField<View>(service, "keys")
+    assertTrue(rim.height > 0)
+    tapField()
+    assertNotNull(KeyboardRim.top.value)
   }
 
   @Test

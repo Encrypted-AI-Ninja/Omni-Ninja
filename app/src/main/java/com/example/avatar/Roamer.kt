@@ -58,15 +58,22 @@ class Roamer(private val random: Random = Random.Default, private val clips: () 
     private var act: Act = Act.Stay(Move.Idle, 2.4f)
     private var time = 0f
 
-    /** @param mayRoam false if he should stay where the user has put him */
-    fun update(seconds: Float, ground: Ground, mayRoam: Boolean) {
+    /** True while he hangs where the user has let go of him. */
+    private var isParked = false
+
+    /**
+     * @param mayRoam false if he should not move around by himself
+     * @param staysPut true if he stays wherever the user lets go of him, also in the middle of the screen
+     */
+    fun update(seconds: Float, ground: Ground, mayRoam: Boolean, staysPut: Boolean = false) {
         time += seconds
         if (x < 0) {
             x = ground.width * 0.5f
             feet = ground.floor.toFloat()
         }
         val now = act
-        if (now is Act.Stay && abs(feet - ground.floor) > 1f) {
+        isParked = isParked && staysPut && feet <= ground.floor
+        if (now is Act.Stay && !isParked && abs(feet - ground.floor) > 1f) {
             // The keyboard came or went. He is down at once, or up in smoke.
             if (feet < ground.floor) start(Act.Fall(feet, now)) else vanish(x, Act.Stay(Move.Idle, 2f))
         }
@@ -162,8 +169,9 @@ class Roamer(private val random: Random = Random.Default, private val clips: () 
         pulled = (pulled - byX / 60f).coerceIn(-1f, 1f)
     }
 
-    /** Falls down from where he is. */
+    /** Falls down from where he is, unless he is to stay there. */
     fun letGo() {
+        isParked = true
         if (act == Act.Held) start(Act.Stay(if (isStunned) Move.Dizzy else Move.Idle, 2f))
     }
 

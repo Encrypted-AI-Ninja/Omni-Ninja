@@ -25,8 +25,6 @@ class VaultFiles(context: Context) {
 
     fun newKey() = ByteArray(32).also(SecureRandom()::nextBytes)
 
-    fun length(name: String) = file(name).length()
-
     fun delete(name: String) = file(name).delete()
 
     /** For Code Red. */
@@ -34,9 +32,11 @@ class VaultFiles(context: Context) {
         folder.deleteRecursively()
     }
 
-    /** What is left behind when somebody forgot a file, or its key is gone. */
-    fun deleteAllBut(known: Set<String>) {
-        folder.listFiles()?.filter { it.name !in known }?.forEach { it.delete() }
+    /** How many bytes come out of a file, without opening it. */
+    fun size(name: String): Long {
+        val sealed = file(name).length()
+        val piece = PIECE + TAG + 4L
+        return sealed / piece * PIECE + (sealed % piece - TAG - 4).coerceAtLeast(0)
     }
 
     /** Writes a new file. A file that is cut off in the middle can be read up to there. */

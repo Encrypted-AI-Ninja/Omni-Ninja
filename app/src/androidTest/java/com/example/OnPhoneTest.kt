@@ -112,6 +112,17 @@ class OnPhoneTest {
     assertEquals(0, PdfMaker.write(emptySequence(), ByteArrayOutputStream()))
   }
 
+  /** Android keeps the pictures of all pages until the file is written. As they come from the camera, they would not fit into the memory. */
+  @Test
+  fun manyLargePhotosFitIntoOnePdf() {
+    val photos = generateSequence { Bitmap.createBitmap(2_000, 1_500, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) } }.take(25)
+    val file = File(app.cacheDir, "many.pdf")
+    assertEquals(25, file.outputStream().use { PdfMaker.write(photos, it) })
+
+    PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { assertEquals(25, it.pageCount) }
+    file.delete()
+  }
+
   /** With Android's own graphics, which draw nets of a picture differently than the tests on the computer. */
   @Test
   fun bothNinjasAreDrawnOnARealScreen() {

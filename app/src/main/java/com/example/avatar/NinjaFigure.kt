@@ -3,6 +3,9 @@ package com.example.avatar
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Region
+import android.os.Build
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
@@ -11,6 +14,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The living ninja. He is always one of the user's own drawings, never bent into another pose: what moves are his head, his eyes and brows,
@@ -39,6 +43,13 @@ class NinjaFigure(val actor: Actor = Actor()) {
     /** The color of his voice, and of his eyes as far as they have one. */
     var light = MaskLight.Green.color!!
 
+    /** Nothing waves, turns or sways. Only his eyes and his voice go on. */
+    var isCalm = false
+        set(value) {
+            field = value
+            actor.isCalm = value
+        }
+
     val bars = VoiceBars()
     private var eyes: Eyes? = null
     private var clock = 0f
@@ -52,7 +63,7 @@ class NinjaFigure(val actor: Actor = Actor()) {
     private val spot = FloatArray(2)
 
     fun update(seconds: Float, mouth: FloatArray?) {
-        clock += seconds
+        if (!isCalm) clock += seconds
         actor.isSpeaking = mouth != null
         actor.update(seconds)
         bars.update(seconds, mouth)
@@ -109,10 +120,45 @@ class NinjaFigure(val actor: Actor = Actor()) {
         fitted(canvas, scale, LOW, 804f, scope.size.width / 2, scope.size.height * FEET) {
             if (isMirrored) canvas.scale(-1f, 1f, LOW, 0f)
             canvas.scale(1f, 1 + breath(0.002f), LOW, 804f)
-            still(canvas, art["a_low"])
+            nodding(canvas, art["a_low"])
             val since = actor.time - THROWS
             if (actor.move == Move.Throw && since > 0f) star(canvas, art, 262f - since * 1_500, 190f - since * 60, since * 1_900, 3)
         }
+    }
+
+    /**
+     * In his low stance, his head turns a little too. It is not cut out for that: what lies around it goes along softly, and nothing else moves.
+     */
+    private fun nodding(canvas: Canvas, layer: Layer) {
+        val crop = nod?.takeIf { it.first === layer }?.second ?: layer.part(NOD).also { nod = layer to it }
+        canvas.save()
+        canvas.without(NOD)
+        still(canvas, layer)
+        canvas.restore()
+        canvas.save()
+        canvas.clipRect(NOD.left, NOD.top - 60, NOD.right, NOD.bottom)
+        val turn = actor.head
+        val lean = turn.lean * 0.8f
+        mesh(canvas, crop, NOD_COLUMNS, NOD_ROWS) { x, y, i ->
+            val beside = if (x < NOD_X) 1 - smooth(66f, 84f, NOD_X - x) else 1 - smooth(75f, 195f, x - NOD_X)
+            val along = beside * (1 - smooth(64f, 112f, y - NOD_Y))
+            // His face is round, and its middle comes nearer.
+            val near = sqrt((1 - ((x - NOD_X) / 62).let { it * it } - ((y - NOD_Y - 26) / 72).let { it * it }).coerceAtLeast(0f))
+            val byX = x - NOD_X
+            val byY = y - (NOD_Y + 86)
+            net[i] = x + along * (byX * (cos(lean) - 1) - byY * sin(lean) + turn.aside * (5 + 15 * near))
+            net[i + 1] = y + along * (byX * sin(lean) + byY * (cos(lean) - 1) - turn.up * (4 + 13 * near))
+        }
+        canvas.restore()
+    }
+
+    private var nod: Pair<Layer, Layer>? = null
+
+    private fun smooth(from: Float, to: Float, x: Float) = ((x - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+
+    private fun Canvas.without(room: RectF) {
+        @Suppress("DEPRECATION") // The newer way needs Android 8.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) clipOutRect(room) else clipRect(room, Region.Op.DIFFERENCE)
     }
 
     private fun behindHead(canvas: Canvas, art: NinjaArt, warp: HeadWarp) {
@@ -196,15 +242,15 @@ class NinjaFigure(val actor: Actor = Actor()) {
         canvas.restore()
     }
 
-    private val net = FloatArray((COLUMNS + 1) * (ROWS + 1) * 2)
+    private val net = FloatArray((NOD_COLUMNS + 1) * (NOD_ROWS + 1) * 2)
 
-    private inline fun mesh(canvas: Canvas, layer: Layer, place: (Float, Float, Int) -> Unit) {
+    private inline fun mesh(canvas: Canvas, layer: Layer, columns: Int = COLUMNS, rows: Int = ROWS, place: (Float, Float, Int) -> Unit) {
         var i = 0
-        for (row in 0..ROWS) for (column in 0..COLUMNS) {
-            place(layer.x + layer.wide * column / COLUMNS, layer.y + layer.high * row / ROWS, i)
+        for (row in 0..rows) for (column in 0..columns) {
+            place(layer.x + layer.wide * column / columns, layer.y + layer.high * row / rows, i)
             i += 2
         }
-        canvas.drawBitmapMesh(layer.picture, COLUMNS, ROWS, net, 0, null, 0, paint)
+        canvas.drawBitmapMesh(layer.picture, columns, rows, net, 0, null, 0, paint)
     }
 
     private fun turned(canvas: Canvas, layer: Layer, warp: HeadWarp, depth: Float = Float.NaN) = mesh(canvas, layer) { x, y, i -> warp.place(x, y, net, i, depth) }
@@ -262,6 +308,13 @@ class NinjaFigure(val actor: Actor = Actor()) {
         private const val TALL = 0.90f
         private const val COLUMNS = 12
         private const val ROWS = 14
+
+        /** The middle of his head in the low stance, and what goes along with it. */
+        private const val NOD_X = 668f
+        private const val NOD_Y = 124f
+        private val NOD = RectF(580f, 30f, 872f, 242f)
+        private const val NOD_COLUMNS = 24
+        private const val NOD_ROWS = 18
 
         /** The middle of his low stance. */
         private const val LOW = 586f

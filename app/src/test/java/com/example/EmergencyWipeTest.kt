@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.net.Uri
+import android.os.Environment
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CompanionDatabase
@@ -13,6 +14,7 @@ import com.example.dictionary.DictionarySync
 import com.example.dictionary.LivingDictionary
 import com.example.dictionary.SyncPlace
 import com.example.ui.CompanionViewModel
+import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -57,6 +59,16 @@ class EmergencyWipeTest {
 
     waitUntil("the folder is still known") { !DictionarySync(application).hasFolder }
     assertTrue("the words survived", runBlocking { dictionary.load() }.entries.isEmpty())
+  }
+
+  @Test
+  fun `code red wipe empties the caches, and takes the user's clips and papers along`() {
+    val files = listOf(File(application.cacheDir, "voice-1.wav"), File(application.filesDir, "ninja_clips/1_Flip.webp"), File(application.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "letter.pdf"))
+    files.forEach { it.parentFile!!.mkdirs(); it.writeText("private") }
+
+    CompanionViewModel(application).executeEmergencyWipe()
+
+    waitUntil("something private survived") { files.none(File::exists) }
   }
 
   @Test

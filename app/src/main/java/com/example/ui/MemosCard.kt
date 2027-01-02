@@ -56,7 +56,7 @@ fun MemosCard() {
     ForgedCard {
         Heading("VOICE MEMOS")
         Gap(8.dp)
-        Body("Recorded with the red button on the Ninja Seek keyboard, uncompressed and encrypted on this phone.")
+        Body("Recorded with the red button on the Ninja Seek keyboard, uncompressed and encrypted on this phone. The screen stays on while you record. Closing the keyboard ends the memo.")
         problem?.let {
             Gap(8.dp)
             Note(it, color = WarningOrange)

@@ -66,6 +66,9 @@ class Actor(private val random: Random = Random.Default) {
     /** True while a voice is sounding. */
     var isSpeaking = false
 
+    /** He holds his head still, and no move of his goes on. */
+    var isCalm = false
+
     private var then = Move.Idle
 
     /** How much his brows go along with his voice. */
@@ -113,6 +116,13 @@ class Actor(private val random: Random = Random.Default) {
     }
 
     private fun lookAround(seconds: Float) {
+        if (isCalm) {
+            held = HeadTurn()
+            head = held
+            gaze = 0f to 0f
+            time = 0f
+            return
+        }
         if (clock >= lookAt) {
             lookAt = clock + if (isSpeaking) between(0.8f, 2.4f) else between(1.2f, 4f)
             headGoal = newDirection()

@@ -113,7 +113,7 @@ internal fun StealthCard(settings: KeyboardSettings, change: ((KeyboardSettings)
         Heading("SHIELD AND STEALTH")
         Gap(14.dp)
         Setting("Incognito shield", "In every app: nothing is remembered, learned or kept from the clipboard, and no AI in the cloud is asked. It stays up until you take it down.", isUp) { incognito.isOn = !isUp }
-        Setting("Detonator", "Hold the space bar for two and a half seconds to blow up the whole text in the field, the last copy and everything in the drawers. Nothing brings it back. Let go early and nothing happens.", settings.detonator) {
+        Setting("Detonator", "Hold the space bar for two and a half seconds to blow up the whole text in the field, the last copy, also in CLIPS, and everything that was just caught. Nothing brings it back. Let go early and nothing happens.", settings.detonator) {
             change { it.copy(detonator = !it.detonator) }
         }
         Setting("Live bar", "A narrow row above the keys with your unread messages, the VPN and whatever else is going on. It is only there while there is something to say.", settings.liveBar) {
@@ -134,7 +134,7 @@ internal fun MessagesCard() {
         Gap(12.dp)
         Label(if (isAllowed) "SWITCHED ON" else "SWITCHED OFF", color = if (isAllowed) SuccessGreen else SteelQuiet)
         Gap(6.dp)
-        Note("For this, Android has to let the app see your notifications. They stay in the phone's memory, are saved nowhere and go to nobody.")
+        Note("For this, Android has to let the app see your notifications. They stay in the phone's memory, are saved nowhere and go to nobody, also when they are read to you.")
         Gap(14.dp)
         ForgedButton(if (isAllowed) "TAKE IT BACK" else "ALLOW IT", if (isAllowed) SmallSteelForge else GoldPlateForge, { context.open { Unread.permissionPage(context) } }, Modifier.fillMaxWidth().testTag("messages_allow"))
     }

@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.Security
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -108,12 +109,36 @@ class MemosTest {
     assertFalse("only one at a time", recorder.start())
     assertTrue(Quiet.isListening.value)
     waitUntil { (recorder.length.value ?: 0) > 0 }
+    assertEquals("not in the list before it is over", 0, runBlocking { memos.all.first().size })
     recorder.stop()
     waitUntil { !Quiet.isListening.value }
     waitUntil { runBlocking { memos.all.first().size == 1 } }
 
     assertNull(recorder.length.value)
     assertTrue(runBlocking { memos.all.first() }.single().length > 0)
+  }
+
+  /** Its key went into the vault before the first word. */
+  @Test
+  fun `a memo that was cut off by an empty battery can still be heard`() = runBlocking {
+    val key = files.newKey()
+    memos.add(Memo("memo-9", "Long call", 9, 0, Base64.encodeToString(key, Base64.NO_WRAP)))
+    files.Writer("memo-9", key).use { it.write(sound) }
+
+    val memo = memos.all.first().single()
+    assertEquals(1_000L, memo.length)
+    assertEquals(sound.size + 44, ByteArrayOutputStream().also { memos.export(memo, it) }.size())
+  }
+
+  @Test
+  fun `if the vault does not take the key, nothing is recorded, and the user is told`() {
+    shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    Security.removeProvider("AndroidKeyStore")
+    var isTold = false
+    MemoRecorder(context, CoroutineScope(Dispatchers.Default + job), onShut = { isTold = true }).start()
+    waitUntil { isTold && !Quiet.isListening.value }
+
+    assertFalse(File(context.filesDir, "vault_files").list().orEmpty().any { it.startsWith("memo") })
   }
 
   private fun waitUntil(isSo: () -> Boolean) {

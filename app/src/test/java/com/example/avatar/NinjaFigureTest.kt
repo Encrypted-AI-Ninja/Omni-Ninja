@@ -146,6 +146,38 @@ class NinjaFigureTest {
     for ((a, b) in pictures.zipWithNext()) assertTrue(a.count { true } > 0 && (0 until 219).sumOf { y -> (0 until 200).count { x -> a.getPixel(x, y) != b.getPixel(x, y) } } > 2_000)
   }
 
+  private fun Bitmap.differs(other: Bitmap, y: IntRange) = y.sumOf { row -> (0 until width).count { getPixel(it, row) != other.getPixel(it, row) } }
+
+  @Test
+  fun `in his low stance his head turns too, and the rest of him stays as it is drawn`() {
+    val him = figure(NinjaStyle.Spiky, Shot.Full)
+    him.isCalm = true // No breath.
+    him.actor.play(Move.Crouch)
+    him.wait(1f)
+    val before = him.picture(660, 1_000)
+    him.actor.isCalm = false
+    him.wait(6f)
+    val after = him.picture(660, 1_000)
+
+    assertTrue("his head", before.differs(after, 250..460) > 3_000)
+    assertEquals("his legs", 0, before.differs(after, 560..999))
+  }
+
+  /** For people who get dizzy when things move. */
+  @Test
+  fun `in calm mode only his eyes and his voice go on`() {
+    for (style in NinjaStyle.entries) {
+      val him = figure(style, Shot.Bust)
+      him.isCalm = true
+      him.wait(0.5f)
+      val before = him.picture()
+      him.wait(1f) // He does not blink before the second one is over.
+      assertEquals("$style", 0, before.differs(him.picture(), 0..437))
+      him.wait(0.3f, voice)
+      assertTrue(him.picture().mask() > 60)
+    }
+  }
+
   @Test
   fun `a turn to one side is the mirror of the other, and looking ahead changes nothing`() {
     val out = FloatArray(2)

@@ -252,6 +252,52 @@ class VoicesTest {
     assertNotNull(Sound.ofWav(sound.toWav().copyOf(120)))
   }
 
+  /** Whoever is on the other end would hear it. */
+  @Test
+  fun `during a phone call nothing is said`() {
+    shadowOf(context.getSystemService(AudioManager::class.java)).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+    say("Your results are here. Please call the clinic.")
+
+    assertEquals(0, players.sumOf { it.starts })
+    assertEquals("the sound was left open", players.size, players.sumOf { it.stops })
+    assertFalse(speaker.isSpeaking.value)
+  }
+
+  /** Some speech services hand over an empty file for words that they don't know. Android's sound can't play that. */
+  @Test
+  fun `an empty sound is skipped, and a broken one is only silence`() {
+    assertTrue(onPhone { speaker.play(Sound(ShortArray(0), 24_000)) })
+    assertEquals(0, players.size)
+
+    val broken = Speaker(context, LipSync(context)) { FakePlayer(it) { throw IllegalStateException("no sound server") } }
+    assertFalse(onPhone { broken.play(Sound(ShortArray(480), 24_000)) })
+    assertFalse(broken.isSpeaking.value)
+  }
+
+  @Test
+  fun `words that stay here are never sent to Google`() {
+    saveKey()
+    voices.source.value = VoiceSource.Gemini
+
+    assertTrue(onPhone { voices.say("Uncle Bob says: call me back.", Talker.Reader, staysHere = true) })
+
+    assertEquals(0, google.requests.size)
+    assertEquals(listOf("Uncle Bob says: call me back."), phone.read)
+  }
+
+  /** Piece by piece, the number would be torn from the word that gives it away. */
+  @Test
+  fun `with the privacy switch on, one private detail keeps the whole text here`() {
+    saveKey()
+    voices.source.value = VoiceSource.Gemini
+    SavedSwitch.privacy(context).isOn = true
+
+    assertTrue(say("Hello, this is about my benefits and the account no. 8833-1290. Please call me."))
+
+    assertEquals(0, google.requests.size)
+    assertTrue(phone.read.size > 1)
+  }
+
   /** Or else Android runs out of sounds after a while. */
   @Test
   fun `a voice that is stopped in the moment it is opened never sounds, and is closed again`() {

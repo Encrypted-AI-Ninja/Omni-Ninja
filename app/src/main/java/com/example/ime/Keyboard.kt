@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** What takes the place of the keys, or joins them. */
@@ -106,7 +107,7 @@ class Keyboard(
     val ai = AiCore(context, scope, brains, local) { settings }
     val review = Review(scope, brains, local)
     val replies = Replies(context) { settings }
-    val recorder = MemoRecorder(context, scope)
+    val recorder = MemoRecorder(context, scope, onShut = { notice = VAULT_SHUT })
     val live = Live(context, scope, recorder)
     val catches = Catches(context)
     private val voices = Voices.of(context)
@@ -122,7 +123,10 @@ class Keyboard(
     }
 
     /** Learns from what the user corrects after voice typing. */
-    private val coach = VoiceCoach(context, scope, { typist }, { !isDiscreet }, { notice = it })
+    private val coach = VoiceCoach(context, scope, { typist }, { !isDiscreet }, {
+        notice = it
+        canUndoNotice = true
+    })
 
     val dictation = Dictation(context, phone::askForMicrophone, coach) { target }
 
@@ -170,7 +174,16 @@ class Keyboard(
         private set
 
     /** Something the user has to know, such as why a button did nothing. */
-    var notice by mutableStateOf<String?>(null)
+    private var message by mutableStateOf<String?>(null)
+    var notice: String?
+        get() = message
+        set(value) {
+            message = value
+            canUndoNotice = false
+        }
+
+    /** True if the message is about something that UNDO takes back. */
+    var canUndoNotice by mutableStateOf(false)
         private set
 
     /** What was just taken or picked, and the words that were read from it. */
@@ -201,6 +214,9 @@ class Keyboard(
     /** True after a sign on one of the symbol pages. The next space leads back to the letters. */
     private var hasTypedSign = false
 
+    /** True if the keyboard was closed while the user recorded something. */
+    private var hasCutMemo = false
+
     init {
         scope.launch { savedSettings.changes.collect { settings = it } }
         scope.launch { Macros(context).all.collect { macros = it } }
@@ -208,7 +224,6 @@ class Keyboard(
         scope.launch { clipboard.copies().collect { keepCopy(it) } }
         scope.launch { catches.all.collect { caught = it } }
         scope.launch { catches.words.collect { caughtWords = it } }
-        scope.launch { catches.clean() }
         scope.launch { incognito.changes.collect { isIncognito = it } }
         // The phone's own AI works only for the app that is in front. This is how slot 4 gets there.
         brains.askPhone = { local.ask(it) }
@@ -216,6 +231,13 @@ class Keyboard(
     }
 
     // --- The text field ---
+
+    /** True if the user has to do something in a panel that should still be there after the phone was turned or unfolded. */
+    private fun isUnfinished(next: Typist) = when (panel) {
+        Panel.Review -> review.source.isNotBlank() && review.source == next.wholeText()
+        Panel.Messages -> replies.to != null
+        else -> false
+    }
 
     /** @param isSameField true if the app only starts its field again, as some do after every letter */
     fun open(connection: InputConnection, info: EditorInfo, isSameField: Boolean = false) {
@@ -230,7 +252,7 @@ class Keyboard(
         if (isSameField && last?.shift == Shift.Locked) next.lockShift()
         if (!isSameField || last == null || last.field.wantsNumbers != next.field.wantsNumbers) page = openingPage(next.field)
         if (!isSameField) {
-            if (!isAway && !isBack || last?.field?.isSameAs(next.field) != true) {
+            if (!isAway && !isBack && !isUnfinished(next) || last?.field?.isSameAs(next.field) != true) {
                 panel = Panel.None
                 isBack = false
                 ai.reset()
@@ -241,7 +263,8 @@ class Keyboard(
         typist = next
         isLocked = lock.isDeviceLocked
         isOpen = true
-        notice = null
+        notice = if (hasCutMemo) MEMO_ENDED else null
+        hasCutMemo = false
         live.look()
     }
 
@@ -260,12 +283,14 @@ class Keyboard(
         coach.leave()
         typist?.leave()
         speller.forget()
+        scope.launch { catches.clean() }
         val isAnswered = isBack && ai.state !is AiCore.State.Thinking
         if (!isAway && !isAnswered) {
             ai.stop()
             review.stop()
         }
         // A keyboard that is gone hears nothing.
+        if (recorder.isOn) hasCutMemo = true
         recorder.stop()
         if (!isXRayLocked) isXRay = false
         fuse = null
@@ -354,6 +379,7 @@ class Keyboard(
         speller.forget()
         coach.forget()
         catches.dropAll()
+        clipboard.clip()?.texts().orEmpty().forEach { copy -> scope.launch { savedClips.forget(copy) } }
         clipboard.forgetCopy()
         hasTypedSign = false
         phone.feel(Touch.Boom, settings)
@@ -440,6 +466,11 @@ class Keyboard(
         notice = null
     }
 
+    fun undoNotice() {
+        closeNotice()
+        undo()
+    }
+
     // --- Looking through ---
 
     fun holdXRay(isHeld: Boolean) {
@@ -466,11 +497,7 @@ class Keyboard(
 
     /** Reads the selection or the whole text. The same button stops it. */
     fun readAloud() {
-        if (live.isReading || reading?.isActive == true) {
-            reading?.cancel()
-            voices.stop()
-            return
-        }
+        if (live.isReading) return stopReading()
         val words = typist?.wholeText().orEmpty()
         when {
             isLocked -> notice = LOCKED
@@ -480,9 +507,25 @@ class Keyboard(
         }
     }
 
-    fun read(words: String) {
+    private fun stopReading() {
+        if (!live.isReading) return
         reading?.cancel()
-        reading = scope.launch { if (!voices.say(words, Talker.Reader)) notice = NO_VOICE }
+        voices.stop()
+    }
+
+    /** @param staysHere true for words that go to nobody, such as the messages of others */
+    fun read(words: String, staysHere: Boolean = false) {
+        reading?.cancel()
+        dictation.stop()
+        if (voices.isOnCall) {
+            notice = ON_CALL
+            return
+        }
+        live.isReading = true
+        val now = scope.launch { if (!voices.say(words, Talker.Reader, staysHere)) notice = NO_VOICE }
+        reading = now
+        // Not when the keyboard itself has ended: then nobody looks any more.
+        now.invokeOnCompletion { if (reading === now && scope.isActive) live.isReading = false }
     }
 
     /** The red button. */
@@ -557,6 +600,12 @@ class Keyboard(
 
     /** Listens and types what the user says. The words go where the keys type, so a panel that hides the keys closes. */
     fun startDictation() {
+        if (recorder.isOn) {
+            notice = RECORDING
+            return
+        }
+        // Or else the phone types what it is reading.
+        stopReading()
         if (panel != Panel.None && target === typist) show(Panel.None)
         dictation.start()
     }
@@ -682,6 +731,10 @@ class Keyboard(
         /** In pixels: the shorter side of a picture whose words are to be read. */
         private const val READABLE = 1_100
 
+        const val RECORDING = "The red recorder has the microphone. Stop it first."
+        const val ON_CALL = "You are on a call, and the others would hear it. I read it to you afterwards."
+        const val VAULT_SHUT = "The vault did not open, so nothing was recorded. Try it once more."
+        const val MEMO_ENDED = "The keyboard was closed, so the memo ended there. What was said until then is in your vault."
         const val LOCKED = "Unlock the phone first."
         private const val MAKING_DROP = "Packing the debug drop..."
         private const val DROP_READY = "The debug drop is ready. Its notification leads to it."

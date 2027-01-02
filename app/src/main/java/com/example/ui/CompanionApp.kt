@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -56,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -798,7 +798,7 @@ fun NinjaOverlayButton() {
     SavedSwitchRow(
         remember { ninjaRoams(context) },
         "Let him roam",
-        "He runs, trains and throws stars along the edge of the screen and on the rim of the Ninja Seek keyboard. Off, he stays where you put him.",
+        "He stands, crouches, spins his star and jumps through smoke, along the lower edge of the screen and on the rim of the Ninja Seek keyboard. Off, he stays where you put him.",
         "switch_ninja_roams"
     )
 }
@@ -1024,7 +1024,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
         // Active Call Advocacy Row
         ForgedCard(
             plates = AllCorners - AbsoluteAlignment.TopRight,
-            art = { Art(R.drawable.seal_ronin_ninja, AbsoluteAlignment.TopRight, 34.dp, alpha = 0.85f, x = (-14).dp, y = 11.dp) }
+            art = { Art(R.drawable.seal_ninja, AbsoluteAlignment.TopRight, 21.dp, alpha = 0.85f, x = (-14).dp, y = 11.dp) }
         ) {
             Heading("BLOCK 1: CALL ADVOCACY PIPELINE", Modifier.padding(end = 40.dp))
             Gap(14.dp)
@@ -1613,7 +1613,7 @@ fun VaultTab(viewModel: CompanionViewModel) {
         // Connected Cards Fraud lockdown card
         ForgedCard(
             edge = if (isFraudLocked) Color(0xFFE0474B) else SteelEdge,
-            art = { Art(R.drawable.seal_ronin_ninja, AbsoluteAlignment.TopRight, 34.dp, alpha = 0.85f, x = (-9).dp, y = 9.dp) }
+            art = { Art(R.drawable.seal_ninja, AbsoluteAlignment.TopRight, 21.dp, alpha = 0.85f, x = (-9).dp, y = 9.dp) }
         ) {
             Heading("BLOCK 4: Connected Card Lock", Modifier.padding(end = 36.dp))
             Gap(6.dp)

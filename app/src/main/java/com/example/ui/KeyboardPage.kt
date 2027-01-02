@@ -110,7 +110,7 @@ fun KeyboardCard() {
     ForgedCard {
         Heading("NINJA SEEK KEYBOARD")
         Gap(8.dp)
-        Body("Your own keyboard, in every app. It fixes typos, writes with Gemini and Claude, types what you say and keeps what you copy.")
+        Body("Your own keyboard, in every app. It fixes typos, writes with your AI crew, types what you say and keeps what you copy.")
         Gap(12.dp)
         when (state) {
             KeyboardSetup.State.Off -> Label("NOT TURNED ON YET", color = WarningOrange)
@@ -246,7 +246,7 @@ private fun TurnOnCard(setup: KeyboardSetup, state: KeyboardSetup.State) {
         Gap(16.dp)
         Note(
             "Android warns you about every extra keyboard, because a keyboard sees what you type. Ninja Seek keeps it on " +
-                "this phone. Only AI CORE sends text to Gemini or Claude, and only when you tap one of its buttons.",
+                "this phone. Text only leaves it when you tap AI CORE, PROOFREAD or, with Google's voice, READ ALOUD. It then goes to the AI that you have chosen.",
         )
     }
 }

@@ -10,8 +10,13 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,14 +37,36 @@ class PhoneVoice(private val context: Context) : Voice {
     private var engine: TextToSpeech? = null
     private val waiting = mutableMapOf<String, (Boolean) -> Unit>()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var rest: Job? = null
+
     override suspend fun read(words: String, tone: Tone): Sound? = one.withLock {
+        rest?.cancel()
+        try {
+            tryToRead(words, tone) ?: if (engine == null) tryToRead(words, tone) else null
+        } finally {
+            // The speech service is large. It may go when nobody needs it.
+            rest = scope.launch {
+                delay(REST)
+                one.withLock { letGo() }
+            }
+        }
+    }
+
+    private fun letGo() {
+        engine?.shutdown()
+        engine = null
+    }
+
+    /** If the speech service is gone, for example after an update, the next try gets a new one. */
+    private suspend fun tryToRead(words: String, tone: Tone): Sound? {
         val engine = engine ?: start()?.also { engine = it } ?: return null
         val file = File(context.cacheDir, "voice-${UUID.randomUUID()}.wav")
-        try {
-            engine.setPitch(tone.pitch)
-            engine.setSpeechRate(tone.speed)
-            val isDone = withTimeoutOrNull(PATIENCE) { write(engine, words, file) } ?: false
-            if (!isDone) return null
+        return try {
+            val isReady = engine.setPitch(tone.pitch) == TextToSpeech.SUCCESS && engine.setSpeechRate(tone.speed) == TextToSpeech.SUCCESS
+            val isDone = if (isReady) withTimeoutOrNull(PATIENCE) { write(engine, words, file) } else null
+            if (isDone == null) letGo()
+            if (isDone != true) return null
             withContext(Dispatchers.IO) { Sound.ofWav(file.readBytes()) }
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { file.delete() }
@@ -50,7 +77,10 @@ class PhoneVoice(private val context: Context) : Voice {
         val id = file.name
         synchronized(waiting) { waiting[id] = { if (done.isActive) done.resume(it) } }
         done.invokeOnCancellation { synchronized(waiting) { waiting -= id } }
-        if (engine.synthesizeToFile(words.take(TextToSpeech.getMaxSpeechInputLength() - 1), Bundle(), file, id) != TextToSpeech.SUCCESS) finish(id, false)
+        if (engine.synthesizeToFile(words.take(TextToSpeech.getMaxSpeechInputLength() - 1), Bundle(), file, id) != TextToSpeech.SUCCESS) {
+            letGo()
+            finish(id, false)
+        }
     }
 
     private fun finish(id: String?, isGood: Boolean) {
@@ -83,5 +113,6 @@ class PhoneVoice(private val context: Context) : Voice {
     private companion object {
         /** In milliseconds. */
         const val PATIENCE = 20_000L
+        const val REST = 180_000L
     }
 }

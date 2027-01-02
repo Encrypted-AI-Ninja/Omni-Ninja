@@ -53,17 +53,26 @@ class Voices(
     /** What is being said right now, for people who would rather read it. */
     val line: StateFlow<String?> = _line.asStateFlow()
 
+    /** True during a phone call. Nothing is said then. */
+    val isOnCall get() = speaker.isOnCall
+
     /** True from the first word to the last, also in the short silence between two sentences. */
     val isBusy get() = turn != null
 
-    /** Returns when everything is said, or when somebody else has taken the word. False if there was no voice, or if it gave up before the end. */
-    suspend fun say(words: String, by: Talker = Talker.Ninja): Boolean = say(listOf(Line(by, words)))
+    /**
+     * Returns when everything is said, or when somebody else has taken the word. False if there was no voice, or if it gave up before the end.
+     *
+     * @param staysHere true if the words must not leave the phone, whatever voice the user has chosen
+     */
+    suspend fun say(words: String, by: Talker = Talker.Ninja, staysHere: Boolean = false): Boolean = say(listOf(Line(by, words)), staysHere)
 
     /** A whole conversation. @param onLine is told which line begins */
-    suspend fun say(lines: List<Line>, onLine: (Int) -> Unit = {}): Boolean = withWord { isMine ->
+    suspend fun say(lines: List<Line>, staysHere: Boolean = false, onLine: (Int) -> Unit = {}): Boolean = withWord { isMine ->
         // A long text takes a moment.
         val parts = if (lines.sumOf { it.words.length } < 2_000) partsOf(lines) else withContext(Dispatchers.Default) { partsOf(lines) }
-        val call = Call()
+        // One private detail keeps the whole text here. Piece by piece, a number would be torn from the word that gives it away.
+        val isPrivate = privacy.isOn && withContext(Dispatchers.Default) { Scrubber.isSensitive(lines.joinToString("\n") { it.words }) }
+        val call = Call(isGoogleOut = staysHere || isPrivate)
         // The next part is made while this one plays, so that there is no gap.
         var next = parts.firstOrNull()?.let { async { sound(it, call) } }
         for ((i, part) in parts.withIndex()) {
@@ -115,15 +124,12 @@ class Voices(
     private var turn: Any? = null
 
     /** Once Google has said no, the phone reads the rest of the text. Or else the voice would change back and forth. */
-    private class Call {
-        @Volatile var isGoogleOut = false
-    }
+    private class Call(@Volatile var isGoogleOut: Boolean)
 
     private suspend fun sound(part: Part, call: Call): Sound? {
         val (words, by) = part.words to part.by
         // Private details are hidden from Google by not asking it at all. A voice can't read a placeholder.
-        val isTooPrivate = privacy.isOn && Scrubber.isSensitive(words)
-        if (source.value == VoiceSource.Gemini && !isTooPrivate && !call.isGoogleOut) {
+        if (source.value == VoiceSource.Gemini && !call.isGoogleOut) {
             pathways.whileCloudIsOpen { cloud.read(words, profile(context, by).value, by.style) ?: NOTHING }?.takeIf { it !== NOTHING }?.let { return it }
             call.isGoogleOut = true
         }

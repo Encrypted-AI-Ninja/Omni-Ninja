@@ -1,6 +1,7 @@
 package com.example.read
 
 import android.app.Application
+import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeBrain
 import com.example.FakeChatServer
@@ -342,6 +343,16 @@ class ReaderTest {
     pass()
     assertEquals(listOf(1, 0), players.map { it.stops })
     assertEquals(Reads.Picked, next.reads)
+  }
+
+  @Test
+  fun `during a call nothing is read out, and the window says why`() {
+    context.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_CALL
+    open("Dear customer.")
+    reader.readAloud()
+
+    assertEquals(Reader.ON_CALL, reader.notice)
+    assertNull(reader.reads)
   }
 
   @Test

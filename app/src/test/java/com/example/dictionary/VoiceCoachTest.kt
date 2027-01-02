@@ -237,7 +237,7 @@ class VoiceCoachTest {
     assertEquals("Dear Jim,", phone.text)
     assertTrue(phone.keyboard.notice.orEmpty(), "get on the ground" in phone.keyboard.notice.orEmpty())
 
-    phone.tap("Undo")
+    phone.tap("UNDO")
     assertEquals("Dear Jim, get on the ground!", phone.text)
     phone.close()
     waitFor { book -> book.noise.none { it.line == "get on the ground" && it.isOn } }

@@ -45,6 +45,8 @@ import com.example.ui.theme.SteelEdge
 import com.example.ui.theme.SteelPit
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarningOrange
+import com.example.voice.VoiceSource
+import com.example.voice.Voices
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -109,6 +111,8 @@ private fun CloudPathway(pathways: Pathways) {
         Note("Offline mode is on and stops the cloud anyway.", color = WarningOrange)
     }
     Gap(12.dp)
+    val context = LocalContext.current
+    val hasGoogleVoice = remember { Voices.source(context) }.let { source -> source.changes.collectAsState(source.value).value == VoiceSource.Gemini }
     @Composable
     fun Choice(choice: Team, modifier: Modifier) = Choice(choice.label, choice == team, { pathways.team = choice }, modifier.testTag("team_${choice.name}"))
     Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
@@ -121,7 +125,7 @@ private fun CloudPathway(pathways: Pathways) {
     }
     Gap(8.dp)
     Note(
-        team.only?.let { "Everything goes to ${it.agent}. The others get nothing." }
+        team.only?.let { "Everything goes to ${it.agent}. The others get nothing." + if (hasGoogleVoice && it != Brain.Gemini) " Google still gets what is read out loud, because you chose its voice in the Dojo." else "" }
             ?: "Cypher does the quick work on the keyboard. Sugartaint does chat and scans. Each can check the others. Who has no key leaves the work to the next one.",
     )
 }

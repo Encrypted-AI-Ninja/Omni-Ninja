@@ -253,6 +253,10 @@ class Reader(
         val answer = state as? State.Answer
         val lines = answer?.lines ?: listOf(Line(Talker.Reader, answer?.words ?: picked.words))
         if (lines.all { it.words.isBlank() }) return
+        if (voices.isOnCall) {
+            notice = ON_CALL
+            return
+        }
         reads = if (answer == null) Reads.Picked else Reads.Answer
         reading = scope.launch {
             val isGood = voices.say(lines) { line = it }
@@ -285,6 +289,7 @@ class Reader(
         const val ONLY_ADDRESS = "Only the address of the page came along, not what stands on it. Go back to the page, highlight the words, and pick Omni Ninja in the little menu that pops up."
         const val CUT_OFF = "Android hands over 100,000 letters at most, so the end may be missing. Highlight the rest by itself."
         const val NO_VOICE = "The voice did not work. Tap READ ALOUD to try again. If it stays silent, Android's settings for text-to-speech can install a voice."
+        const val ON_CALL = "You are on a call, and the others would hear it. Tap READ ALOUD afterwards."
         const val NOTHING = "There are no words in it that I could read out loud."
         const val QUIET = "The ninja is muted, in his cage or listening, so I did not start by myself. Tap READ ALOUD to hear it."
         private const val STILL_READS = "Reading aloud works all the same."

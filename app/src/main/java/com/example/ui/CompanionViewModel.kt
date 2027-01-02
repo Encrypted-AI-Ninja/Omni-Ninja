@@ -4,26 +4,29 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
+import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.avatar.ActionClips
 import com.example.data.*
-import com.example.grab.Catches
 import com.example.debug.DebugDrop
 import com.example.debug.DropFolders
 import com.example.debug.RoninDebugChopperWorker
 import com.example.dictionary.DictionarySync
+import com.example.grab.Catches
 import com.example.ime.Clips
+import com.example.paper.forgetPages
 import com.example.voice.Voices
+import java.text.SimpleDateFormat
+import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.*
 
 data class ChatMessage(
     val sender: String, // "User", "Ninja"
@@ -393,6 +396,7 @@ class CompanionViewModel @JvmOverloads constructor(
         
         // Check "kick rocks" Command
         if (text.lowercase().contains("kick rocks")) {
+            Bounds(getApplication()).start(60_000)
             _chatMessages.update { it + ChatMessage("User", text) }
             _chatMessages.update { it + ChatMessage("Ninja", "Acknowledged. Visual avatar retreating. Boundaries logged. Silently guarding parameters in background...") }
             viewModelScope.launch {
@@ -880,6 +884,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
     }
 
     fun clearBoundaryRetreat() {
+        Bounds(getApplication()).end()
         viewModelScope.launch {
             val current = profile.value
             repository.updateProfile(current.copy(boundaryUntil = 0))
@@ -1117,6 +1122,11 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             Vault(getApplication()).eraseAll()
             VaultFiles(getApplication()).eraseAll()
             Catches(getApplication()).dropAll()
+            forgetPages(getApplication())
+            withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                listOfNotNull(app.cacheDir, app.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), ActionClips.folder(app)).flatMap { it.listFiles().orEmpty().toList() }.forEach { it.deleteRecursively() }
+            }
             DictionarySync(getApplication()).forgetAll()
             RoninDebugChopperWorker.wipe(getApplication())
             _debugDrop.value = null

@@ -275,16 +275,16 @@ private fun DrawerTool(tool: Tool, keyboard: Keyboard, look: KeyLook, modifier: 
 
 // --- What is going on ---
 
-private class Pill(val text: String, val about: String, val color: Color, val onClick: () -> Unit)
+private class Pill(val text: String, val about: String, val color: Color, val isRecording: Boolean = false, val onClick: () -> Unit)
 
 @Composable
 private fun pills(keyboard: Keyboard): List<Pill> = buildList {
     val live = keyboard.live
-    live.recording?.let { add(Pill("● ${clock(it)}", "Recording for ${clock(it)}. Tap to stop and keep it.", Bad, keyboard::record)) }
+    live.recording?.let { add(Pill("● ${clock(it)}", "Recording for ${clock(it)}. Tap to stop and keep it.", Bad, isRecording = true, onClick = keyboard::record)) }
     if (keyboard.isIncognito) add(Pill("INCOGNITO", "The incognito shield is up. Tap to take it down.", Warm) { keyboard.use(Tool.Incognito) })
-    if (live.isReading) add(Pill("■ READING", "Reading aloud. Tap to stop.", Good, keyboard::readAloud))
+    if (live.isReading) add(Pill("■ READING", "Reading aloud. Tap to stop.", Good, onClick = keyboard::readAloud))
     if (!keyboard.isLocked) for ((kind, count) in live.counts()) add(Pill("${kind.label} $count", "$count ${nameOf(kind, count)}. Tap to read.", Warm) { if (keyboard.panel != Panel.Messages) keyboard.show(Panel.Messages) })
-    if (live.hasProtonVpn) add(Pill(if (live.isVpnOn) "VPN ON" else "VPN OFF", if (live.isVpnOn) "The VPN is on. Tap to open Proton VPN." else "The VPN is off. Tap to open Proton VPN.", if (live.isVpnOn) Good else Bad, live::openVpn))
+    if (live.hasProtonVpn) add(Pill(if (live.isVpnOn) "VPN ON" else "VPN OFF", if (live.isVpnOn) "The VPN is on. Tap to open Proton VPN." else "The VPN is off. Tap to open Proton VPN.", if (live.isVpnOn) Good else Bad, onClick = live::openVpn))
     live.pile?.let { add(Pill("$it DOWNLOADS", "$it unsorted files lie in Downloads. Tap to sort them.", Warm) { keyboard.use(Tool.Batch) }) }
 }
 
@@ -300,9 +300,10 @@ internal fun clock(millis: Long) = "%d:%02d".format(millis / 60_000, millis / 1_
 /** A narrow row above the strip. It is only there while there is something to say. */
 @Composable
 internal fun LiveBar(keyboard: Keyboard, look: KeyLook) {
-    // A running recording is always shown, whatever the settings say.
-    val pills = pills(keyboard).filter { keyboard.settings.liveBar || keyboard.live.recording != null && it.text.startsWith("●") }
-    if (pills.isEmpty() || keyboard.isStealth || keyboard.isXRay) return
+    // A running recording is always shown, whatever the settings say, and also while the keyboard hides.
+    val isQuiet = !keyboard.settings.liveBar || keyboard.isStealth || keyboard.isXRay
+    val pills = pills(keyboard).filter { !isQuiet || it.isRecording }
+    if (pills.isEmpty()) return
     Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = look.side + 2.dp).horizontalScroll(rememberScrollState()).testTag("live_bar"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         for (pill in pills) {
             Box(

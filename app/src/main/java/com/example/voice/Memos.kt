@@ -27,7 +27,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,10 +60,19 @@ class Memos(private val context: Context) {
     private val saved = SecretList(context, "memos")
     private val files = VaultFiles(context)
 
-    /** Newest first. */
-    val all: Flow<List<Memo>> = saved.all.map { list -> list.mapNotNull(Memo::of) }
+    /** Newest first. One that is still being recorded does not count yet. */
+    val all: Flow<List<Memo>> = combine(saved.all, MemoRecorder.now) { list, now ->
+        list.mapNotNull(Memo::of).filter { it.id != now }.map { memo ->
+            // The phone went out in the middle of it.
+            if (memo.length > 0) memo else memo.copy(length = files.size(memo.id) / 2 * 1_000 / RATE)
+        }
+    }.flowOn(Dispatchers.IO)
 
-    suspend fun add(memo: Memo) = saved.change { listOf(memo.toJson()) + it }
+    /** False if the vault did not take it. */
+    suspend fun add(memo: Memo): Boolean = saved.change { listOf(memo.toJson()) + it }
+
+    /** It is over, and this long. */
+    suspend fun end(id: String, length: Long) = saved.change { list -> list.map { json -> Memo.of(json)?.takeIf { it.id == id }?.copy(length = length)?.toJson() ?: json } }
 
     suspend fun rename(memo: Memo, name: String) = saved.change { list -> list.map { if (Memo.of(it)?.id == memo.id) memo.copy(name = name).toJson() else it } }
 
@@ -112,7 +122,7 @@ class Memos(private val context: Context) {
  * The red button. It records as long as the keyboard is open and shows that it does, with a red light and the time. Closing the
  * keyboard ends the memo: nothing is ever recorded behind the user's back.
  */
-class MemoRecorder(private val context: Context, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis) {
+class MemoRecorder(private val context: Context, private val scope: CoroutineScope, private val time: () -> Long = System::currentTimeMillis, private val onShut: () -> Unit = {}) {
     private val memos = Memos(context)
     private val files = VaultFiles(context)
     private var job: Job? = null
@@ -146,12 +156,14 @@ class MemoRecorder(private val context: Context, private val scope: CoroutineSco
     }
 
     private suspend fun record(microphone: AudioRecord) {
-        val begin = now()
-        val id = "memo-$begin"
-        val key = files.newKey()
+        val begin = time()
+        val memo = files.newKey().let { Memo("memo-$begin", name(begin), begin, 0, Base64.encodeToString(it, Base64.NO_WRAP)) }
         var count = 0L
+        now.value = memo.id
         try {
-            files.Writer(id, key).use { file ->
+            // First of all, its key goes into the vault. If the phone dies in the middle, what was said until then can still be heard.
+            if (!memos.add(memo)) return withContext(NonCancellable) { onShut() }
+            files.Writer(memo.id, memo.secret).use { file ->
                 microphone.startRecording()
                 val piece = ByteArray(4_096)
                 while (currentCoroutineContext().isActive && count < MOST) {
@@ -169,8 +181,9 @@ class MemoRecorder(private val context: Context, private val scope: CoroutineSco
             Quiet.isListening.value = false
             _length.value = null
             withContext(NonCancellable) {
-                if (count > 0) memos.add(Memo(id, name(begin), begin, count / 2 * 1_000 / Memos.RATE, Base64.encodeToString(key, Base64.NO_WRAP))) else files.delete(id)
+                if (count > 0) memos.end(memo.id, count / 2 * 1_000 / Memos.RATE) else memos.delete(memo)
             }
+            now.value = null
         }
     }
 
@@ -179,10 +192,13 @@ class MemoRecorder(private val context: Context, private val scope: CoroutineSco
         job = null
     }
 
-    private companion object {
-        /** In bytes: two hours. */
-        const val MOST = 2L * Memos.RATE * 7_200
+    companion object {
+        /** The memo that is being recorded. */
+        internal val now = MutableStateFlow<String?>(null)
 
-        fun name(time: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
+        /** In bytes: two hours. */
+        private const val MOST = 2L * Memos.RATE * 7_200
+
+        private fun name(time: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
     }
 }

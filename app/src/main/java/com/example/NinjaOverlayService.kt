@@ -10,10 +10,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Choreographer
 import android.view.Gravity
@@ -43,6 +46,8 @@ import com.example.avatar.Quip
 import com.example.avatar.Roamer
 import com.example.avatar.Shot
 import com.example.avatar.SmokeView
+import com.example.avatar.isCalm
+import com.example.data.Bounds
 import com.example.data.Kennel
 import com.example.data.KennelPlace
 import com.example.data.Quiet
@@ -108,6 +113,8 @@ class NinjaOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val quiet by lazy { Quiet(this) }
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
     private val kennel by lazy { Kennel(this) }
     private val roams by lazy { ninjaRoams(this) }
     private val voices by lazy { Voices.of(this) }
@@ -130,13 +137,18 @@ class NinjaOverlayService : Service() {
         _isOnScreen.value = true
 
         scope.launch {
-            combine(kennel.changes, kennel.place.changes) { caged, place -> caged to place }.collect { (caged, place) ->
-                figure?.settle(caged, isHidden = caged && place == KennelPlace.Hub)
+            combine(kennel.changes, kennel.place.changes, Bounds(this@NinjaOverlayService).changes) { caged, place, isAway -> caged to (isAway || caged && place == KennelPlace.Hub) }.collect { (caged, isHidden) ->
+                figure?.settle(caged, isHidden)
                 getSystemService(NotificationManager::class.java).notify(1, createNotification())
             }
         }
         scope.launch { quiet.changes.collect { isQuiet -> if (isQuiet) voices.stop() } }
         startAudioLoops()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        figure?.lookAround()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -241,14 +253,16 @@ class NinjaOverlayService : Service() {
     private fun say(words: String, message: String? = null) {
         if (!mayMakeNoise()) return
         message?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
-        scope.launch { voices.say(words, Talker.Ninja) }
+        // He talks all day. With Google's voice, every joke would be a request, and maybe cost something.
+        scope.launch { voices.say(words, Talker.Ninja, staysHere = true) }
     }
 
     private fun say(quip: Quip) {
         if (mayMakeNoise()) scope.launch { voices.say(quip) }
     }
 
-    private fun mayMakeNoise() = !quiet.isOn && !voices.isBusy
+    /** He interrupts nobody: no voice, no call, no music, no recording of any app. And he does not talk to himself in a pocket. */
+    private fun mayMakeNoise() = !quiet.isOn && !voices.isBusy && audio.mode == AudioManager.MODE_NORMAL && !audio.isMusicActive && audio.activeRecordingConfigurations.isEmpty() && power.isInteractive
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -312,7 +326,8 @@ class NinjaOverlayService : Service() {
         private val window = params(wide, tall)
         private var dock: CageView? = null
         private val dockWindow = params(cageWide, cageTall)
-        private val roamer = Roamer(clips = { ownClips.size }) { smoke.poof() }
+        private val roamer = Roamer(clips = { ownClips.size }) { poof() }
+        private var ground = screen()
         private val clock = Choreographer.getInstance()
         private var lastFrame = 0L
         private var isCaged = false
@@ -342,8 +357,17 @@ class NinjaOverlayService : Service() {
             root.addView(lock, FrameLayout.LayoutParams(button, button, Gravity.TOP or Gravity.END))
             listen()
             windowManager.addView(root, window)
-            scope.launch { MaskLight.saved(context).changes.collect { picture.figure.light = it.or(MaskLight.Green) } }
-            scope.launch { combine(NinjaStyle.saved(context).changes, shot) { style, shot -> style to shot }.collectLatest { (style, shot) -> picture.figure.art = NinjaArt.load(context, style, shot) } }
+            scope.launch {
+                MaskLight.saved(context).changes.collect {
+                    picture.figure.light = it.or(MaskLight.Green)
+                    picture.invalidate()
+                }
+            }
+            scope.launch { KeyboardRim.top.collect { lookAround() } }
+            scope.launch { combine(NinjaStyle.saved(context).changes, shot) { style, shot -> style to shot }.collectLatest { (style, shot) ->
+                picture.figure.art = NinjaArt.load(context, style, shot)
+                picture.invalidate()
+            } }
             scope.launch { clips.changes.collect { ownClips = withContext(Dispatchers.IO) { clips.all() } } }
             scope.launch {
                 Speaker.of(context).isSpeaking.collectLatest { talks ->
@@ -355,7 +379,7 @@ class NinjaOverlayService : Service() {
             ContextCompat.registerReceiver(
                 context, screenWatcher, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED,
             )
-            smoke.poof()
+            poof()
             wake()
         }
 
@@ -370,7 +394,21 @@ class NinjaOverlayService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
+        private fun poof() {
+            if (!isCalm(this@NinjaOverlayService)) smoke.poof()
+        }
+
         // --- Where he is ---
+
+        /** The screen or the keyboard has changed. Asking Android for it in every picture would cost battery. */
+        fun lookAround() {
+            ground = screen()
+            if (isCaged && !isHeld) {
+                putInCorner()
+                place()
+            }
+            wake()
+        }
 
         private fun screen(): Ground {
             val rim = KeyboardRim.top.value
@@ -402,7 +440,8 @@ class NinjaOverlayService : Service() {
             played = null
             player.stop()
             picture.alpha = 1f
-            if (caged) putInCorner() else smoke.poof()
+            ground = screen()
+            if (caged) putInCorner() else poof()
             if (root.isAttachedToWindow || root.parent != null) windowManager.updateViewLayout(root, window)
             wake()
             if (caged) {
@@ -417,14 +456,14 @@ class NinjaOverlayService : Service() {
         /** While he talks he is seen from the waist up, so that one can see his eyes and his voice. Another drawing only ever comes through smoke. */
         private fun show(new: Shot) {
             if (shot.value == new) return
-            smoke.poof()
+            poof()
             shot.value = new
         }
 
+        /** Above the keyboard, apps have the line that the user writes in, with its buttons. The cage stays clear of it. */
         private fun putInCorner() {
-            val ground = screen()
             window.x = if (side.value == "left") 0 else ground.width - cageWide
-            window.y = ground.floor - cageTall - (8 * density).toInt()
+            window.y = ground.floor - cageTall - ((if (ground.isKeyboard) 80 else 8) * density).toInt()
         }
 
         fun wake() {
@@ -436,7 +475,8 @@ class NinjaOverlayService : Service() {
         }
 
         override fun doFrame(now: Long) {
-            if (!isScreenOn || isHidden || figure == null && lastFrame != 0L) {
+            val isStill = isCaged && isAtRest && !isHeld && !picture.figure.bars.isVisible
+            if (!isScreenOn || isHidden || isStill || figure == null && lastFrame != 0L) {
                 isRunning = false
                 return
             }
@@ -447,21 +487,18 @@ class NinjaOverlayService : Service() {
             smoke.update(seconds)
             if (isCaged) {
                 play(Move.Idle)
-                if (!isAtRest) picture.update(seconds, Speaker.of(this@NinjaOverlayService).mouth())
-                val x = window.x
-                val y = window.y
-                if (!isHeld) putInCorner()
-                if (x != window.x || y != window.y) place()
+                picture.update(seconds, Speaker.of(this@NinjaOverlayService).mouth())
                 return
             }
-            val isCalm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            roamer.update(seconds, screen(), mayRoam = roams.isOn && !isCalm && lock.visibility != View.VISIBLE)
+            val isCalm = isCalm(this@NinjaOverlayService)
+            picture.figure.isCalm = isCalm
+            roamer.update(seconds, ground, mayRoam = roams.isOn && !isCalm && lock.visibility != View.VISIBLE, staysPut = !roams.isOn)
             play(roamer.move)
             picture.figure.wind = roamer.wind
             picture.figure.isMirrored = roamer.isMirrored
             picture.alpha = if (roamer.isThere && roamer.move != Move.Clip) 1f else 0f
             val mouth = Speaker.of(this@NinjaOverlayService).mouth()
-            rate = if (mouth != null || picture.figure.bars.isVisible) 60 else 30
+            rate = if (mouth != null || picture.figure.bars.isVisible) 60 else if (isCalm) 12 else 30
             picture.update(seconds, mouth)
             val x = (roamer.x - wide / 2f).toInt()
             val y = (roamer.feet - tall * NinjaFigure.FEET).toInt()
@@ -536,7 +573,9 @@ class NinjaOverlayService : Service() {
 
         private fun letGo() {
             if (isCaged) {
-                side.value = if (window.x + cageWide / 2 < screen().width / 2) "left" else "right"
+                side.value = if (window.x + cageWide / 2 < ground.width / 2) "left" else "right"
+                putInCorner()
+                place()
             } else if (isOverDock()) {
                 kennel.isCaged = true
             } else {
@@ -573,6 +612,8 @@ class NinjaOverlayService : Service() {
                 else -> {
                     roamer.greet()
                     say(Quip.entries.minus(listOf(Quip.cage, Quip.rocks)).random())
+                    // On the side where there is room for it.
+                    lock.layoutParams = (lock.layoutParams as FrameLayout.LayoutParams).apply { gravity = Gravity.TOP or if (roamer.x > ground.width / 2) Gravity.LEFT else Gravity.RIGHT }
                     lock.visibility = View.VISIBLE
                     scope.launch {
                         delay(4_500)
@@ -585,7 +626,6 @@ class NinjaOverlayService : Service() {
 
         private fun showDock() {
             if (dock != null) return
-            val ground = screen()
             dockWindow.x = if (side.value == "left") 0 else ground.width - cageWide
             dockWindow.y = ground.floor - cageTall - (8 * density).toInt()
             dock = CageView(this@NinjaOverlayService).also {

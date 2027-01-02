@@ -1,8 +1,12 @@
 package com.example.ime
 
 import android.Manifest
+import android.app.Application
 import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.media.AudioManager
 import android.text.InputType
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +24,7 @@ import com.example.FakeGoogle.Companion.answer
 import com.example.PhoneKeyStore
 import com.example.data.Brain
 import com.example.data.BrainKey
+import com.example.data.Quiet
 import com.example.data.SavedSwitch
 import com.example.ears.Kind
 import com.example.ears.Unread
@@ -32,6 +37,11 @@ import com.example.grab.TextReader
 import com.example.ime.OpenKeyboard.Companion.PASSWORD
 import com.example.ime.OpenKeyboard.Companion.PLAIN
 import com.example.paper.PaperActivity
+import com.example.voice.FakePhoneVoice
+import com.example.voice.FakePlayer
+import com.example.voice.Speaker
+import com.example.voice.VoiceSource
+import com.example.voice.Voices
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -211,6 +221,101 @@ class KeyboardToolsTest {
     phone.find("Undo").assertIsEnabled()
   }
 
+  // --- What is heard ---
+
+  @Test
+  fun `the microphone does not listen to what is being read, and stays shut while the recorder runs`() {
+    val own = FakePhoneVoice()
+    FakePlayer.holds = true
+    try {
+      Voices.use(Voices(phone.context, Speaker(phone.context) { FakePlayer(it) }, own))
+      phone.open(PLAIN, "Dear clinic")
+      rule.runOnIdle { phone.keyboard.readAloud() }
+      phone.waitUntil { phone.keyboard.live.isReading && own.read.isNotEmpty() }
+      rule.runOnIdle { phone.keyboard.startDictation() }
+      phone.waitUntil { !phone.keyboard.live.isReading }
+
+      shadowOf(phone.context as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+      rule.runOnIdle { phone.keyboard.dictation.stop(); phone.keyboard.record() }
+      phone.waitUntil { phone.keyboard.recorder.length.value != null }
+      rule.runOnIdle { phone.keyboard.startDictation() }
+      assertEquals(Keyboard.RECORDING, phone.keyboard.notice)
+      assertFalse(phone.keyboard.dictation.isOn)
+      phone.tap("x")
+      assertTrue("the keys would click into the memo", Quiet.isListening.value)
+      rule.runOnIdle { phone.keyboard.recorder.stop() }
+      phone.waitUntil { !Quiet.isListening.value }
+    } finally {
+      FakePlayer.holds = false
+      Voices.use(null)
+    }
+  }
+
+  @Test
+  fun `during a call nothing is read out, and the keyboard says why`() {
+    phone.context.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_CALL
+    phone.open(PLAIN, "Dear clinic")
+    rule.runOnIdle { phone.keyboard.readAloud() }
+
+    assertEquals(Keyboard.ON_CALL, phone.keyboard.notice)
+    assertFalse(phone.keyboard.live.isReading)
+  }
+
+  @Test
+  fun `only what is read to the user shows as reading, and a message is read by the phone itself`() {
+    Settings.allowEars(phone.context)
+    Unread.show(listOf(Waiting("1", Kind.Texts, "Uncle Bob", "Call me back", 1, 1, null, null)))
+    val own = FakePhoneVoice()
+    FakePlayer.holds = true
+    try {
+      Voices.use(Voices(phone.context, Speaker(phone.context) { FakePlayer(it) }, own))
+      Voices.source(phone.context).value = VoiceSource.Gemini
+      phone.open()
+      phone.waitFor("1 unread text. Tap to read.")
+      phone.tap("1 unread text. Tap to read.", "READ")
+
+      phone.waitFor("Reading aloud. Tap to stop.")
+      phone.waitUntil { own.read.isNotEmpty() }
+      assertEquals(0, google.requests.size)
+      phone.tap("Reading aloud. Tap to stop.")
+      phone.waitUntil { !phone.keyboard.live.isReading }
+    } finally {
+      FakePlayer.holds = false
+      Voices.use(null)
+    }
+  }
+
+  @Test
+  fun `a memo that ends with the keyboard says so the next time, and its red sign stays while the keyboard hides`() {
+    shadowOf(phone.context as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    phone.open()
+    phone.tap("More tools")
+    tool(Tool.Recorder)
+    phone.waitUntil { phone.keyboard.recorder.length.value != null }
+    fun signs() = rule.onAllNodes(hasContentDescription("Recording for", substring = true)).fetchSemanticsNodes().size
+    phone.waitUntil { signs() == 1 }
+    rule.runOnIdle { phone.keyboard.lockXRay(true) }
+    rule.waitForIdle()
+    assertEquals("nobody may forget that it records", 1, signs())
+    rule.runOnIdle { phone.keyboard.lockXRay(false) }
+
+    phone.close()
+    phone.waitUntil { !phone.keyboard.recorder.isOn && phone.keyboard.recorder.length.value == null }
+    phone.open()
+    phone.waitFor(Keyboard.MEMO_ENDED)
+  }
+
+  @Test
+  fun `the detonator also takes the last copy out of the clipboard history`() {
+    phone.open()
+    val clipboard = phone.context.getSystemService(ClipboardManager::class.java)
+    clipboard.setPrimaryClip(ClipData.newPlainText("", "nobody may see this"))
+    phone.waitUntil { phone.keyboard.clips == listOf("nobody may see this") }
+
+    rule.runOnIdle { phone.keyboard.detonate() }
+    phone.waitUntil { phone.keyboard.clips.isEmpty() }
+  }
+
   // --- The detonator ---
 
   @Test
@@ -276,6 +381,29 @@ class KeyboardToolsTest {
     rule.onNodeWithTag("review_problem").assertExists()
   }
 
+  @Test
+  fun `turning or unfolding the phone keeps the review and a half-typed reply, and another field does not get them`() {
+    key()
+    google.respond = { 200 to answer("<p1>Hello there.</p1>\n<p2>How are you?</p2>") }
+    phone.open(story, "helo ther\n\nhow r u")
+    phone.tap("AI CORE", "PROOFREAD")
+    phone.waitFor("Hello there.")
+
+    phone.close()
+    phone.open(story, "helo ther\n\nhow r u")
+    phone.find("Hello there.").assertExists()
+    phone.open(story, "something else\n\nentirely")
+    phone.find("Hello there.").assertDoesNotExist()
+
+    val bob = Waiting("1", Kind.Texts, "Uncle Bob", "Dinner?", 1, 1, null, null)
+    rule.runOnIdle { phone.keyboard.show(Panel.Messages); phone.keyboard.replies.answer(bob) }
+    phone.close()
+    phone.open(story, "something else\n\nentirely")
+    assertEquals(bob, phone.keyboard.replies.to)
+    phone.open(story, "", app = "com.example.other")
+    assertNull(phone.keyboard.replies.to)
+  }
+
   // --- Messages ---
 
   @Test
@@ -293,12 +421,17 @@ class KeyboardToolsTest {
   }
 
   private object Settings {
-    fun allowEars(context: android.content.Context) =
-      android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "${context.packageName}/com.example.ears.NinjaEars")
+    fun allowEars(context: android.content.Context) = set(context, "${context.packageName}/com.example.ears.NinjaEars")
+
+    /** A library remembers the last answer until there is another one, and nothing at all does not count. */
+    fun forbidEars(context: android.content.Context) = set(context, "")
+
+    private fun set(context: android.content.Context, who: String) = android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", who)
   }
 
   @Test
   fun `before Android has allowed it, the panel says what it is for, and leads to the switch`() {
+    Settings.forbidEars(phone.context)
     phone.open()
     phone.tap("More tools")
     tool(Tool.Messages)

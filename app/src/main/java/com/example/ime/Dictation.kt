@@ -38,8 +38,9 @@ class Dictation(private val context: Context, private val askForMicrophone: () -
     var isOn: Boolean
         get() = hasStarted
         private set(value) {
+            // The red recorder says the same while it runs.
+            if (value != hasStarted) Quiet.isListening.value = value
             hasStarted = value
-            Quiet.isListening.value = value
         }
 
     /** True while the phone really listens. Words spoken a moment too early are lost. */

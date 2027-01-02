@@ -33,6 +33,7 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
 
     private lateinit var keyboard: Keyboard
     private val feel by lazy { KeyFeel(this) }
+    private var keys: View? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +56,7 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
         return ComposeView(this).apply {
             setContent { KeyboardView(keyboard) }
             addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> showRim(view) }
+            keys = this
         }
     }
 
@@ -110,6 +112,12 @@ class NinjaSeekService : InputMethodService(), LifecycleOwner, SavedStateRegistr
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         keyboard.close()
+    }
+
+    /** If nothing has changed since the last time, Android lays nothing out, and the ninja would not know where to stand. */
+    override fun onWindowShown() {
+        super.onWindowShown()
+        keys?.run { post { showRim(this) } }
     }
 
     override fun onWindowHidden() {

@@ -5,8 +5,10 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.MotionEvent
@@ -23,8 +25,10 @@ import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import com.example.avatar.NinjaFrame
 import com.example.avatar.Shot
+import com.example.data.Bounds
 import com.example.data.Kennel
 import com.example.data.Quiet
+import com.example.ime.KeyboardRim
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
 import com.example.voice.FakePhoneVoice
@@ -198,6 +202,64 @@ class FloatingNinjaTest {
     passFiveMinutes()
     assertEquals(before, players.size)
     Quiet.isListening.value = false
+  }
+
+  /** He burped into calls with the insurance company. */
+  @Test
+  fun `he talks into no call, no music and no recording, and not in a dark pocket`() {
+    showNinja()
+    passFiveMinutes()
+    val audio = application.getSystemService(AudioManager::class.java)
+    val power = application.getSystemService(PowerManager::class.java)
+    fun silent(why: String) {
+      val before = players.size
+      passFiveMinutes()
+      assertEquals(why, before, players.size)
+    }
+    audio.mode = AudioManager.MODE_IN_COMMUNICATION
+    silent("in a call")
+    audio.mode = AudioManager.MODE_NORMAL
+    shadowOf(audio).setIsMusicActive(true)
+    silent("over music")
+    shadowOf(audio).setIsMusicActive(false)
+    shadowOf(power).turnScreenOn(false)
+    silent("in the dark")
+    shadowOf(power).turnScreenOn(true)
+
+    val before = players.size
+    passFiveMinutes()
+    assertTrue("and never again", players.size > before)
+  }
+
+  @Test
+  fun `when he is told to kick rocks, he is gone and silent for a minute`() {
+    showNinja()
+    Bounds(application).start(60_000)
+    idle()
+    assertEquals(View.GONE, ninjaView().visibility)
+    assertTrue(Quiet(application).isOn)
+
+    Bounds(application).end()
+    idle()
+    assertEquals(View.VISIBLE, ninjaView().visibility)
+    assertFalse(Quiet(application).isOn)
+  }
+
+  @Test
+  fun `above the keyboard, the cage leaves the line free in which the user writes`() {
+    showNinja()
+    Kennel(application).isCaged = true
+    idle()
+    val floor = window().y + window().height
+    KeyboardRim.isAt(600)
+    idle()
+    try {
+      assertTrue("it covers the button that sends", window().y + window().height <= 600 - 72)
+    } finally {
+      KeyboardRim.isAt(null)
+    }
+    idle()
+    assertEquals(floor, window().y + window().height)
   }
 
   // --- Cage #13 ---

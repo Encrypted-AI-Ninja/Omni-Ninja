@@ -55,6 +55,7 @@ import com.example.avatar.Shot
 import com.example.data.Kennel
 import com.example.data.KennelPlace
 import com.example.data.Saved
+import com.example.read.Reader
 import com.example.ui.theme.Coral
 import com.example.ui.theme.Gold
 import com.example.ui.theme.Mist
@@ -235,10 +236,13 @@ fun VoiceCard() {
             if (now == VoiceSource.Phone) {
                 "The phone's own voice. Free, without any network, and no word leaves the phone."
             } else {
-                "Google reads with your Gemini key, so the words go to Google. Free on Google's free plan. With billing switched on, ten seconds cost about half a cent. Without a key or a network, the phone's voice takes over."
+                "Google reads with your Gemini key, so the words go to Google. Free on Google's free plan. With billing switched on, ten seconds cost about half a cent. Without a key or a network, the phone's voice takes over. " +
+                    "Your messages and the jokes of the floating ninja are always read by the phone itself."
             },
         )
         if (now == VoiceSource.Gemini) for (talker in Talker.entries) VoiceRow(talker)
+        Gap(14.dp)
+        SavedSwitchRow(remember { Reader.byItself(context) }, "Read by itself", "Highlight words in any app and pick Omni Ninja in the little menu: with this on, he starts to read right away.", "switch_read_by_itself")
         Gap(14.dp)
         ForgedButton("HEAR HIM", CarbonGoldForge, { scope.launch { Voices.of(context).run { if (now == VoiceSource.Phone) say(Quip.entries.random()) else say("Omni Ninja, reporting for paperwork.") } } }, Modifier.fillMaxWidth().testTag("voice_try"))
         Gap(18.dp)

@@ -10,7 +10,6 @@ import com.example.ears.Unread
 import com.example.ears.Waiting
 import com.example.files.Radar
 import com.example.voice.MemoRecorder
-import com.example.voice.Speaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,8 +38,8 @@ class Live(private val context: Context, private val scope: CoroutineScope, reco
     var recording by mutableStateOf<Long?>(null)
         private set
 
+    /** True while something is read out loud for the user. The ninja's jokes do not count. */
     var isReading by mutableStateOf(false)
-        private set
 
     private var lookedAt = -QUARTER
 
@@ -48,7 +47,6 @@ class Live(private val context: Context, private val scope: CoroutineScope, reco
         scope.launch { vpn.changes.collect { isVpnOn = it } }
         scope.launch { Unread.all.collect { waiting = it } }
         scope.launch { recorder.length.collect { length -> recording = length?.let { it / 1_000 * 1_000 } } }
-        scope.launch { Speaker.of(context).isSpeaking.collect { isReading = it } }
     }
 
     /** How many messages wait, for each kind that has any. */

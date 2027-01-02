@@ -1,6 +1,7 @@
 package com.example.avatar
 
 import android.content.Context
+import android.provider.Settings
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -51,6 +52,7 @@ fun NinjaView(shot: Shot, modifier: Modifier = Modifier, move: Move = Move.Idle,
     SideEffect {
         figure.light = chosen.or(light)
         figure.hasSash = hasSash
+        figure.isCalm = isCalm(context)
         figure.actor.mood = mood
         figure.actor.play(move)
     }
@@ -92,6 +94,9 @@ fun NinjaView(shot: Shot, modifier: Modifier = Modifier, move: Move = Move.Idle,
         if (frame >= 0) figure.draw(this)
     }
 }
+
+/** The user has switched Android's animations off, for example because movement makes them dizzy. He blinks and talks then, and that is all. */
+fun isCalm(context: Context) = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** The same ninja for the window of the floating one, which is no Compose screen. Draws only when it is told to. */
 class NinjaFrame(context: Context) : View(context) {

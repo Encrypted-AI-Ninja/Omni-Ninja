@@ -74,12 +74,11 @@ class VaultFilesTest {
   }
 
   @Test
-  fun `forgotten files go, known ones stay, and Code Red takes all of them`() {
+  fun `it is known how much is in a file without opening it, and Code Red takes all of them`() {
     save("one")
     save("two")
-    files.deleteAllBut(setOf("one"))
-    assertEquals(listOf("one"), disk.list()!!.toList())
-    assertTrue(files.length("one") > sound.size)
+    assertEquals(sound.size.toLong(), files.size("one"))
+    assertEquals(0L, files.size("nobody"))
 
     files.eraseAll()
     assertFalse(disk.exists())

@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -59,10 +60,11 @@ object PdfMaker {
         var count = 0
         try {
             for (picture in pictures) {
+                val small = picture.forPage()
                 document.page(count++) { canvas ->
                     val room = RectF(24f, 24f, PAGE_WIDE - 24f, PAGE_HIGH - 24f)
-                    val way = Matrix().apply { setRectToRect(RectF(0f, 0f, picture.width.toFloat(), picture.height.toFloat()), room, Matrix.ScaleToFit.CENTER) }
-                    canvas.drawBitmap(picture, way, Paint(Paint.FILTER_BITMAP_FLAG))
+                    val way = Matrix().apply { setRectToRect(RectF(0f, 0f, small.width.toFloat(), small.height.toFloat()), room, Matrix.ScaleToFit.CENTER) }
+                    canvas.drawBitmap(small, way, Paint(Paint.FILTER_BITMAP_FLAG))
                 }
             }
             if (count > 0) document.writeTo(out)
@@ -70,6 +72,17 @@ object PdfMaker {
             document.close()
         }
         return count
+    }
+
+    /** As large as a page needs it, and no larger: Android keeps the pictures of all pages until the whole file is written. */
+    private fun Bitmap.forPage(): Bitmap {
+        val shrink = minOf(1f, SIDE / maxOf(width, height))
+        val small = Bitmap.createBitmap((width * shrink).toInt().coerceAtLeast(1), (height * shrink).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
+        Canvas(small).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(this@forPage, null, RectF(0f, 0f, small.width.toFloat(), small.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        return small
     }
 
     private fun PdfDocument.page(number: Int, draw: (Canvas) -> Unit) {
@@ -132,5 +145,7 @@ object PdfMaker {
         }
     }
 
+    /** The longer side of a picture, in dots. */
+    private const val SIDE = 1_400f
     const val FOLDER = "Omni Ninja PDFs"
 }

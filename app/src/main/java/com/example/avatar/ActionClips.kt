@@ -39,7 +39,7 @@ class ActionClip(val file: File) {
 
 /** The user's own moves for the floating ninja. They are copied into the app, so they stay when the original is gone. */
 class ActionClips(private val context: Context) {
-    private val folder = File(context.filesDir, "ninja_clips")
+    private val folder = folder(context)
     private val count = Saved.number(context, "ninja_clips", 0)
 
     /** Changes whenever one comes or goes. */
@@ -97,6 +97,8 @@ class ActionClips(private val context: Context) {
     }
 
     companion object {
+        internal fun folder(context: Context) = File(context.filesDir, "ninja_clips")
+
         /** In bytes. */
         const val BIGGEST = 60L * 1024 * 1024
         const val WRONG_KIND = "That is no clip I can play. I take films such as mp4, and moving pictures such as webp or gif."

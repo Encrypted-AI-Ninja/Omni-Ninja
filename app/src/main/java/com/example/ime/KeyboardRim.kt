@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Where the open keyboard begins, for the ninja who likes to do his push-ups there. */
+/** Where the open keyboard begins, for the ninja who likes to stand there. */
 object KeyboardRim {
     private val _top = MutableStateFlow<Int?>(null)
 
