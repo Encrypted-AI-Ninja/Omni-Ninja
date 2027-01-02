@@ -29,7 +29,7 @@ class ReadyTake(@param:RawRes val sound: Int, val length: Long)
  * @property takes the user's recordings that come with the app. Of several, chance picks one
  */
 enum class CypherLine(val title: String, val moment: String, val words: String, vararg val takes: ReadyTake) {
-    Online("Cypher online", "When the board or the ninja comes up, and when you open AI.", "Cypher online.", ReadyTake(R.raw.cypher_online, 1_100)),
+    Online("Cypher online", "When you open the app or AI, and when the board or the ninja comes up.", "Cypher online.", ReadyTake(R.raw.cypher_online, 1_100)),
     Active("Standard activation", "When you open texts, calls or mail, when X-Ray locks and when an answer is sent.", "Standard activation.", ReadyTake(R.raw.cypher_standard_activation, 1_409)),
     Recording(
         "Recording", "Right before the red recorder starts.", "Recording.",

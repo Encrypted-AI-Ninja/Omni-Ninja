@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.Window
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.ComponentActivity
@@ -16,6 +17,8 @@ import androidx.lifecycle.lifecycleScope
 import com.example.data.SavedSwitch
 import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
+import com.example.voice.CypherLine
+import com.example.voice.CypherLines
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -32,11 +35,53 @@ class MainActivity : ComponentActivity() {
     if (intent.getBooleanExtra(SUMMON, false)) summons.value = true
   }
 
+  override fun onStart() {
+    super.onStart()
+    isOpened = !isBackAnyway
+    isBackAnyway = false
+  }
+
+  override fun onResume() {
+    super.onResume()
+    isOnErrand = false
+    // Somebody who has called the ninja hears him, and not two voices at once.
+    if (isOpened && !summons.value) CypherLines.of(this).say(CypherLine.Online)
+    isOpened = false
+  }
+
+  override fun onStop() {
+    super.onStop()
+    isBackAnyway = isChangingConfigurations || isOnErrand || !getSystemService(PowerManager::class.java).isInteractive
+  }
+
+  /** Every page that the app opens goes through here: Android's settings, the file picker, the keyboard's page. */
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    isOnErrand = true
+    super.startActivityForResult(intent, requestCode, options)
+  }
+
+  /** True from the moment the user opens the app until the greeting. */
+  private var isOpened = false
+
+  /** True while a page that the app itself has opened is coming up. */
+  private var isOnErrand = false
+
   /** True while somebody outside of the app wants the ninja on the big stage. */
   private val summons = mutableStateOf(false)
 
   companion object {
     const val SUMMON = "summon"
+
+    /**
+     * True if the app went out of sight without the user leaving it: the phone was turned or unfolded, its screen went off, or
+     * the app opened a page. It has to outlive the activity, because turning the phone makes a new one.
+     */
+    private var isBackAnyway = false
+
+    /** For tests: each is a new start of the app. */
+    internal fun forget() {
+      isBackAnyway = false
+    }
   }
 }
 
