@@ -134,7 +134,7 @@ internal fun MessagesCard() {
         Gap(12.dp)
         Label(if (isAllowed) "SWITCHED ON" else "SWITCHED OFF", color = if (isAllowed) SuccessGreen else SteelQuiet)
         Gap(6.dp)
-        Note("For this, Android has to let the app see your notifications. They stay in the phone's memory, are saved nowhere and go to nobody, also when they are read to you.")
+        Note("For this, Android has to let the app see your notifications. They stay in the phone's memory and go to nobody, also when they are read to you. Only if you switched on LISTEN FOR PAYMENTS in your money list, amounts and names are saved there, encrypted. That stops too if you take this back.")
         Gap(14.dp)
         ForgedButton(if (isAllowed) "TAKE IT BACK" else "ALLOW IT", if (isAllowed) SmallSteelForge else GoldPlateForge, { context.open { Unread.permissionPage(context) } }, Modifier.fillMaxWidth().testTag("messages_allow"))
     }

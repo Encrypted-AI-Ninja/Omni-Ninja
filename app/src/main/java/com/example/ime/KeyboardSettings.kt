@@ -207,7 +207,7 @@ class SavedKeyboardSettings(context: Context) {
             cueSounds = saved.getBoolean("cueSounds", normal.cueSounds),
             volume = saved.getInt("volume", normal.volume).coerceIn(KeyboardSettings.VOLUMES),
             keepsClips = saved.getBoolean("keepsClips", normal.keepsClips),
-            strip = saved.getString("strip", null)?.split(",")?.mapNotNull { named<Tool>(it) }?.distinct() ?: normal.strip,
+            strip = saved.getString("strip", null)?.split(",")?.mapNotNull { named<Tool>(it) }?.distinct()?.takeIf { it != Tool.OLD_FIRST } ?: normal.strip,
             hidden = saved.getStringSet("hidden", null)?.mapNotNull { named<Tool>(it) }?.filter { it.mayBeHidden }?.toSet() ?: normal.hidden,
             detonator = saved.getBoolean("detonator", normal.detonator),
             liveBar = saved.getBoolean("liveBar", normal.liveBar),

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import com.example.data.SecretList
+import kotlinx.coroutines.flow.first
 
 /**
  * The right to read picked files for longer than the screen is open, and to take them away if the user wants to move them. Android
@@ -36,6 +37,13 @@ class Grants(context: Context) {
             for (file in list) if (file !in files) TRIES.forEach { giveBack(file, it) }
             list.filter { it in files }
         }
+    }
+
+    /** Ours, for Code Red: the list goes with the vault. */
+    suspend fun all(): List<String> = saved.all.first()
+
+    fun giveBack(files: List<String>) {
+        for (file in files) TRIES.forEach { giveBack(file, it) }
     }
 
     private fun giveBack(file: String, rights: Int) = try {

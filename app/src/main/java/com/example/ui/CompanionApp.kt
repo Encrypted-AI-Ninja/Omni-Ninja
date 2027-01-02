@@ -124,7 +124,7 @@ fun CompanionApp(
     val isSmokeActive by viewModel.isSmokeActive.collectAsState()
     val isFocusActive by viewModel.isFocusActive.collectAsState()
 
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
     var showEmergencyDialog by remember { mutableStateOf(false) }
     var showAddSlangDialog by remember { mutableStateOf(false) }
     var showWipeConfirmDialog by remember { mutableStateOf(false) }
@@ -255,7 +255,7 @@ fun CompanionApp(
                     Art(R.drawable.cord_beads, AbsoluteAlignment.BottomLeft, 58.dp, x = (-5).dp, y = 5.dp)
                 }
             ) {
-                DialogText("Execute standard defensive and self-destruct protocols instantly.")
+                DialogText("The smoke bomb hides the screen for a few seconds. The EMP is only a show. CODE RED erases for real.")
                 Gap(18.dp)
                 ForgedButton(
                     "Deploy Smoke Bomb Screen",
@@ -271,7 +271,7 @@ fun CompanionApp(
                 )
                 Gap(10.dp)
                 ForgedButton(
-                    "EMP Public Wi-Fi Lockdown",
+                    "EMP Flash",
                     EmpForge,
                     onClick = {
                         viewModel.triggerEmpGrenade()
@@ -280,6 +280,7 @@ fun CompanionApp(
                     modifier = Modifier.fillMaxWidth().testTag("btn_emp_grenade"),
                     icon = rememberVectorPainter(Icons.Filled.Bolt),
                     iconTint = SuccessGreen,
+                    subLabel = "(Only a flash. It blocks nothing. Use your VPN.)",
                     centered = false
                 )
                 Gap(10.dp)
@@ -307,7 +308,9 @@ fun CompanionApp(
                 title = "PERMANENT CLEANSE?",
                 onDismiss = { showWipeConfirmDialog = false }
             ) {
-                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your money list, bills, claims, call notes and voice memos, your keys, the memory you imported, everything the keyboard has saved and the debug drops on this phone, and execute a high-entropy shred of all temporary local caches. Copies you have shared stay where they are. This cannot be undone.")
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your money list, bills, claims, call notes and voice memos, the files in quarantine, your voice dictionary, your Gmail connection, your email to-dos, the undo of your last sorting, your keys, the memory you imported, everything the keyboard has saved and the debug drops on this phone, and execute a high-entropy shred of all temporary local caches. Copies you have shared stay where they are. This cannot be undone.")
+                Gap(10.dp)
+                DialogText("Quarantine: if you had the open original taken away, the locked copy is the only one. Take it out first.")
                 Gap(18.dp)
                 ForgedButton(
                     "ERASE MEMORY",
@@ -1023,7 +1026,6 @@ fun OpsTab(viewModel: CompanionViewModel) {
     val chatBrain by viewModel.chatBrain.collectAsState()
     val chatChoices by viewModel.chatChoices.collectAsState()
 
-    var chatInput by remember { mutableStateOf("") }
 
     CardPage(Look.Star) {
         CallNotesCard()
@@ -1207,9 +1209,9 @@ fun OpsTab(viewModel: CompanionViewModel) {
         // Converse chat area
         ForgedCard(modifier = Modifier.heightIn(min = 350.dp, max = 500.dp), padding = PaddingValues(13.dp)) {
             val send = {
-                if (chatInput.isNotBlank()) {
-                    viewModel.sendMessage(chatInput)
-                    chatInput = ""
+                if (viewModel.chatDraft.isNotBlank()) {
+                    viewModel.sendMessage(viewModel.chatDraft)
+                    viewModel.chatDraft = ""
                 }
             }
             Heading("TALK TO THE NINJA")
@@ -1244,7 +1246,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ForgedTextField(chatInput, { chatInput = it }, "Command the Ninja...", Modifier.weight(1f).testTag("chat_text_input"), onSend = send)
+                ForgedTextField(viewModel.chatDraft, { viewModel.chatDraft = it }, "Command the Ninja...", Modifier.weight(1f).testTag("chat_text_input"), onSend = send)
                 IconTile(
                     icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Send),
                     description = "Send",
@@ -1253,7 +1255,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
                     tint = Coral
                 )
             }
-            HandoffButton(chatInput)
+            HandoffButton(viewModel.chatDraft)
         }
     }
 }
@@ -1376,17 +1378,17 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
 
                 // Connection Status Indicator Badge
                 Badge(
-                    wearableStatus,
+                    if (wearableStatus in listOf("CONNECTING", "SYNCING", "ERROR")) wearableStatus else "PRACTICE",
                     color = when (wearableStatus) {
                         "CONNECTING" -> Color(0xFFFFB300)
                         "SYNCING" -> Gold
                         "ERROR" -> Color(0xFFFF6B70)
-                        else -> SuccessGreen
+                        else -> WarningOrange
                     }
                 )
             }
             Gap(7.dp)
-            Body("Event-driven push triggers establish resting heart rate and sleep profiles.")
+            Body("Practice numbers, made up by the app. No watch is connected. Don't show them to your doctor.", Modifier.testTag("bio_practice"), color = WarningOrange)
             Gap(20.dp)
 
             Row(
@@ -1475,6 +1477,8 @@ fun BioSyncTab(viewModel: CompanionViewModel) {
         // Intake & medication checklist
         ForgedCard(art = { Lattice(WideLattice) }) {
             Heading("MEDICATION & DIET LOGISTICS")
+            Gap(6.dp)
+            Note("An example list. I don't remind you of it, and the ticks are gone when the app closes.")
             Gap(8.dp)
             medications.forEachIndexed { index, (label, checked) ->
                 Row(
@@ -1775,9 +1779,9 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         // Security Armor Audit
         ForgedCard(edge = if (armorHealth < 80) WarningOrange else SteelEdge) {
             val isDented = armorHealth < 80
-            TitlePlate("PATCHWORK ARMOR (SECURITY AUDIT)", color = if (isDented) Coral else Gold)
+            TitlePlate("PATCHWORK ARMOR (GAME SCORE)", color = if (isDented) Coral else Gold)
             Gap(12.dp)
-            Body("Visual armor cracks if OS permits or security boundaries decay.")
+            Body("A game score from the quiz. It checks nothing on your phone.")
             Gap(28.dp)
 
             Row(
@@ -1800,7 +1804,7 @@ fun TacticalTab(viewModel: CompanionViewModel) {
                     Gap(8.dp)
                     ArmorBar(armorHealth / 100f, color)
                     Gap(8.dp)
-                    Note(if (isDented) "Dented: Permissions audit recommended" else "Pristine: Armor healthy")
+                    Note(if (isDented) "Dented. Answer the quiz, or repair it." else "Pristine.")
                 }
                 ForgedButton("REPAIR ARMOR", CarbonRedForge, { viewModel.repairArmor() }, Modifier.atMostHalf().testTag("btn_repair_armor"))
             }
@@ -1830,28 +1834,18 @@ fun TacticalTab(viewModel: CompanionViewModel) {
             Gap(16.dp)
 
             // Tactical silence (Focus Mode)
-            Utility("Tactical Silence (Focus Mode)", "Throttles alerts and background pings for pristine coding workflow.") {
+            Utility("Tactical Silence (Focus Mode)", "Only practice. It changes the sign at the top and mutes nothing.") {
                 GoldSwitch(isFocus, { viewModel.toggleTacticalSilence() }, Modifier.testTag("switch_focus"))
             }
 
             // Decoy Vault Spoof File Gen
-            Utility("Decoy Vault Generator", "Generates a directory of 2,500 fake encrypted documents to stall theft.") {
+            Utility("Decoy Vault Generator", "Only practice. No files are made.") {
                 ForgedButton(
                     if (isDecoyActive) "GENERATING..." else "GEN SPOOF",
                     CarbonGoldForge,
                     { viewModel.generateDecoyVaults() },
                     Modifier.atMostHalf().testTag("btn_decoy_vault"),
                     enabled = !isDecoyActive
-                )
-            }
-
-            // Shadow Sync Clipboard
-            Utility("Shadow Sync Clipboard", "Swallows Pixel clipboard inputs and spits them onto target laptop.") {
-                ForgedButton(
-                    "MOCK SWALLOW",
-                    CarbonGoldForge,
-                    { clipboardManager.setText(AnnotatedString("gradle :app:testDebugUnitTest")) },
-                    Modifier.atMostHalf().testTag("btn_shadow_clip")
                 )
             }
         }

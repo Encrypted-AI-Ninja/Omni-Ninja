@@ -21,6 +21,9 @@ enum class Work(val isQuick: Boolean, val needsSoul: Boolean) {
 
     /** Checks what another brain said. */
     SecondOpinion(isQuick = false, needsSoul = true),
+
+    /** Checks a repaired text. */
+    CleanupCheck(isQuick = false, needsSoul = false),
 }
 
 /** The AIs as a team. Everything that leaves for the cloud goes through here. */

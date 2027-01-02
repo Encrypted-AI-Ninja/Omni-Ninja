@@ -27,7 +27,7 @@ lies on its drawing. The portraits `style_*.webp` go into `app/src/main/res/draw
 To look at him in every mood and stance without a phone, run the tests with a folder for the pictures:
 
 ```bash
-NINJA_ALBUM=/tmp/ninja ./gradlew :app:testDebugUnitTest --tests '*NinjaFigureTest.album'
+NINJA_ALBUM=/tmp/ninja gradle :app:testDebugUnitTest --tests '*NinjaFigureTest.album'
 ```
 
 ## His own clips

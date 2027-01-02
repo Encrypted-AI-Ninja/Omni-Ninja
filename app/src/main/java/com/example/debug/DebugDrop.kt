@@ -42,8 +42,8 @@ class DebugDrop(private val context: Context, private val readLog: () -> List<St
         else -> "Android/data/${context.packageName}/files/${Environment.DIRECTORY_DOCUMENTS}/$FOLDER"
     }
 
-    suspend fun chop(): Drop = oneAtATime.withLock {
-        withContext(Dispatchers.IO) {
+    suspend fun chop(): Drop = withContext(Dispatchers.IO) {
+        oneAtATime.withLock {
             val scrubber = Scrubber()
             own.mkdirs()
             val files = DebugReports(context, readLog).write().map { report ->
@@ -65,8 +65,8 @@ class DebugDrop(private val context: Context, private val readLog: () -> List<St
 
     /** Takes the files off the phone. Copies in the folders of other apps stay, because they are out of this app's hands. */
     suspend fun erase() {
-        oneAtATime.withLock {
-            withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
+            oneAtATime.withLock {
                 own.deleteRecursively()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) eraseDocuments() else ownDocuments()?.deleteRecursively()
             }
@@ -163,6 +163,7 @@ class DebugDrop(private val context: Context, private val readLog: () -> List<St
             get() = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
         /** The app and the worker could both be at it. */
+        /** Taken and given back in the background, so that nobody waits for a main thread that is busy or gone. */
         private val oneAtATime = Mutex()
 
         fun typeOf(file: File) = if (file.extension == "zip") "application/zip" else "text/plain"

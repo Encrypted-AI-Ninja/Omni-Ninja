@@ -490,13 +490,11 @@ class KeyboardToolsTest {
   @Test
   fun `a password is not read aloud, and an empty field says so`() {
     phone.open(PASSWORD, "hunter2")
-    phone.tap("More tools")
-    tool(Tool.ReadAloud)
+    phone.tap(Tool.ReadAloud.about)
     phone.waitFor(Keyboard.PRIVATE)
 
     phone.open(PLAIN)
-    phone.tap("More tools")
-    tool(Tool.ReadAloud)
+    phone.tap(Tool.ReadAloud.about)
     phone.waitFor(Review.NOTHING)
   }
 

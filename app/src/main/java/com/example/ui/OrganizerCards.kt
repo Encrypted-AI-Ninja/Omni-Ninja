@@ -211,7 +211,7 @@ internal fun QuarantineCard(desk: Desk, all: List<Locked>) {
     ForgedCard(Modifier.testTag("quarantine"), edge = WarningOrange) {
         Heading("QUARANTINE", color = WarningOrange)
         Gap(8.dp)
-        Body("These files hold secrets. I keep them encrypted, and only this phone can open them.")
+        Body("These files hold secrets. I keep them encrypted, and only this phone can open them. They do not move to a new phone. Take them out before you change phones or remove this app.")
         for (locked in all) {
             Gap(14.dp)
             CardDivider()

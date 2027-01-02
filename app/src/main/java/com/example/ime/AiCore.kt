@@ -117,6 +117,7 @@ class AiCore(
 
     private fun ask(kind: Work, order: String) {
         this.order = order
+        checkKind = if (kind == Work.Cleanup) Work.CleanupCheck else Work.SecondOpinion
         again = { ask(kind, order) }
         think {
             val question = Question(question(order), INSTRUCTION)
@@ -134,6 +135,9 @@ class AiCore(
         }
     }
 
+    /** Whoever checks an answer gets no more about the user than the one who gave it. */
+    private var checkKind = Work.SecondOpinion
+
     /** The other brain checks the answer, and repairs it where it has to. */
     fun askForSecondOpinion() {
         val answer = state as? State.Answer ?: return
@@ -145,7 +149,7 @@ class AiCore(
         think {
             state = State.Thinking(checker.agent)
             val question = "${question(order)}\n\nAnswer of the other AI:\n<<<\n$answer\n>>>"
-            state = show(brains.ask(Work.SecondOpinion, Question(question, "$INSTRUCTION $CHECK"), checker), brains.nextChecker(asked + checker), opinions = asked.size + 1)
+            state = show(brains.ask(checkKind, Question(question, "$INSTRUCTION $CHECK"), checker), brains.nextChecker(asked + checker), opinions = asked.size + 1)
             if (state is State.Answer) asked = asked + checker
         }
     }

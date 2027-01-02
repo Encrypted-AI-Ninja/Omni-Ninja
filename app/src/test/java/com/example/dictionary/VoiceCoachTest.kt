@@ -22,6 +22,9 @@ import com.example.ime.OpenKeyboard
 import com.example.ime.OpenKeyboard.Companion.PLAIN
 import com.example.ime.OpenKeyboard.Companion.SENTENCES
 import com.example.ime.Shift
+import com.example.ime.Spot
+import com.example.ime.Tool
+import com.example.ime.put
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -170,6 +173,7 @@ class VoiceCoachTest {
 
   @Test
   fun `a second undo takes the whole sentence, and that says nothing about the word`() {
+    phone.settings.change { it.put(Tool.Redo, Spot.Strip) }
     learn(Entry("cal vara", "Kalvara", isAnywhere = true, byHand = 2))
     phone.open(PLAIN, "hello ")
     say("call cal vara")

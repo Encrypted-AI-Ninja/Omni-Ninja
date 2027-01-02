@@ -19,8 +19,8 @@ import com.example.data.Team
 import com.example.data.Turn
 import com.example.data.Work
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -235,12 +235,12 @@ class BrainsTest {
   // --- The imported memory ---
 
   @Test
-  fun `the memory goes along with everything but the small repairs`() {
+  fun `the memory goes along with everything but the small repairs and their check`() {
     saveSoul("Call me Doysh. I have two girls.")
 
     for (work in Work.entries) {
       ask(work)
-      assertEquals(work.name, work != Work.Cleanup, "two girls" in gemini.asked.last().instruction)
+      assertEquals(work.name, work != Work.Cleanup && work != Work.CleanupCheck, "two girls" in gemini.asked.last().instruction)
     }
     assertTrue(gemini.asked.last().instruction.startsWith("Be kind."))
   }

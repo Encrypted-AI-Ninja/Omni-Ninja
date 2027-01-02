@@ -1,24 +1,33 @@
 package com.example.ui
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Environment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.MainActivity
 import com.example.avatar.ActionClips
 import com.example.claims.LifeModel
 import com.example.data.*
+import com.example.data.Pathways
 import com.example.debug.DebugDrop
 import com.example.debug.DropFolders
 import com.example.debug.RoninDebugChopperWorker
 import com.example.dictionary.DictionarySync
-import com.example.grab.Catches
 import com.example.files.ForensicOrganizerWorker
+import com.example.files.Grants
+import com.example.grab.Catches
 import com.example.ime.Clips
+import com.example.mail.Mailbox
+import com.example.mail.PlayDoor
 import com.example.paper.forgetPages
 import com.example.voice.Voices
 import java.text.SimpleDateFormat
@@ -29,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ChatMessage(
     val sender: String, // "User", "Ninja"
@@ -181,7 +191,7 @@ class CompanionViewModel @JvmOverloads constructor(
 
     private val _medications = MutableStateFlow(
         listOf(
-            "Omega-3 (Mental Focus) - 8:00 AM" to true,
+            "Omega-3 (Mental Focus) - 8:00 AM" to false,
             "Vitamin D (Sleep Quality) - 9:00 PM" to false
         )
     )
@@ -720,16 +730,9 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 _lastSmartwatchSync.value = timeStr
                 _wearableStatus.value = "CONNECTED"
                 
-                val derivedStress = when {
-                    data.activeHeartRate > 85 -> "Overwhelmed"
-                    data.activeHeartRate > 72 -> "Frustrated"
-                    else -> "Stable"
-                }
-                
                 // Update persistent profile in DB
                 val current = profile.value
                 val updatedProfile = current.copy(
-                    stressLevel = derivedStress,
                     restingHeartRate = data.restingHeartRate,
                     sleepScore = data.sleepScore,
                     sleepDurationMinutes = data.sleepDurationMinutes,
@@ -740,8 +743,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
                 
                 repository.insertAction(
                     CompanionAction(
-                        title = "Biometric Sleep-Sync Complete",
-                        description = "Smartwatch sync complete: Resting HR is ${data.restingHeartRate} BPM, Sleep score is ${data.sleepScore}/100 (${data.sleepDurationMinutes / 60}h ${data.sleepDurationMinutes % 60}m). Emotional state: $derivedStress.",
+                        title = "Practice: Biometric Sleep-Sync",
+                        description = "Made-up numbers, no watch: Resting HR is ${data.restingHeartRate} BPM, Sleep score is ${data.sleepScore}/100 (${data.sleepDurationMinutes / 60}h ${data.sleepDurationMinutes % 60}m).",
                         category = "BioSync",
                         starsGained = 50
                     )
@@ -886,8 +889,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "EMP PULLED: Public Wi-Fi Lock",
-                    description = "Severed non-essential background app traffic. Locked strictly to Proton VPN and Brave Browser.",
+                    title = "EMP flash",
+                    description = "Only a show: nothing was blocked. For a public Wi-Fi, use your VPN.",
                     category = "System",
                     starsGained = 120
                 )
@@ -920,7 +923,7 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             repository.insertAction(
                 CompanionAction(
                     title = if (!current) "Tactical Silence Engaged" else "Focus Window Released",
-                    description = if (!current) "Muted non-essential alerts. Throttling network parameters to focus on developer workflow." else "Alert pipeline restored.",
+                    description = if (!current) "Practice: the sign is on, and nothing was muted." else "Practice: the sign is off.",
                     category = "System",
                     starsGained = 80
                 )
@@ -933,8 +936,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         viewModelScope.launch {
             repository.insertAction(
                 CompanionAction(
-                    title = "Decoy Vault Generated",
-                    description = "Created directory of 2,500 fake encrypted files to spoof external thieves.",
+                    title = "Practice: Decoy Vault",
+                    description = "No files were made.",
                     category = "System",
                     starsGained = 100
                 )
@@ -990,8 +993,8 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _armorHealth.value = 100
             repository.insertAction(
                 CompanionAction(
-                    title = "Security Armor Repaired",
-                    description = "Run latest system upgrades. Checked core Android permissions.",
+                    title = "Armor polished",
+                    description = "A game score. Nothing on the phone was checked.",
                     category = "System",
                     starsGained = 80
                 )
@@ -1069,9 +1072,25 @@ Do not include any introductory or meta text; output only the 3 bullet points an
         }
     }
 
+    /** What is typed and not sent yet. It stays when the tab changes or the phone is unfolded. */
+    var chatDraft by mutableStateOf("")
+
+    /** An opened email or document would still be there, in the list of recent apps. */
+    private fun closeOtherPages(app: Application) {
+        for (task in app.getSystemService(ActivityManager::class.java).appTasks) try {
+            val (first, top) = task.taskInfo.run { baseIntent.component to topActivity }
+            // Never the page with this button: the erasing would stop with it.
+            if (listOf(first, top).none { it?.className == MainActivity::class.java.name }) task.finishAndRemoveTask()
+        } catch (_: IllegalArgumentException) {
+            // It was gone already.
+        }
+    }
+
     // --- Emergency 911 / Proton Encrypted Wipe ---
     fun executeEmergencyWipe() {
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            chatDraft = ""
             _chatMessages.value = listOf(
                 ChatMessage("Ninja", "CODE RED COMMAND DETECTED. Proton-style encrypted wipe initialized.")
             )
@@ -1080,20 +1099,25 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _memoryProblem.value = null
             talk.clear()
             summon.dismiss()
+            // Both are in the vault, and both are needed once it is empty.
+            val gmail = Vault(app).read(Mailbox.NAME)
+            val grants = Grants(app)
+            val files = grants.all()
             LifeModel.wipe(getApplication())
             Vault(getApplication()).eraseAll()
             // First it has to stop, or it would go on writing.
             ForensicOrganizerWorker.wipe(getApplication())
+            grants.giveBack(files)
             Catches(getApplication()).dropAll()
             forgetPages(getApplication())
             withContext(Dispatchers.IO) {
                 VaultFiles(getApplication()).eraseAll()
-                val app = getApplication<Application>()
                 listOfNotNull(app.cacheDir, app.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), ActionClips.folder(app)).flatMap { it.listFiles().orEmpty().toList() }.forEach { it.deleteRecursively() }
             }
             DictionarySync(getApplication()).forgetAll()
             RoninDebugChopperWorker.wipe(getApplication())
             _debugDrop.value = null
+            closeOtherPages(app)
             delay(1500)
             _chatMessages.update { it + ChatMessage("Ninja", "Overwriting key memory registers... shredding cryptographic tokens...") }
             delay(1500)
@@ -1117,9 +1141,11 @@ Do not include any introductory or meta text; output only the 3 bullet points an
             _activeQuizCard.value = null
             _quizFeedback.value = null
             _armorHealth.value = 100
-            
+
+            // Everything here is gone by now, so this may take a moment.
+            val isShut = gmail == null || withTimeoutOrNull(10_000) { Pathways(app).whileCloudIsOpen { PlayDoor(app).close(gmail) } } == true
             _chatMessages.value = listOf(
-                ChatMessage("Ninja", "PROMPT CLEANSE COMPLETE. Zero data leaks remaining. Security perimeter is pristine. System rebooted.")
+                ChatMessage("Ninja", "PROMPT CLEANSE COMPLETE. What this app had saved on this phone is gone." + if (isShut) "" else " Google may still list this app. Remove it at myaccount.google.com/connections.")
             )
             _isChatLoading.value = false
         }

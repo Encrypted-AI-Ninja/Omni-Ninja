@@ -185,6 +185,7 @@ class Desk(
     /** For Code Red. The vault is empty by then, and with it the keys to these files. */
     internal suspend fun wipe() {
         journal.forget()
+        target.forget()
         withContext(Dispatchers.IO) { VaultFiles(context).eraseAll() }
         _stage.value = Stage.Empty
         _last.value = null

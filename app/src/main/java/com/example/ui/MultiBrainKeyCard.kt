@@ -239,8 +239,8 @@ private fun MemoryBox(viewModel: CompanionViewModel) {
     }
     Gap(12.dp)
     Note(
-        "Your Soul.md: what the ninja should always know about you. It is encrypted here, and goes along to the AI with chat, scans and " +
-            "your own AI CORE prompts. The ready-made buttons of AI CORE leave it at home.",
+        "Your Soul.md: what the ninja should always know about you. It is encrypted here, and goes along to the AI with chat, scans, emails, " +
+            "highlighted texts, call notes and your own AI CORE prompts. The ready-made buttons of AI CORE leave it at home.",
     )
 }
 

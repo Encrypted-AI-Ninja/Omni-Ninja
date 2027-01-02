@@ -85,7 +85,10 @@ enum class Tool(val label: String, val about: String) {
 
     companion object {
         /** What stands in the strip at first. */
-        val FIRST = listOf(Undo, Redo, Clipboard, Voice, Ai, XRay, Attach)
+        val FIRST = listOf(Undo, Clipboard, Voice, ReadAloud, Ai, XRay, Attach)
+
+        /** The same before there was reading aloud. Every other setting wrote it down, too, so it is nobody's choice. */
+        internal val OLD_FIRST = listOf(Undo, Redo, Clipboard, Voice, Ai, XRay, Attach)
     }
 }
 

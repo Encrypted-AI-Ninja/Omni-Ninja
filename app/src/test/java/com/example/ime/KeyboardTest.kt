@@ -225,6 +225,7 @@ class KeyboardTest {
 
   @Test
   fun `a swipe to the left wipes out five words, and undo brings them back`() {
+    phone.settings.change { it.put(Tool.Redo, Spot.Strip) }
     phone.open(PLAIN, "one two three four five six")
 
     swipeLeft()
@@ -248,6 +249,7 @@ class KeyboardTest {
 
   @Test
   fun `undo is off until something was typed`() {
+    phone.settings.change { it.put(Tool.Redo, Spot.Strip) }
     phone.open(PLAIN)
     phone.find("Undo").assertIsNotEnabled()
 

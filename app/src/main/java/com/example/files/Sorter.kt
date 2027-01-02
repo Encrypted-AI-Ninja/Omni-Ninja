@@ -150,7 +150,7 @@ class Sorter(private val storage: Storage, private val journal: Journal, private
     private suspend fun takeAway(errand: Errand, isCompared: Boolean, count: Counter): Errand = try {
         when {
             storage.about(errand.from) == null -> if (storage.isGone(errand.from)) errand.copy(isOriginalGone = true, problem = null) else errand.copy(problem = UNSEEN)
-            errand.step == Step.There && place(errand.from) == null -> errand.copy(problem = "It may be the very same file that lies there already, so I left it alone.")
+            errand.step == Step.There && (place(errand.from) == null || place(errand.to!!) == null) -> errand.copy(problem = "It may be the very same file that lies there already, so I left it alone.")
             errand.step == Step.There && place(errand.from).equals(place(errand.to!!), ignoreCase = true) -> errand.copy(problem = "It lay in that folder already, so it stays where it is.")
             isCompared && hasChanged(errand) -> errand.copy(problem = CHANGED)
             !storage.mayDelete(errand.from) -> errand.copy(problem = STAYS)

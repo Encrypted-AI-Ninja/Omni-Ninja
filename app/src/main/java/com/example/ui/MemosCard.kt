@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,8 @@ fun MemosCard() {
     var sure by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    // Code Red takes the memo, and with it the button that stops it.
+    LaunchedEffect(all) { if (playing != null && all.none { it.id == playing }) job?.cancel() }
 
     fun trying(work: suspend () -> Unit) = scope.launch {
         problem = null
