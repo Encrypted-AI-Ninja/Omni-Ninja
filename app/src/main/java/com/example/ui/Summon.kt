@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The ninja on the big stage, with the mind of one of the crew. He says everything out loud. */
-class Summon(private val brains: Brains, private val voices: Voices, private val scope: CoroutineScope, private val random: Random = Random.Default) {
+class Summon(private val brains: Brains, private val voices: Voices, private val scope: CoroutineScope, private val random: Random = Random.Default, private val onKickRocks: () -> Unit = {}) {
     /** @property who null while nobody is on the stage */
     data class Show(val who: Talker? = null, val isThinking: Boolean = false, val words: String = "", val isProblem: Boolean = false, val mood: Mood = Mood.Calm)
 
@@ -42,6 +42,10 @@ class Summon(private val brains: Brains, private val voices: Voices, private val
     fun ask(words: String) {
         val who = _show.value.who ?: return
         if (words.isBlank()) return
+        if ("kick rocks" in words.lowercase()) {
+            dismiss()
+            return onKickRocks()
+        }
         act { answer(who, words.trim(), words.trim()) }
     }
 

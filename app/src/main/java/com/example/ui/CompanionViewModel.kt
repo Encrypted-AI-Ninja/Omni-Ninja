@@ -383,7 +383,7 @@ class CompanionViewModel @JvmOverloads constructor(
     }
 
     /** The ninja on the big stage. */
-    val summon = Summon(brains, Voices.of(application), viewModelScope)
+    val summon = Summon(brains, Voices.of(application), viewModelScope, onKickRocks = { sendMessage("Kick rocks") })
 
     override fun onCleared() = summon.hush()
 

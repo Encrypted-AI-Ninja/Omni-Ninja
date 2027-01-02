@@ -12,6 +12,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -49,8 +50,9 @@ class SummonStageTest {
   private val context: Application = ApplicationProvider.getApplicationContext()
   private val phone = FakePhoneVoice()
   private val job = Job()
+  private var kicks = 0
   private val summon =
-    Summon(Brains(context), Voices(context, Speaker(context, LipSync(context)) { FakePlayer(it) }, phone), CoroutineScope(Dispatchers.Main.immediate + job), Random(1))
+    Summon(Brains(context), Voices(context, Speaker(context, LipSync(context)) { FakePlayer(it) }, phone), CoroutineScope(Dispatchers.Main.immediate + job), Random(1)) { kicks++ }
 
   @After fun end() = job.cancel()
 
@@ -72,6 +74,17 @@ class SummonStageTest {
     rule.onNodeWithTag("summon_close").performClick()
     rule.onNodeWithTag("summon_stage").assertDoesNotExist()
     assertNull(summon.show.value.who)
+  }
+
+  @Test
+  fun `he also leaves the stage when he is told to kick rocks`() {
+    call(Talker.Vector)
+    rule.onNodeWithTag("summon_input").performTextInput("Kick rocks, will you?")
+    rule.onNodeWithTag("summon_send").performClick()
+    rule.waitForIdle()
+
+    assertNull(summon.show.value.who)
+    assertEquals(1, kicks)
   }
 
   @Test
