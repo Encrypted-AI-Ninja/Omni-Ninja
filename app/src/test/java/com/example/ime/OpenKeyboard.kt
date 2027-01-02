@@ -186,10 +186,6 @@ class OpenKeyboard(private val rule: ComposeContentTestRule, private val google:
       opened += "keyboards"
     }
 
-    override fun start(screen: Intent) {
-      opened += "screen"
-    }
-
     override fun askForMicrophone() {
       opened += "microphone"
     }

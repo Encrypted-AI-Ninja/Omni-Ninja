@@ -12,8 +12,8 @@ import android.os.Looper
 import android.os.PersistableBundle
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
-import com.example.PhoneKeyStore
 import com.example.OmniNinjaApp
+import com.example.PhoneKeyStore
 import com.example.data.Pathways
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -48,7 +48,7 @@ class RoninDebugChopperWorkerTest {
 
   @Test
   fun `the app looks for a crash at each start`() {
-    assertEquals(OmniNinjaApp::class.java, context.javaClass)
+    assertTrue(context is OmniNinjaApp)
     end(ApplicationExitInfo.REASON_CRASH, time = 1_000)
 
     context.onCreate()

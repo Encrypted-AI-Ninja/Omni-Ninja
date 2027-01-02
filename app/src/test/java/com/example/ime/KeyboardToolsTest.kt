@@ -26,6 +26,7 @@ import com.example.data.Brain
 import com.example.data.BrainKey
 import com.example.data.Quiet
 import com.example.data.SavedSwitch
+import com.example.debug.forgetSharedFolders
 import com.example.ears.Kind
 import com.example.ears.Unread
 import com.example.ears.Waiting
@@ -49,6 +50,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +69,8 @@ class KeyboardToolsTest {
   private val phone by lazy { OpenKeyboard(rule, google) }
 
   private val story = PLAIN or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+
+  @Before fun begin() = forgetSharedFolders()
 
   @After
   fun end() {

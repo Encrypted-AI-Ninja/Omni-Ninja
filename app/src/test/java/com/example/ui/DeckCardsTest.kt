@@ -86,6 +86,8 @@ class DeckCardsTest {
 
   @Test
   fun `the unread counter is off until Android's own switch is on`() {
+    // A library remembers the last answer until there is another one, and nothing at all does not count.
+    Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
     rule.setContent { MyApplicationTheme { Column { MessagesCard() } } }
     rule.onNodeWithText("SWITCHED OFF").assertExists()
 

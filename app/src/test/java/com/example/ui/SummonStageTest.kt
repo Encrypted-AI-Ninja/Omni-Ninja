@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.os.Looper
 import android.speech.RecognizerIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -118,7 +119,10 @@ class SummonStageTest {
     call(Talker.Vector)
     rule.onNodeWithTag("wish_Joke").performClick()
 
-    rule.waitUntil(5_000) { summon.show.value.words in Summon.Wish.Joke.ready }
+    rule.waitUntil(5_000) {
+      shadowOf(Looper.getMainLooper()).idle()
+      summon.show.value.words in Summon.Wish.Joke.ready
+    }
   }
 
   /** Google's speech window would send his voice out. */

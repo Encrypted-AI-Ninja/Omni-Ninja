@@ -36,12 +36,6 @@ class TouchesTest {
 
   private val actions =
     object : KeyActions {
-      override val isArmed = false
-
-      override fun fuse(burned: Float?) = Unit
-
-      override fun detonate() = Unit
-
       override fun touched(key: Key) = Unit
 
       override fun press(key: Key) {
