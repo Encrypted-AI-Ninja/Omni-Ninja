@@ -45,14 +45,14 @@ class AppArmorTest {
   @Test
   fun `a tap through another app's window does nothing in the Vault and says why`() {
     composeTestRule.onNodeWithText("Vault").performClick()
-    composeTestRule.onNodeWithText("FREEZE NOW").assertExists()
+    composeTestRule.onNodeWithText("TRY IT").performScrollTo()
 
-    window.decorView.tap("FREEZE NOW", isCovered = true)
-    composeTestRule.onNodeWithText("FREEZE NOW").assertExists()
+    window.decorView.tap("TRY IT", isCovered = true)
+    composeTestRule.onNodeWithText("TRY IT").assertExists()
     assertTrue(ShadowToast.getTextOfLatestToast(), "covers" in ShadowToast.getTextOfLatestToast())
 
-    window.decorView.tap("FREEZE NOW", isCovered = false)
-    composeTestRule.onNodeWithText("UNLOCK CARDS").assertExists()
+    window.decorView.tap("TRY IT", isCovered = false)
+    composeTestRule.onNodeWithText("UNLOCK").assertExists()
   }
 
   @Test

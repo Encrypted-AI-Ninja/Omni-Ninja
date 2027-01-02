@@ -1,10 +1,24 @@
 package com.example
 
+import android.app.AlarmManager
 import android.app.Application
 import android.net.Uri
 import android.os.Environment
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.example.claims.Bill
+import com.example.claims.Bills
+import com.example.claims.CallFolder
+import com.example.claims.CallNote
+import com.example.claims.Calls
+import com.example.claims.Claim
+import com.example.claims.Claims
+import com.example.claims.Day
+import com.example.claims.Found
+import com.example.claims.Ledger
+import com.example.claims.PaymentApps
+import com.example.claims.Payments
+import com.example.claims.Rhythm
 import com.example.data.CompanionDatabase
 import com.example.data.SlangTerm
 import com.example.data.Vault
@@ -13,6 +27,7 @@ import com.example.debug.PhoneFiles
 import com.example.dictionary.DictionarySync
 import com.example.dictionary.LivingDictionary
 import com.example.dictionary.SyncPlace
+import com.example.debug.PickedFolder
 import com.example.ui.CompanionViewModel
 import java.io.File
 import java.time.Duration
@@ -20,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,6 +85,33 @@ class EmergencyWipeTest {
     CompanionViewModel(application).executeEmergencyWipe()
 
     waitUntil("something private survived") { files.none(File::exists) }
+  }
+
+  @Test
+  fun `code red wipe erases money, bills, claims and calls, and switches off their ears`() {
+    val day = Day.parse("2130-05-31")!!
+    runBlocking {
+      Ledger(application).add(listOf(Found(day, "Gym", -1)), "x")
+      Bills(application).save(Bill("b", "Gym", 1, Rhythm.Month, day))
+      Claims(application).save(Claim("c", "My claim"))
+      Calls(application).add(CallNote.make("Hello", null, day)!!)
+      PaymentApps(application).set("com.example.pay", true)
+    }
+    Payments.switch(application).isOn = true
+    val folder = PickedFolder.add(application, "calls")
+    CallFolder(application).pick(folder.uri)
+    val clock = shadowOf(application.getSystemService(AlarmManager::class.java))
+    assertTrue("no alarm to begin with", clock.scheduledAlarms.isNotEmpty())
+
+    CompanionViewModel(application).executeEmergencyWipe()
+
+    waitUntil("files are left") { File(application.filesDir, "vault_files").listFiles().isNullOrEmpty() && phoneKeyStore.size == 0 }
+    assertFalse("still listens", Payments.switch(application).isOn)
+    assertTrue("the alarm is still set", clock.scheduledAlarms.isEmpty())
+    assertTrue("still may read the folder", application.contentResolver.persistedUriPermissions.isEmpty())
+    runBlocking {
+      assertEquals(0, Ledger(application).months.first().size + Bills(application).all.first().size + Claims(application).all.first().size + Calls(application).all.first().size + PaymentApps(application).all.first().size)
+    }
   }
 
   @Test

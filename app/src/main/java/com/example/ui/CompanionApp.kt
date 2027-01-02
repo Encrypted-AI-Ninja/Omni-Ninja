@@ -77,6 +77,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.NinjaOverlayService
 import com.example.R
+import com.example.claims.CallNotesCard
+import com.example.claims.LifeCards
+import com.example.claims.WatchCallFolder
 import com.example.data.BrainReply
 import com.example.data.CompanionProfile
 import com.example.data.PickedFile
@@ -111,6 +114,7 @@ fun CompanionApp(
             viewModel.summon.call(Talker.Ninja)
         }
     }
+    WatchCallFolder()
     val profile by viewModel.profile.collectAsState()
     val slangList by viewModel.allSlang.collectAsState()
     val scavengerDrops by viewModel.scavengerDrops.collectAsState()
@@ -303,7 +307,7 @@ fun CompanionApp(
                 title = "PERMANENT CLEANSE?",
                 onDismiss = { showWipeConfirmDialog = false }
             ) {
-                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your keys, the memory you imported, everything the keyboard has saved and the debug drops on this phone, and execute a high-entropy shred of all temporary local caches. Copies you have shared stay where they are. This cannot be undone.")
+                DialogText("Are you sure? This will wipe the SQLite Room database logs, clear all learned slang, reset your progression, erase your money list, bills, claims, call notes and voice memos, your keys, the memory you imported, everything the keyboard has saved and the debug drops on this phone, and execute a high-entropy shred of all temporary local caches. Copies you have shared stay where they are. This cannot be undone.")
                 Gap(18.dp)
                 ForgedButton(
                     "ERASE MEMORY",
@@ -749,7 +753,7 @@ fun DummySmokeScreen(onDismiss: () -> Unit) {
                 )
                 Gap(12.dp)
                 Body(
-                    "Financial records and sensitive tabs have been hidden automatically in background vaults. Standard weather screen fallback initialized.",
+                    "This covers the screen for a few seconds, so that nobody sees what was on it. Nothing is deleted or locked.",
                     textAlign = TextAlign.Center
                 )
                 Gap(32.dp)
@@ -1022,12 +1026,16 @@ fun OpsTab(viewModel: CompanionViewModel) {
     var chatInput by remember { mutableStateOf("") }
 
     CardPage(Look.Star) {
+        CallNotesCard()
+
         // Active Call Advocacy Row
         ForgedCard(
             plates = AllCorners - AbsoluteAlignment.TopRight,
             art = { Art(R.drawable.seal_ninja, AbsoluteAlignment.TopRight, 21.dp, alpha = 0.85f, x = (-14).dp, y = 11.dp) }
         ) {
             Heading("BLOCK 1: CALL ADVOCACY PIPELINE", Modifier.padding(end = 40.dp))
+            Gap(6.dp)
+            Body("A practice call. It does not listen to your phone, and its notes are made up. For your real calls, use CALL NOTES above.")
             Gap(14.dp)
 
             Row(
@@ -1082,7 +1090,7 @@ fun OpsTab(viewModel: CompanionViewModel) {
             postCallReport?.let { report ->
                 Gap(14.dp)
                 SunkenBox {
-                    Label("POST-CALL EXTRACTION COMPLETED:", color = Coral)
+                    Label("SUMMARY OF THE PRACTICE CALL:", color = Coral)
                     Gap(8.dp)
                     Body(report)
                 }
@@ -1603,16 +1611,17 @@ private fun RowScope.Vitals(
     }
 }
 
-// --- TAB 4: VAULT TAB (Fraud lock, Sub sniper, Crypto staking canvas chart) ---
+// --- TAB 4: VAULT TAB (Money, bills, claims, and the practice cards) ---
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VaultTab(viewModel: CompanionViewModel) {
     val btcPrice by viewModel.btcPrice.collectAsState()
     val btcHistory by viewModel.btcHistory.collectAsState()
     val isFraudLocked by viewModel.isFraudLockdown.collectAsState()
-    val subscriptions by viewModel.activeSubscriptions.collectAsState()
 
     CardPage(Look.Star) {
+        LifeCards()
+
         // Connected Cards Fraud lockdown card
         ForgedCard(
             edge = if (isFraudLocked) Color(0xFFE0474B) else SteelEdge,
@@ -1620,7 +1629,7 @@ fun VaultTab(viewModel: CompanionViewModel) {
         ) {
             Heading("BLOCK 4: Connected Card Lock", Modifier.padding(end = 36.dp))
             Gap(6.dp)
-            Body("Secure perimeter locks on cards without permanent cancellations.")
+            Body("A practice switch. It does not lock a real card. For that, use your bank's app, or call the number on your card.")
             Gap(18.dp)
 
             Row(
@@ -1630,13 +1639,13 @@ fun VaultTab(viewModel: CompanionViewModel) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Label(
-                        if (isFraudLocked) "CARDS SECURELY FROZEN" else "PERIMETER OPERATIONAL",
+                        if (isFraudLocked) "PRACTICE: LOCKED" else "PRACTICE: OPEN",
                         color = if (isFraudLocked) Coral else Snow
                     )
-                    Note("Checks connected banking APIs")
+                    Note("No bank is connected to this app.")
                 }
                 ForgedButton(
-                    if (isFraudLocked) "UNLOCK CARDS" else "FREEZE NOW",
+                    if (isFraudLocked) "UNLOCK" else "TRY IT",
                     if (isFraudLocked) SmallGreenChromeForge else HotChromeForge,
                     { viewModel.toggleFraudLockdown() },
                     Modifier.atMostHalf().testTag("btn_fraud_lock")
@@ -1650,7 +1659,7 @@ fun VaultTab(viewModel: CompanionViewModel) {
         ) {
             Heading("CRYPTO STAKING FLUCTUATIONS", Modifier.padding(end = 24.dp))
             Gap(6.dp)
-            Body("Real-time BTC ticker with responsive accessibility monitoring.")
+            Body("Made-up numbers, just for show. This is not the real price, and nothing of yours is in it.")
             Gap(16.dp)
 
             FlowRow(
@@ -1659,60 +1668,19 @@ fun VaultTab(viewModel: CompanionViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "BTC/USD: $${String.format("%.2f", btcPrice)}",
+                    text = "EXAMPLE: $${String.format("%.2f", btcPrice)}",
                     fontFamily = Inconsolata,
                     fontWeight = FontWeight.Bold,
                     color = Coral,
                     fontSize = 23.8.sp
                 )
-                Badge("STAKED: 95% Yield", SuccessGreen, Modifier.align(Alignment.CenterVertically), framed = false)
+                Badge("NOT REAL", WarningOrange, Modifier.align(Alignment.CenterVertically), framed = false)
             }
             Gap(16.dp)
             PriceChart(btcHistory)
         }
 
         MemosCard()
-
-        // Subscription Sniper Outflow lists
-        ForgedCard(art = { Lattice(SmallLattice) }) {
-            Heading("BLOCK 4.2: SUBSCRIPTION SNIPER", Modifier.padding(end = 40.dp))
-            Gap(6.dp)
-            Body("Instantly pause dormant outflows draining accounts.")
-            Gap(8.dp)
-
-            subscriptions.forEach { sub ->
-                CardDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Label(sub.name)
-                        Note("$${sub.price}/month")
-                    }
-                    Text(
-                        text = sub.status.uppercase(),
-                        fontFamily = Inconsolata,
-                        fontSize = 16.sp,
-                        color = when (sub.status) {
-                            "Active" -> SuccessGreen
-                            "Paused" -> WarningOrange
-                            else -> Coral
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
-                    ForgedButton(
-                        if (sub.status == "Active") "SNIPE" else "RESTORE",
-                        TinyChromeForge,
-                        { viewModel.toggleSubscription(sub.id) },
-                        Modifier.testTag("btn_snipe_${sub.id}")
-                    )
-                }
-            }
-        }
     }
 }
 

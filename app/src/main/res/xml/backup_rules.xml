@@ -2,6 +2,7 @@
 <!-- What Android 11 and older back up: only the settings. Neither the vault, which only this phone can open, nor the database, nor any file. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="vault.xml" />
+    <exclude domain="file" path="vault_files/" />
     <exclude domain="database" path="." />
     <exclude domain="file" path="." />
     <exclude domain="external" path="." />
