@@ -43,6 +43,7 @@ googleServices = "4.5.0"
 
 [libraries]
 tesseract = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version = "22.0.0" }
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version = "1.0.0" }
 androidx-autofill = { group = "androidx.autofill", name = "autofill", version = "1.3.0" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

@@ -160,7 +160,7 @@ fun KeyboardPage(viewModel: CompanionViewModel, isForAi: Boolean, onClose: () ->
                             PathwaySettings()
                             AiCard()
                         }
-                        TurnOnCard(setup, state)
+                        KeyboardTip(state) { TurnOnCard(setup, state) }
                         LookCard(settings, saved::change)
                         StripCard(settings, saved::change)
                         StealthCard(settings, saved::change)

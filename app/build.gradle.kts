@@ -108,6 +108,8 @@ dependencies {
   implementation(libs.mlkit.genai.prompt)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Google's own sign-in, for the opt-in Gmail reader. Nothing of it runs before the user taps CONNECT. Not open source: the user asked for it.
+  implementation(libs.play.services.auth)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   // Reads the words in a picture, without any network.

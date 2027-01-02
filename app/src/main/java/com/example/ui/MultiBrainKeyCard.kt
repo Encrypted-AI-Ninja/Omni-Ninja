@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -98,6 +100,7 @@ private fun KeyBox(slot: KeySlot) {
     val isChecking by slot.isChecking.collectAsState()
     var typed by remember { mutableStateOf("") }
     var isRotating by remember { mutableStateOf(false) }
+    var hasVisited by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val browser = LocalUriHandler.current
     val tag = slot.brain.name.lowercase()
@@ -108,34 +111,51 @@ private fun KeyBox(slot: KeySlot) {
         isRotating = false
     }
 
-    KeyState(slot, "KEY SAVED", "NO KEY YET")
-    if (hasKey == true && !isRotating) {
-        TwoButtons {
-            ForgedButton("CHECK KEY", CarbonGoldForge, slot::check, Modifier.weight(1f).testTag("${tag}_key_check"), enabled = !isChecking)
-            ForgedButton("ROTATE KEY", SmallSteelForge, { isRotating = true }, Modifier.weight(1f).testTag("${tag}_key_rotate"), enabled = !isChecking)
-        }
-        Gap(12.dp)
-        ForgedButton("REMOVE KEY", CarbonRedForge, slot::remove, Modifier.fillMaxWidth().testTag("${tag}_key_remove"))
-    } else {
-        ForgedTextField(typed, { typed = it }, "${if (isRotating) "New key" else "Key"} for ${slot.brain.agent}", Modifier.fillMaxWidth().testTag("${tag}_key_input"), isSecret = true)
-        Gap(12.dp)
-        TwoButtons {
-            ForgedButton(
-                (if (typed.isBlank()) "PASTE" else if (isRotating) "USE" else "SAVE") + (if (isRotating) " NEW KEY" else " KEY"),
-                CarbonGoldForge,
-                { take(if (isRotating) slot::rotate else slot::save) },
-                Modifier.weight(1f).testTag("${tag}_key_save"),
-            )
-            if (isRotating) {
-                ForgedButton("KEEP THE OLD", SmallSteelForge, { isRotating = false }, Modifier.weight(1f))
+    val step = when {
+        isRotating -> "rotate"
+        hasKey != false -> null
+        hasVisited -> "paste"
+        // One of them is enough to start with.
+        slot.brain == Brain.Gemini -> "get"
+        else -> null
+    }
+    val tip = when (step) {
+        "rotate" -> "Copy the new key on ${page.address}, come back, and tap PASTE NEW KEY."
+        "paste" -> "Is your key copied? Then tap PASTE KEY."
+        else -> "Cypher is free to start with. Tap ${page.buttonText}, copy the key there, come back, and tap PASTE KEY."
+    }
+    GhostTip("key_$tag", step, tip, activity = typed, reach = 9.dp) {
+        Column {
+            KeyState(slot, "KEY SAVED", "NO KEY YET")
+            if (hasKey == true && !isRotating) {
+                TwoButtons {
+                    ForgedButton("CHECK KEY", CarbonGoldForge, slot::check, Modifier.weight(1f).testTag("${tag}_key_check"), enabled = !isChecking)
+                    ForgedButton("ROTATE KEY", SmallSteelForge, { isRotating = true }, Modifier.weight(1f).testTag("${tag}_key_rotate"), enabled = !isChecking)
+                }
+                Gap(12.dp)
+                ForgedButton("REMOVE KEY", CarbonRedForge, slot::remove, Modifier.fillMaxWidth().testTag("${tag}_key_remove"))
             } else {
-                // The address is in the text below, for phones without a browser.
-                ForgedButton(page.buttonText, SmallSteelForge, { runCatching { browser.openUri("https://${page.address}") } }, Modifier.weight(1f))
+                ForgedTextField(typed, { typed = it }, "${if (isRotating) "New key" else "Key"} for ${slot.brain.agent}", Modifier.fillMaxWidth().testTag("${tag}_key_input"), isSecret = true)
+                Gap(12.dp)
+                TwoButtons {
+                    ForgedButton(
+                        (if (typed.isBlank()) "PASTE" else if (isRotating) "USE" else "SAVE") + (if (isRotating) " NEW KEY" else " KEY"),
+                        CarbonGoldForge,
+                        { take(if (isRotating) slot::rotate else slot::save) },
+                        Modifier.weight(1f).testTag("${tag}_key_save"),
+                    )
+                    if (isRotating) {
+                        ForgedButton("KEEP THE OLD", SmallSteelForge, { isRotating = false }, Modifier.weight(1f))
+                    } else {
+                        // The address is in the text below, for phones without a browser.
+                        ForgedButton(page.buttonText, SmallSteelForge, { hasVisited = true; runCatching { browser.openUri("https://${page.address}") } }, Modifier.weight(1f))
+                    }
+                }
             }
+            Gap(12.dp)
+            Note("From ${page.address}. Your key is encrypted and stays on this phone. ${page.note}")
         }
     }
-    Gap(12.dp)
-    Note("From ${page.address}. Your key is encrypted and stays on this phone. ${page.note}")
 }
 
 /** The fourth brain is whatever the user wants: Lumo, a computer at home, or the phone itself. */

@@ -96,15 +96,15 @@ class PickedFile(val name: String, val type: String, private val bytes: ByteArra
             val scale = (LONGEST_SIDE.toFloat() / maxOf(picture.width, picture.height)).coerceAtMost(1f)
             val change = Matrix().apply {
                 postScale(scale, scale)
-                postRotate(turnOf(bytes))
+                postRotate(turnOf(bytes.inputStream()))
             }
             val small = Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, change, true)
             return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
         }
 
         /** Cameras often save a picture sideways and only note how to turn it. */
-        private fun turnOf(bytes: ByteArray): Float = try {
-            when (ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)) {
+        internal fun turnOf(picture: InputStream): Float = try {
+            when (ExifInterface(picture).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270f

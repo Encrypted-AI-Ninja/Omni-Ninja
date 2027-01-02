@@ -83,6 +83,7 @@ import com.example.data.PickedFile
 import com.example.data.SavedSwitch
 import com.example.data.SlangTerm
 import com.example.data.ninjaRoams
+import com.example.mail.MailCard
 import com.example.ui.theme.*
 import com.example.voice.Talker
 
@@ -1191,6 +1192,8 @@ fun OpsTab(viewModel: CompanionViewModel) {
             }
         }
 
+        MailCard()
+
         // Converse chat area
         ForgedCard(modifier = Modifier.heightIn(min = 350.dp, max = 500.dp), padding = PaddingValues(13.dp)) {
             val send = {
@@ -1842,6 +1845,8 @@ fun TacticalTab(viewModel: CompanionViewModel) {
         ArmorCard()
 
         SurvivalCard(viewModel)
+
+        GhostTipSetting()
 
         DebugCard(viewModel)
 
