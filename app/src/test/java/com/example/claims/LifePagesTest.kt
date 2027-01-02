@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.example.FakeBrain
 import com.example.FilePicker
@@ -41,8 +42,10 @@ import com.example.ui.CompanionApp
 import com.example.ui.theme.MyApplicationTheme
 import java.io.ByteArrayOutputStream
 import java.util.TimeZone
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -72,6 +75,9 @@ class LifePagesTest {
   private var isClosed = false
 
   @Before fun setUp() = shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+  /** What this page still works on in the background must not reach into the next test. */
+  @After fun end() = model.viewModelScope.cancel()
 
   private fun open(page: LifePage, id: String? = null, vararg files: Uri?) {
     rule.setContent {
